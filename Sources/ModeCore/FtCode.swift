@@ -65,22 +65,34 @@ enum FtCode {
         return o + costas8
     }
 
+    static let ldpc = Ldpc(checks, bits: 174, good: good)
+    static func good(_ b: [UInt8]) -> Bool {
+        guard b[0..<77].contains(1) else { return false }
+        var c = 0; for i in 77..<91 { c = c << 1 | Int(b[i]) }
+        return crc(b[0..<77]) == c
+    }
+}
+
+/// Lettore di codici a controlli sparsi: comune a FT8, FT4 e JS8.
+struct Ldpc {
     // archi del grafo in fila: per ogni controllo i suoi bit
-    private static let edges: [Int] = checks.flatMap { $0 }
-    private static let starts: [Int] = checks.reduce(into: [0]) { $0.append($0.last! + $1.count) }
-    /// Somma-prodotto. `llr` > 0 vuol dire 1. Restituisce i 174 bit se tutti i controlli e il CRC tornano.
-    static func decode(_ llr: [Float], rounds: Int = 30) -> [UInt8]? {
+    private let edges: [Int], starts: [Int], n: Int, m: Int, good: ([UInt8]) -> Bool
+    init(_ checks: [[Int]], bits: Int, good: @escaping ([UInt8]) -> Bool) {
+        edges = checks.flatMap { $0 }; starts = checks.reduce(into: [0]) { $0.append($0.last! + $1.count) }; n = bits; m = checks.count; self.good = good
+    }
+    /// Somma-prodotto. `llr` > 0 vuol dire 1. Restituisce i bit se tutti i controlli e il CRC tornano.
+    func decode(_ llr: [Float], rounds: Int = 30) -> [UInt8]? {
         let ne = edges.count
-        var up = [Float](repeating: 0, count: ne), z = llr, th = up, hard = [UInt8](repeating: 0, count: 174), best = 99, stuck = 0
+        var up = [Float](repeating: 0, count: ne), z = llr, th = up, hard = [UInt8](repeating: 0, count: n), best = 99, stuck = 0
         return edges.withUnsafeBufferPointer { e -> [UInt8]? in
             for _ in 0...rounds {
-                for i in 0..<174 { hard[i] = z[i] > 0 ? 1 : 0 }
+                for i in 0..<n { hard[i] = z[i] > 0 ? 1 : 0 }
                 var bad = 0
-                for c in 0..<83 { var p: UInt8 = 0; for k in starts[c]..<starts[c + 1] { p ^= hard[e[k]] }; bad += Int(p) }
+                for c in 0..<m { var p: UInt8 = 0; for k in starts[c]..<starts[c + 1] { p ^= hard[e[k]] }; bad += Int(p) }
                 if bad == 0 { return good(hard) ? hard : nil }
                 if bad < best { best = bad; stuck = 0 } else { stuck += 1; if stuck > 7, bad > 15 { return nil } }
                 for k in 0..<ne { th[k] = tanhf(-(z[e[k]] - up[k]) / 2) }
-                for c in 0..<83 {
+                for c in 0..<m {
                     let r = starts[c]..<starts[c + 1]
                     for k in r { var p: Float = 1; for j in r where j != k { p *= th[j] }; up[k] = -2 * atanhf(max(-0.9999999, min(0.9999999, p))) }
                 }
@@ -88,10 +100,5 @@ enum FtCode {
             }
             return nil
         }
-    }
-    static func good(_ b: [UInt8]) -> Bool {
-        guard b[0..<77].contains(1) else { return false }
-        var c = 0; for i in 77..<91 { c = c << 1 | Int(b[i]) }
-        return crc(b[0..<77]) == c
     }
 }

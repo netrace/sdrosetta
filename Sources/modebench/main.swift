@@ -37,6 +37,7 @@ if args.contains("--trascrivi") {   // voce → testo, come nell'app: --trascriv
     }
     exit(0)
 }
+readBench()                      // --contenuto e --sens, in Read.swift
 if args.contains("--voce") {
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { continue }
@@ -138,7 +139,10 @@ if let dir = opt("--clips"), let src = opt("--from"), let (x, r) = load(src) {
 }
 if args.count > 1, !args[1].hasPrefix("-") {
     guard let (x, r) = load(args[1]) else { print("file illeggibile"); exit(1) }
-    let s = run(x, r, live: true); print("— fine —"); s.forEach { print(show($0)) }; exit(0)
+    Prof.on = args.contains("--prof")
+    let s = run(x, r, live: true); print("— fine —"); s.forEach { print(show($0)) }
+    if Prof.on { for (k, v) in Prof.t.sorted(by: { $0.value > $1.value }).prefix(12) { print(String(format: "%6.1f s  ", v) + k) } }
+    exit(0)
 }
 
 if let out = opt("--scene") {   // più stazioni insieme, per provare l'app
