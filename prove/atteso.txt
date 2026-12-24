@@ -1,9 +1,9 @@
-austria-wspr80.wav: [CERTO] CW @289 Hz q=0.40 snr=-7 x1 9 WPM «TCON 0 T »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
+austria-wspr80.wav: [CERTO] CW @289 Hz q=0.73 snr=-7 x1 9 WPM «IRBEACON 1QI »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;
-cw-DK0WCY.wav: [CERTO] CW @1097 Hz q=0.47 snr=-6 x1 17 WPM «NT C M DKN »;
+cw-DK0WCY.wav: [CERTO] CW @1097 Hz q=0.40 snr=-6 x1 16 WPM «NT C DKN »;
 dcf77-falso-hell.wav: 
-dsc-2187.wav: [CERTO] CW @496 Hz q=0.40 snr=-10 x1 20 WPM «SRV TN5 »;[CERTO] DSC @1486 Hz q=0.92 snr=-7 x1 chiamata selettiva navale;
+dsc-2187.wav: [CERTO] CW @496 Hz q=0.40 snr=-10 x1 19 WPM «SRV TN5 »;[CERTO] DSC @1486 Hz q=0.92 snr=-7 x1 chiamata selettiva navale;
 hfdl-8885-bahrein.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=5 x1 dati degli aerei di linea, CRC corretto;
 hfdl-8942.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=7 x1 dati degli aerei di linea, CRC corretto;
 hfdl-8977.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=nan x1 dati degli aerei di linea, CRC corretto;

@@ -79,6 +79,12 @@ struct MainView: View {
         ToolbarItem { Spacer() }
         ToolbarItem { MeterView(meter: model.meter, model: model) }
         ToolbarItem {
+            Button { model.record() } label: {
+                if let t = model.recording { HStack(spacing: 4) { Image(systemName: "record.circle.fill").foregroundStyle(.red); Text(t, style: .timer).monospacedDigit().frame(minWidth: 34, alignment: .leading) } }
+                else { Image(systemName: "record.circle") }
+            }.help(model.recording == nil ? tr(.recordHelp) : tr(.recordStop)).accessibilityLabel(model.recording == nil ? tr(.record) : tr(.recordStop)).disabled(!model.active)
+        }
+        ToolbarItem {
             Button { prefs.showBook.toggle() } label: { Image(systemName: "sidebar.right") }.help(prefs.showBook ? tr(.hideStations) : tr(.showStations)).accessibilityLabel(prefs.showBook ? tr(.hideStations) : tr(.showStations)).disabled(desk.page == .air)
         }
         ToolbarItem(placement: .primaryAction) {
@@ -272,6 +278,7 @@ struct StatusBar: View {
         HStack(spacing: 12) {
             Label(n.0, systemImage: n.1).foregroundStyle(n.2 ? Color.warn : .secondary).lineLimit(1).truncationMode(.tail).help(n.0)
             Spacer(minLength: 0)
+            if model.recorded != nil { Button { model.showRecordings() } label: { Label(tr(.recordDone), systemImage: "checkmark.circle") }.buttonStyle(.link).fixedSize() }
             Button { model.openClips() } label: { Text(model.saveClips ? (model.clipInfo.isEmpty ? tr(.noClips) : tr(.clipsKept, model.clipInfo)) : tr(.clipsOff)) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).help(tr(.openClips)).fixedSize()
         }.font(.callout).padding(.horizontal, 14).frame(height: 28)

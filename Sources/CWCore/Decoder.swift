@@ -36,7 +36,7 @@ public final class CWDecoder {
     private var sinceFFT = 0, steps = 0
     private var tone: Double?
     private var rival: (hz: Double, count: Int)?
-    private var lost = 0
+    private var lost = 0, speed = 0.0
     private var evidence: [Double] = [], endsWithSpace = true
     private var needBreak = false, anyText = false
 
@@ -125,7 +125,7 @@ public final class CWDecoder {
 
     private func retune(_ f: Double, replay seconds: Double) {
         flushTentative()
-        tone = f; status.tone = f; rival = nil; lost = 0; present = true; evidence = []; endsWithSpace = true
+        tone = f; status.tone = f; rival = nil; lost = 0; present = true; evidence = []; endsWithSpace = true; speed = 0
         channels = windows.map { Channel(windowMs: $0) }
         channels.forEach { $0.vit.startCost = squelch }
         active = min(1, windows.count - 1); emittedStep = -1
@@ -165,14 +165,15 @@ public final class CWDecoder {
             guard k == active else { continue }
             for d in r.final where d.endStep > emittedStep + 3 {
                 if Self.debug { print(String(format: "car %@ %.1f a2 %.1f", d.text, d.evidence, c.snr)) }
-                if present, credible(d) {
+                if present, credible(d), !c.inCarrier(d.endStep) {
+                    speed = speed == 0 || abs(log(d.wpm / speed)) > 0.35 ? d.wpm : speed + 0.25 * (d.wpm - speed)
                     evidence.append(d.evidence); if evidence.count > 9 { evidence.removeFirst() }
                     send(d.text + (d.space ? " " : "")); endsWithSpace = d.space
                 } else if !endsWithSpace { send(" "); endsWithSpace = true }
                 emittedStep = d.endStep
             }
-            status.tentative = present ? r.tentative.filter(credible).map { $0.text + ($0.space ? " " : "") }.joined() : ""
-            status.wpm = c.vit.wpm; status.snr = c.snr; status.key = c.level; status.quality = q[k]
+            status.tentative = present ? r.tentative.filter { credible($0) && !c.inCarrier($0.endStep) }.map { $0.text + ($0.space ? " " : "") }.joined() : ""
+            status.wpm = speed; status.snr = c.snr; status.key = c.level; status.quality = q[k]
         }
     }
 

@@ -13,6 +13,7 @@ public struct Signal: Identifiable, Sendable {
     public var qso = Qso()                      // dati letti dal testo
     public var others: [Double] = []            // altre stazioni dello stesso modo (FT8, …)
     public var count: Int { max(1, others.count) }
+    mutating func replace(_ t: String) { log = t; qso = Qso.parse(String(log.suffix(260))) }
     mutating func read(_ t: String) {
         guard !t.isEmpty else { return }
         log = Qso.stitch(log, t); qso = Qso.parse(String(log.suffix(260)))
@@ -29,6 +30,7 @@ public final class ModeDetector {
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
     private let sstv = SstvDecoder(), fax = FaxDecoder()
+    private var cw: [CwReader] = []
     private var olivia: [OliviaReader] = [], oliviaCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
@@ -211,6 +213,7 @@ public final class ModeDetector {
             hits += unknown(psd, hits, x)
         }
         for h in hits { track(h) }
+        readCw(new)
         for m in read where !m.isEmpty { onText?(m) }
         for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
         for i in images { onImage?(i) }
@@ -221,6 +224,15 @@ public final class ModeDetector {
             if let g = HellImage.draw(recent(seconds: min(120, time - s.first + 25)), end: time, f: s.hit.center) { signals[i].hell = g }
         }
         signals.removeAll { time - $0.last > ($0.hit.certainty == .described ? 30 : 900) }
+    }
+
+    private func readCw(_ new: [Float]) {
+        cw.removeAll { c in !signals.contains { $0.id == c.id && $0.hit.mode == "CW" && time - $0.last < 90 } }
+        DispatchQueue.concurrentPerform(iterations: cw.count) { self.cw[$0].push(new) }
+        for s in signals where s.hit.mode == "CW" && s.hit.certainty == .verified && time - s.last < 1 && cw.count < 5 && !cw.contains(where: { $0.id == s.id }) {
+            cw.append(CwReader(id: s.id, tone: s.hit.center, audio: recent(seconds: 40)))
+        }
+        for c in cw { if let i = signals.firstIndex(where: { $0.id == c.id }), !c.text.isEmpty { signals[i].replace(c.text) } }
     }
 
     /// Fra ipotesi sovrapposte resta la più certa.

@@ -29,6 +29,9 @@ final class Channel {
     private(set) var snr = 0.0
     private(set) var level = 0.0
     private var scoreHist: [Double] = []
+    private var held = 0, gap = 0, carriers: [ClosedRange<Int>] = []
+    /// Vero se a quel passo c'era una portante continua: le "lettere" finite lì dentro non sono CW.
+    func inCarrier(_ step: Int) -> Bool { carriers.contains { step > $0.lowerBound + 12 && step <= $0.upperBound + 25 } }
 
     init(windowMs: Double) {
         L = Int(windowMs * 8)
@@ -140,6 +143,12 @@ final class Channel {
         let llr = max(-Tune.clipN, min(Tune.clipP, m)) * enbw / Self.rate * Tune.k
         level = min(1, max(0, 0.5 + m / 14))
         vit.step(llr)
+        // tasto giù per più di 1,3 s: è una portante (accordo, radiofaro), non una linea
+        if m > 0 { held += 1 + gap; gap = 0 } else { gap += 1; if gap > 10 { held = 0; gap = 0 } }
+        if held > 325 {
+            if let l = carriers.last, l.lowerBound == vit.t - held { carriers.removeLast() }
+            carriers.append(vit.t - held...vit.t); if carriers.count > 20 { carriers.removeFirst() }
+        }
         scoreHist.append(vit.best)
         if scoreHist.count > 1500 { scoreHist.removeFirst(500) }
     }

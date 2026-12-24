@@ -18,6 +18,7 @@ import ModeCore
                     Button(tr(.menuSave)) { model.export() }.keyboardShortcut("s")
                     Button(tr(.menuAdif)) { model.book.export() }.keyboardShortcut("e")
                     Button(tr(.menuClips)) { model.openClips() }
+                    Button(tr(.menuRecords)) { model.showRecordings() }
                 }
                 CommandGroup(before: .toolbar) {
                     ForEach(Array(Page.allCases.enumerated()), id: \.1) { i, p in Button(p.title) { desk.sel = .page(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) }
@@ -28,6 +29,7 @@ import ModeCore
                 }
                 CommandMenu(tr(.menuRadio)) {
                     Button(model.active ? tr(.stop) : tr(.listen)) { model.toggle() }.keyboardShortcut("r")
+                    Button(model.recording == nil ? tr(.record) : tr(.recordStop)) { model.record() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(!model.active)
                     Button(tr(.menuClear)) { model.reset() }.keyboardShortcut("k", modifiers: [.command, .shift])
                     Divider()
                     Button(tr(.menuTune)) { model.showKiwi() }.keyboardShortcut("k")

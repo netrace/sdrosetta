@@ -58,7 +58,7 @@ enum T: CaseIterable {
     case listen, stop, listenHelp, stopHelp, input, choose, kiwiInput, channel, channelMix, channelLeft, channelRight, smeterHelp, levelHelp
     case tooLoud, save, cancel, search, none, now, secondsAgo, minutesAgo, copyAll, copyText
     // menu
-    case menuOpen, menuSave, menuAdif, menuClips, menuRadio, menuClear, menuTune, showUnknown
+    case menuOpen, menuSave, menuAdif, menuClips, menuRecords, record, recordStop, recordHelp, recordDone, menuRadio, menuClear, menuTune, showUnknown
     // barra in basso
     case stopped, listening, connecting, readingFile, narrow, clipsKept, noClips, clipsOff, openClips
     // segnali

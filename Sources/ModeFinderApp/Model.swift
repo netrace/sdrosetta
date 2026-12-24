@@ -59,6 +59,7 @@ final class Model: ObservableObject {
     private func later(_ f: @escaping () -> Void) { intake.async { self.queue.async(execute: f) } }
     // su `intake`
     private var fall: SpectrumFeed?, rows: [([Float], Float)] = [], peak: Float = 0, generation = 0, measured = 0.0
+    private let recorder = Recorder()
     // su `queue`
     private var heardAt = Date()               // quando è arrivato l'audio in esame
     private let source: AudioSource
@@ -72,6 +73,9 @@ final class Model: ObservableObject {
     private var began = Date(), spokenID = 0
     private var signalMark: [String] = []
     private var hfdl = HfdlLog()             // passa da un ascolto all'altro
+    @Published var recording: Date?          // da quando si registra
+    @Published var recorded: URL?            // ultima registrazione riuscita
+    static let recordFolder = clipFolder.deletingLastPathComponent().appendingPathComponent("Registrazioni")
     private let clips = ClipStore(folder: Model.clipFolder)
     static let clipFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent((Bundle.main.bundleIdentifier == "local.modefinder" ? "Mode Finder" : "Mode Finder Prova/" + (Bundle.main.bundleIdentifier ?? "senza nome")) + "/Spezzoni")
     private var waiting = false              // solo sul filo principale
@@ -223,10 +227,11 @@ final class Model: ObservableObject {
     }
     private func stopRadio() { radio.stop(); monitor.stop() }
     func stop() {
+        endRecording()
         source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
-    func reset() { signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
+    func reset() { endRecording(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
 
     /// Nome dato a mano: resta nella scheda dello spezzone.
     func rename(_ s: Signal, _ name: String) {
@@ -250,6 +255,29 @@ final class Model: ObservableObject {
     func openClips() {
         try? FileManager.default.createDirectory(at: Self.clipFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(Self.clipFolder)
+    }
+
+    func record() {
+        if recording != nil { endRecording(); return }
+        guard active else { return }
+        recording = Date(); recorded = nil; intake.async { self.recorder.start() }
+    }
+    /// Salva ciò che si sta registrando, con la scheda di dove e che cosa.
+    private func endRecording() {
+        guard recording != nil else { return }
+        recording = nil
+        let list = signals.map { s in String(format: "%@ @%.0f Hz (%@) %@", core(s.hit.mode), s.hit.center, s.hit.certainty.label, core(s.hit.detail)) + (names[s.id].map { " = " + $0 } ?? "") }
+        let from = fileName ?? (onKiwi ? tuned.map(Self.origin) : devices.first { $0.id == deviceID }?.name) ?? "?"
+        let sheet = Recorder.Sheet(source: from, radioKHz: tuned?.kHz, radioMode: onKiwi ? tuned?.mode.rawValue : nil, signals: list)
+        intake.async {
+            do { let u = try self.recorder.finish(Self.recordFolder, sheet); DispatchQueue.main.async { self.recorded = u } }
+            catch { let m = error.localizedDescription; DispatchQueue.main.async { self.message = m } }
+        }
+    }
+    func showRecordings() {
+        if let u = recorded, FileManager.default.fileExists(atPath: u.path) { NSWorkspace.shared.activateFileViewerSelecting([u]); return }
+        try? FileManager.default.createDirectory(at: Self.recordFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Self.recordFolder)
     }
 
     func openFile() {
@@ -295,6 +323,7 @@ final class Model: ObservableObject {
         fall!.passband = measured; fall!.process(x)
         let t = Date()
         queue.async { self.heardAt = t; self.feed(x, r) }
+        if !recorder.push(x, r) { DispatchQueue.main.async { self.endRecording() } }
     }
     private func feed(_ x: [Float], _ r: Double) {
         if detector == nil || r != rate {
