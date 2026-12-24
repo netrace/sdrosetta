@@ -88,5 +88,7 @@ enum T: CaseIterable {
     case tabGeneral, tabStation, tabListen, tabClips, tabSpots, language, languageNote, look, lookAuto, lookLight, lookDark, locator
     case stationNote, rig, antenna, antennaHint, wellWritten, callEmpty, callPartial, callBad, gridEmpty, gridPartial, gridBad, gridGood
     case west, soundCard, saveClips, clipsMax, clipsNote, clipsNow, openFolder, spotOn, spotNote, spotMissing, spotNoSite, goStation, sites, pskNote
-    case wsprNote
+    case wsprNote, spotState, spotKiwi, spotNoDial, spotCount
+    // frequenza della radio
+    case dialTitle, dialEmpty, dialNote, dialBad, dialUse
 }

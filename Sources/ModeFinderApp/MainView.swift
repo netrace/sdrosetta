@@ -73,7 +73,7 @@ struct MainView: View {
                     Label(kiwi.tune.url.isEmpty ? tr(.chooseReceiver) : "\(kiwi.tune.label) · \(short(kiwi.tune.name))", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.titleAndIcon)
                 }.help(tr(.tuneHelp)).popover(isPresented: $kiwi.open, arrowEdge: .bottom) { KiwiPanel(kiwi: kiwi, model: model) }
             } else {
-                ChannelPicker(model: model).labelsHidden().help(tr(.channel))
+                DialButton(dial: model.dial)
             }
         }
         ToolbarItem { Spacer() }
@@ -89,6 +89,13 @@ struct MainView: View {
     private func short(_ s: String) -> String { s.count > 18 ? s.prefix(17).trimmingCharacters(in: .whitespaces) + "…" : s }
 }
 
+struct DialButton: View {
+    @ObservedObject var dial: DialModel
+    var body: some View {
+        Button { dial.open.toggle() } label: { Label(dial.tune?.label ?? tr(.dialEmpty), systemImage: "dial.medium").labelStyle(.titleAndIcon) }
+            .help(tr(.dialNote)).popover(isPresented: $dial.open, arrowEdge: .bottom) { DialPanel(dial: dial) }
+    }
+}
 /// Divisorio che si trascina; con VoiceOver si regola su e giù.
 struct Grip: View {
     @Binding var value: Double

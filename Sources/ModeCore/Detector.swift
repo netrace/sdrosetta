@@ -23,7 +23,6 @@ public final class ModeDetector {
     /// Finestra e cadenza delle analisi (s).
     public static let window = 10.0, period = 2.5
     public private(set) var signals: [Signal] = []
-    public var onSpectrum: (([Float], Float) -> Void)?     // riga in dB e fondo
     public var onNew: ((Signal) -> Void)?
     public var onMessage: ((HfdlMessage) -> Void)?      // contenuto HFDL, una trama alla volta
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
@@ -41,14 +40,13 @@ public final class ModeDetector {
 
     /// Larghezza di ciò che la radio lascia passare (Hz), 0 se ancora ignota.
     public private(set) var passband = 0.0
-    public var expected = 0.0                    // larghezza del filtro, se già nota (KiwiSDR), finché non è misurata
 
     private var resampler: Resampler
     private var ring: [Float] = [], fresh: [Float] = [], since = 0, nextID = 1
     private let searches = SyncMode.all.map(SyncSearch.init)
-    private let spec = Spec(Psd.n), rsidSpec = Spec(4096), wfSpec = Spec(2048), wfWin = hann(1024)
+    private let spec = Spec(Psd.n), rsidSpec = Spec(4096)
     private var history: [[Float]] = []
-    private var wfPos = 0, rsidTail: [Float] = []
+    private var rsidTail: [Float] = []
     private var pendingHits: [(Hit, Double, Int)] = []
 
     /// Messaggi HFDL in una registrazione intera.
@@ -86,16 +84,8 @@ public final class ModeDetector {
     private func block(_ c: [Float]) {
         history.append(c); if history.count > 1200 { history.removeFirst(200) }     // da 125 a 150 s
         ring += c; time += Double(c.count) / FS; since += c.count
-        while wfPos + 1024 <= ring.count {
-            let p = ring.withUnsafeBufferPointer { wfSpec.power($0.baseAddress! + wfPos, 1024, window: wfWin) }
-            let a = Int(Self.specLow / wfSpec.hz), b = Int(Self.specHigh / wfSpec.hz)
-            let db = p[a...b].map { 10 * log10($0 + 1e-14) }
-            // il fondo si legge dentro il passabanda: con un filtro stretto quasi tutta la riga è muta e il resto diventerebbe tutto giallo
-            let w = passband > 0 ? passband : expected, open = w > 0 ? min(1, w / (Self.specHigh - Self.specLow)) : 1
-            onSpectrum?(db, db.pct(max(0.3, 1 - 0.7 * open))); wfPos += 512
-        }
         let cap = Int(Self.window * FS)
-        if ring.count > cap { let d = ring.count - cap; ring.removeFirst(d); wfPos -= d }
+        if ring.count > cap { ring.removeFirst(ring.count - cap) }
         if since >= Int(Self.period * FS) { let n = since; since = 0; analyze(Array(ring.suffix(n))) }
     }
 

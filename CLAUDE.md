@@ -8,7 +8,9 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `Sources/CWCore`: motore CW, usato anche dalla vecchia app `CW Decoder` (`CWDecoderApp`, `cwbench`).
 - `Sources/ModeCore`: riconoscimento e decodifica, senza interfaccia. `Detector.swift` è il centro: audio a 8 kHz, finestra di 10 s ogni 2,5 s, lavori in parallelo, `signals` più callback (`onText` FT8/FT4, `onMessage` HFDL, `onRead` tutti gli altri testi, `onImage` SSTV e meteofax).
   - `Sync` sincronismi a slot (FT8, FT4, JS8, WSPR, JT65, JT9); `FtDecoder`/`FtCode`/`FtText` lettura FT8/FT4; `Keyed` PSK, RTTY, NAVTEX, SITOR, DSC, Packet; `Mfsk` Olivia, MFSK e simili; `Other` SSTV, fax, Hell, voce, seriali; `WsprDecoder` (con `SlowReader`), `Js8*`, `JtDecoder` (JT65, JT9), `DscDecoder`, `OliviaReader`, `SstvDecoder`, `FaxDecoder` contenuti, tipi in `Reading`; `HfdlDecoder`/`HfdlLog` aerei; `Speech`/`Calls` voce e nominativi detti; `Kiwi` ricevitori in rete; `Clips` spezzoni salvati.
-- `Sources/ModeFinderApp`: interfaccia SwiftUI. `Model` collega tutto, `Stations` nominativi e ADIF, `FtPanel`, `AirPanel`, `KiwiPanel`.
+- `Sources/ModeFinderApp`: interfaccia SwiftUI. `Model` collega tutto; `MainView` finestra, `Contents` testi, voce e immagini, `FtPanel` messaggi, `Stations` nominativi e ADIF, `AirPanel`, `KiwiPanel`, `Dial` frequenza della radio scritta dall'utente, `Spots` invio, `SettingsView`/`Prefs` impostazioni, `Lingue/` testi (ogni testo nuovo va in tutte le lingue).
+  - `Model` ha due code: `intake` (audio, cascata, ascolto: solo cose brevi) e `queue` (riconoscimento, può durare un secondo). Mai far aspettare la prima dalla seconda, o la cascata scatta.
+- `Sources/SpotCore`: invio a PSKReporter e WSPRnet, `spotbench` il suo banco. Mai inviare ciò che arriva da un KiwiSDR, dalla voce o da un file. Solo l'app vera parla con i siti: le copie di prova usano 127.0.0.1 (14739 UDP, 14740 HTTP).
 - `Sources/modebench`: banco di prova (`Gen.swift` genera i segnali). `prove/`: script. `registrazioni-vere/`: audio reale.
 
 ## Comandi
@@ -17,6 +19,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `.build/release/modebench FILE.wav` riconosce; `--ft`, `--hfdl`, `--trascrivi`, `--voce` FILE leggono il contenuto; `--only NOME --seeds 5` un modo solo; `--traps` i falsi allarmi; `--ftsens` sensibilità FT8/FT4.
 - `modebench --contenuto FILE… [--immagini CARTELLA] [--solo MODO]` stampa ciò che si legge e salva le immagini; `--sens MODO [--da --a --passo --prove]` sensibilità (WSPR, JT65, JT9, DSC, "JS8 normale", SSTV, METEOFAX, OLIVIA); `--codici` confronta JT65/JT9 con gli esempi pubblicati.
 - `prove/copia.sh apri NOME CARTELLA [url-kiwi kHz MODO]`: copia di prova dell'app con preferenze sue; alla fine `chiudi`. `prove/kiwirec.py` registra da un KiwiSDR; `prove/sheet.py out.png file.wav…` disegna gli spettri.
+- Nelle copie di prova `--file F.wav --finta-radio 7074` tratta il file come audio della propria radio a 7074 kHz, per provare log e invio.
 
 ## Vincoli
 - Niente Xcode, solo Command Line Tools: `@State` e altre macro SwiftUI non compilano. Lo stato sta in `ObservableObject` con `@Published`.

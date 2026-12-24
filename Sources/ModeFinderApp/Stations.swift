@@ -1,5 +1,6 @@
 import SwiftUI
 import ModeCore
+import SpotCore
 
 /// Un radioamatore sentito su una banda in un certo modo.
 struct Station: Identifiable, Codable, Equatable {
@@ -31,10 +32,14 @@ final class StationBook: ObservableObject {
     }
     /// `times`: quante volte in questo pezzo; con `total` è invece il conto complessivo del segnale.
     func hear(_ call: String, mode: String, submode: String? = nil, kHz: Double?, at t: Date, times: Int, total: Bool = false, checked: Bool? = nil, grid: String? = nil, store: Bool = true) {
-        if let i = list.firstIndex(where: { $0.call == call && $0.mode == mode && Self.band($0.kHz) == Self.band(kHz) && t.timeIntervalSince($0.last) < 3600 }) {
+        if let i = list.firstIndex(where: { $0.call == call && $0.mode == mode && $0.submode == submode && Self.band($0.kHz) == Self.band(kHz) && t.timeIntervalSince($0.last) < 3600 }) {
             var s = list[i]; s.last = max(s.last, t); s.times = total ? max(s.times, times) : s.times + times; s.kHz = kHz ?? s.kHz; s.checked = checked ?? s.checked; s.grid = grid ?? s.grid
             if s != list[i] { let grew = s.times != list[i].times; list[i] = s; if grew, store { save() } }
         } else { list.append(Station(call: call, mode: mode, submode: submode, kHz: kHz, first: t, last: t, times: times, checked: checked, grid: grid)); if store { save() } }
+    }
+    /// Quante volte è stato sentito nell'ultima ora.
+    func times(_ call: String, mode: String, kHz: Double?) -> Int {
+        list.last { $0.call == call && $0.mode == mode && Self.band($0.kHz) == Self.band(kHz) && -$0.last.timeIntervalSinceNow < 3600 }?.times ?? 0
     }
     func setLogged(_ s: Station, _ v: Bool) { if let i = list.firstIndex(where: { $0.id == s.id }) { list[i].logged = v; save() } }
     func rename(_ s: Station, _ call: String) {
@@ -51,9 +56,7 @@ final class StationBook: ObservableObject {
     }
 
     static func band(_ kHz: Double?) -> String? {
-        guard let k = kHz else { return nil }
-        for (a, b, n) in [(1800.0, 2000.0, "160m"), (3500, 4000, "80m"), (5250, 5450, "60m"), (7000, 7300, "40m"), (10100, 10150, "30m"), (14000, 14350, "20m"), (18068, 18168, "17m"), (21000, 21450, "15m"), (24890, 24990, "12m"), (28000, 29700, "10m")] where k >= a && k <= b { return n }
-        return nil
+        kHz.flatMap { Rules.band(Int(($0 * 1000).rounded())) }
     }
     /// I più recenti in alto, filtrati dalla casella di ricerca.
     var shown: [Station] {

@@ -115,6 +115,7 @@ struct SettingsView: View {
                 Toggle(isOn: $prefs.spotPsk) { Text("PSK Reporter"); Text(tr(.pskNote)) }
                 Toggle(isOn: $prefs.spotWspr) { Text("WSPRnet"); Text(tr(.wsprNote)) }
             }.disabled(!prefs.spotOn)
+            SpotState(link: model.spots, dial: model.dial, model: model)
         }
     }
 }

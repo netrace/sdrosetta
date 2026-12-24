@@ -12,7 +12,7 @@ let package = Package(
         // Riconoscitore di modi digitali: app separata, riusa il motore CW
         .target(name: "ModeCore", dependencies: ["CWCore"], swiftSettings: fast),
         .executableTarget(name: "modebench", dependencies: ["ModeCore"], swiftSettings: fast),
-        .executableTarget(name: "ModeFinderApp", dependencies: ["ModeCore"]),
+        .executableTarget(name: "ModeFinderApp", dependencies: ["ModeCore", "SpotCore"]),
         // Invio dei nominativi sentiti a PSKReporter e WSPRnet, con il suo banco (server finto su localhost)
         .target(name: "SpotCore"),
         .executableTarget(name: "spotbench", dependencies: ["SpotCore"]),

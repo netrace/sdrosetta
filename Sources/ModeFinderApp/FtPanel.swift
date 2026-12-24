@@ -5,7 +5,8 @@ import ModeCore
 struct FtRow: Identifiable {
     var id = UUID(), key: Int? = nil, when: String, at: Date, mode: String, snr: Int?, freq: Double, text: String
     var from: String?, grid: String?, checked = true
-    var cq: Bool { text.hasPrefix("CQ") }
+    var power: Int?, dt = 0.0            // solo WSPR: potenza dichiarata, anticipo o ritardo sul turno
+    var cq: Bool { text.hasPrefix("CQ") || (mode.hasPrefix("JS8") && text.contains(": CQ")) }
     /// Il testo contiene il nominativo dell'utente.
     func calls(_ me: String?) -> Bool { me.map { m in text.split(whereSeparator: { $0 == " " || $0 == "<" || $0 == ">" }).contains { $0 == m } } ?? false }
 }

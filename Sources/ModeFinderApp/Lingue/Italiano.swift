@@ -93,7 +93,7 @@ func italiano(_ k: T) -> String {
     case .message: "Messaggio"
     case .uncertain: "incerto"
     case .noMessages: "Nessun messaggio"
-    case .noMessagesText: "Qui arrivano i messaggi FT8 e FT4 mentre vengono letti."
+    case .noMessagesText: "Qui arrivano i messaggi FT8, FT4, JS8, WSPR, JT65, JT9 e DSC mentre vengono letti."
     // testi
     case .textsNote: "ricevuti dai modi digitali e dal CW"
     case .receiving: "in arrivo"
@@ -237,5 +237,14 @@ func italiano(_ k: T) -> String {
     case .sites: "Siti"
     case .pskNote: "FT8, FT4 e altri modi digitali, sulla mappa di pskreporter.info"
     case .wsprNote: "Solo i segnali WSPR, su wsprnet.org"
+    case .spotState: "Stato"
+    case .spotKiwi: "Stai ascoltando un KiwiSDR: ciò che ricevi da qui non viene inviato"
+    case .spotNoDial: "Scrivi la frequenza della radio nella finestra principale: senza, non si invia nulla"
+    case .spotCount: "%@ inviati, %@ in attesa"
+    case .dialTitle: "Frequenza della radio"
+    case .dialEmpty: "Frequenza radio…"
+    case .dialNote: "Scrivi la frequenza che leggi sulla radio e aggiornala quando la cambi: serve al log e all'invio dei nominativi. Alla chiusura dell'app si cancella."
+    case .dialBad: "Frequenza non valida: per esempio 14074"
+    case .dialUse: "Usa"
     }
 }

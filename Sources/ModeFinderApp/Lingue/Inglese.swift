@@ -95,7 +95,7 @@ func inglese(_ k: T) -> String {
     case .message: "Message"
     case .uncertain: "uncertain"
     case .noMessages: "No messages"
-    case .noMessagesText: "FT8 and FT4 messages appear here as they are read."
+    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages appear here as they are read."
     // testi
     case .textsNote: "received from digital modes and CW"
     case .receiving: "receiving"
@@ -239,6 +239,15 @@ func inglese(_ k: T) -> String {
     case .sites: "Sites"
     case .pskNote: "FT8, FT4 and other digital modes, on the map at pskreporter.info"
     case .wsprNote: "WSPR signals only, on wsprnet.org"
+    case .spotState: "Status"
+    case .spotKiwi: "You are listening to a KiwiSDR: what you receive here is not sent"
+    case .spotNoDial: "Enter the radio's frequency in the main window: without it nothing is sent"
+    case .spotCount: "%@ sent, %@ waiting"
+    case .dialTitle: "Radio frequency"
+    case .dialEmpty: "Radio frequency…"
+    case .dialNote: "Enter the frequency shown on your radio and update it whenever you change it: the log and the callsign reports need it. It is cleared when the app closes."
+    case .dialBad: "Invalid frequency: for example 14074"
+    case .dialUse: "Use"
     }
 }
 
@@ -248,6 +257,7 @@ let ingleseMotore = CoreWords([
     "Voce": "Voice", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
     // dettagli
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",
+    "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",
     "messaggi letti, CRC corretto": "messages read, CRC correct", "CRC corretto": "CRC correct", "dati degli aerei di linea, CRC corretto": "airliner data, CRC correct",
     "dati degli aerei di linea, trama di 25 ms riscontrata": "airliner data, 25 ms frame confirmed", "parlato in SSB o AM": "speech in SSB or AM", "periodo di riga riscontrato": "line period confirmed",
     "17,5 colonne al secondo": "17.5 columns per second", "modem PSK 2400 baud, trama riscontrata": "2400 baud PSK modem, frame confirmed", "testo varicode valido": "valid varicode text",
@@ -276,6 +286,7 @@ let ingleseMotore = CoreWords([
 ], [
     ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
     (", (.+) baud, forse PACTOR-1", ", $1 baud, maybe PACTOR-1"), ("(\\d+) toni, (.+) baud", "$1 tones, $2 baud"), ("MFSK (.+) toni", "MFSK $1 tones"), ("(.+) baud, passo (.+) Hz", "$1 baud, $2 Hz spacing"),
+    ("Non trovo (.+): (.+)", "Cannot find $1: $2"), ("Invio non riuscito: (.+)", "Sending failed: $1"), ("WSPRnet risponde con errore (.+)", "WSPRnet answers with error $1"), ("WSPRnet non ha accettato (.+) avvistamenti", "WSPRnet did not accept $1 reports"),
     ("segnale debole, (.+)", "weak signal, $1"),
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),

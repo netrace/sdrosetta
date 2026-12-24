@@ -39,13 +39,21 @@ final class TextBook: ObservableObject {
     @Published private(set) var list: [TextEntry] = []
     func update(_ s: [Signal], kHz: (Double) -> Double?, stamp: (Double) -> String) {
         var l = list
-        for g in s where !g.log.isEmpty || g.hell != nil {
+        // Olivia ha un lettore suo, continuo: vedi `put`
+        for g in s where (!g.log.isEmpty || g.hell != nil) && !Self.streamed(g.hit.mode) {
             if let i = l.firstIndex(where: { $0.id == g.id }) {
                 l[i].text = g.log; l[i].qso = g.qso; l[i].hell = g.hell; l[i].last = g.last; l[i].mode = g.hit.mode
             } else { l.append(TextEntry(id: g.id, mode: g.hit.mode, hz: g.hit.center, kHz: kHz(g.hit.center), first: stamp(g.first), last: g.last, text: g.log, qso: g.qso, hell: g.hell, certain: g.hit.certainty == .verified)) }
         }
         if l.count > 200 { l.removeFirst(l.count - 200) }
         if l != list { list = l }
+    }
+    static func streamed(_ mode: String) -> Bool { mode.hasPrefix("Olivia") || mode.hasPrefix("Contestia") }
+    /// Un testo che cresce: stesso `id`, più caratteri.
+    func put(_ r: Reading, kHz: Double?, first: String) {
+        var q = Qso(); q.from = r.from
+        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].text = r.text; list[i].qso = q }
+        else { list.append(TextEntry(id: r.id, mode: r.mode, hz: r.freq, kHz: kHz, first: first, last: r.start, text: r.text, qso: q, hell: nil, certain: r.checked)) }
     }
     func clear() { list = [] }
     var text: String { list.map { "\($0.first)  \($0.mode)  \(num($0.hz)) Hz\n\($0.text)" }.joined(separator: "\n\n") }
@@ -266,7 +274,7 @@ struct SignalPage: View {
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
-            if ["FT8", "FT4"].contains(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
+            if ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC"].contains(h.mode) || h.mode.hasPrefix("JS8") { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
         }
     }
     private func fact(_ k: String, _ v: String) -> some View { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
