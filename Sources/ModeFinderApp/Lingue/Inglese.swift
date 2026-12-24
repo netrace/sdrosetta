@@ -1,0 +1,281 @@
+import Foundation
+
+/// Inglese.
+func inglese(_ k: T) -> String {
+    switch k {
+    // pagine e finestra
+    case .contents: "Contents"
+    case .messages: "Messages"
+    case .texts: "Texts"
+    case .voice: "Voice"
+    case .planes: "Aircraft"
+    case .images: "Images"
+    case .signals: "Signals"
+    case .newItems: "new"
+    case .stations: "Callsigns"
+    case .showStations: "Show Callsigns"
+    case .hideStations: "Hide Callsigns"
+    case .gripFall: "Waterfall height"
+    case .gripSide: "Sidebar width"
+    case .gripBook: "Callsign column width"
+    case .fallLabel: "Audio spectrum waterfall with the recognised signals"
+    case .showSignal: "Show signal details"
+    // comandi
+    case .listen: "Listen"
+    case .stop: "Stop"
+    case .listenHelp: "Start listening (⌘R)"
+    case .stopHelp: "Stop listening (⌘R)"
+    case .input: "Input"
+    case .choose: "— choose —"
+    case .kiwiInput: "KiwiSDR (radio over the Internet)"
+    case .channel: "Channel"
+    case .channelMix: "Mix"
+    case .channelLeft: "Left"
+    case .channelRight: "Right"
+    case .smeterHelp: "Signal strength at the KiwiSDR antenna"
+    case .levelHelp: "Input level"
+    case .tooLoud: "Level too high: turn down the audio coming from the radio"
+    case .save: "Save"
+    case .cancel: "Cancel"
+    case .search: "Search"
+    case .none: "none"
+    case .now: "now"
+    case .secondsAgo: "%@ s ago"
+    case .minutesAgo: "%@ min ago"
+    case .copyAll: "Copy all"
+    case .copyText: "Copy text"
+    // menu
+    case .menuOpen: "Analyse Audio File…"
+    case .menuSave: "Save List…"
+    case .menuAdif: "Export ADIF Log…"
+    case .menuClips: "Open Clips Folder"
+    case .menuRadio: "Radio"
+    case .menuClear: "Clear Signals and Contents"
+    case .menuTune: "KiwiSDR Receiver and Tuning…"
+    case .showUnknown: "Show Unknown Signals Too"
+    // barra in basso
+    case .stopped: "Stopped"
+    case .listening: "Listening"
+    case .connecting: "Connecting to the KiwiSDR…"
+    case .readingFile: "Reading %@"
+    case .narrow: "The radio only passes about %@ Hz: open the filter to 2.4-3 kHz for digital modes"
+    case .clipsKept: "Clips: %@"
+    case .noClips: "No clips"
+    case .clipsOff: "Clips off"
+    case .openClips: "Open the clips folder"
+    // segnali
+    case .waitSignals: "Listening: it takes 6-10 seconds to recognise a mode, longer for FT8 and WSPR"
+    case .pressListen: "Choose the radio input and press Listen"
+    case .nStations: "%@ stations"
+    case .sureNo: "Measured only"
+    case .sureMaybe: "Probable"
+    case .sureYes: "Certain"
+    case .nameSignal: "Name It…"
+    case .nameHelp: "Give this signal its right name and keep the clip"
+    case .yourName: "you call it: %@"
+    case .whichMode: "Which mode is it?"
+    case .whichModeHint: "for example VARA HF"
+    case .whichModeText: "The audio clip stays on your Mac under the name you type."
+    case .signalGone: "Signal no longer listed"
+    case .signalGoneText: "It has not been heard for a while, or you changed what you are listening to."
+    case .center: "Centre"
+    case .onAir: "On air"
+    case .width: "Width"
+    case .in25k: "in 2.5 kHz"
+    case .stationsHeard: "Stations"
+    case .lastHeard: "Heard"
+    case .seeMessages: "See Messages"
+    // messaggi
+    case .onlyCQ: "CQ only"
+    case .copyShown: "Copy the messages shown"
+    case .copyMessage: "Copy Message"
+    case .copyThis: "Copy %@"
+    case .fileTime: "Time"
+    case .utc: "UTC time"
+    case .message: "Message"
+    case .uncertain: "uncertain"
+    case .noMessages: "No messages"
+    case .noMessagesText: "FT8 and FT4 messages appear here as they are read."
+    // testi
+    case .textsNote: "received from digital modes and CW"
+    case .receiving: "receiving"
+    case .noTexts: "No text"
+    case .noTextsText: "Text from CW, RTTY, PSK, NAVTEX and the other modes that carry letters appears here."
+    case .qsoFrom: "From"
+    case .qsoTo: "To"
+    case .qsoName: "Name"
+    case .qsoHelp: "Read automatically from the text: it may contain errors"
+    case .hellLabel: "Drawn Feld Hell text"
+    case .hellHelp: "The lines are printed twice: read the whole one. Right-click to copy"
+    case .copyImage: "Copy Image"
+    // voce
+    case .voiceNote: "automatic, uncertain words in grey"
+    case .speechLanguage: "Voice transcription"
+    case .speechAuto: "Italian or English"
+    case .speechNone: "Do not transcribe"
+    case .speechHelp: "Spoken language. Transcription happens on this Mac: the audio never leaves it."
+    case .noSpeech: "Transcription not available"
+    case .noSpeechText: "macOS has no language ready for transcription: download one in System Settings › Keyboard › Dictation."
+    case .speechOff: "Transcription off"
+    case .speechOffText: "Choose a language above to turn it on."
+    case .hearing: "Hearing speech…"
+    case .noVoice: "No voice"
+    case .noVoiceText: "When someone speaks the text arrives in pieces, every 10-20 seconds."
+    // aerei
+    case .planesNote: "HFDL messages"
+    case .clearPlanes: "Clear Log"
+    // immagini
+    case .noImages: "No images"
+    case .noImagesText: "SSTV pictures and faxes appear here, line by line as they arrive."
+    case .arriving: "Receiving: %@ of %@ lines"
+    case .imageLabel: "%@ image, %@"
+    case .saveImage: "Save…"
+    // nominativi
+    case .exportShort: "Export…"
+    case .exportHelp: "ADIF file with the callsigns you ticked"
+    case .onlyTicked: "Ticked callsigns only"
+    case .emptyStations: "Empty the callsign list"
+    case .emptyStationsAsk: "Empty the callsign list?"
+    case .emptyStationsText: "Including those ticked for the log. This cannot be undone."
+    case .empty: "Empty"
+    case .noStations: "No callsigns"
+    case .noStationsText: "Callsigns heard are listed and kept here. Tick your contacts to export them to your log."
+    case .fixCall: "Correct the callsign"
+    case .callsign: "Callsign"
+    case .workedWith: "Worked %@"
+    case .tickHelp: "Tick it if you worked this station: it goes in the log"
+    case .toCheck: "to be checked"
+    case .toCheckHelp: "Heard only once: a letter may be wrong"
+    case .timesHelp: "How many times it was heard"
+    case .copyCall: "Copy Callsign"
+    case .fix: "Correct…"
+    case .removeStation: "Remove from List"
+    case .stationsNotSaved: "Cannot save the callsigns: %@"
+    // KiwiSDR
+    case .chooseReceiver: "Choose Receiver…"
+    case .tuneHelp: "Receiver, frequency, mode and filter (⌘K)"
+    case .frequency: "Frequency"
+    case .step: "Step"
+    case .stepDown: "One Step Down"
+    case .stepUp: "One Step Up"
+    case .stepHelp: "Tuning step of the − and + buttons"
+    case .presets: "Presets"
+    case .mode: "Mode"
+    case .filter: "Filter"
+    case .cwFilter: "800 Hz around the 700 Hz tone"
+    case .fmFilter: "12 kHz, fixed"
+    case .lowCut: "Low cut"
+    case .highCut: "High cut"
+    case .monitor: "Play the Audio"
+    case .monitorHelp: "Sends the KiwiSDR audio to the speakers"
+    case .volume: "Volume"
+    case .receiver: "Receiver"
+    case .noneChosen: "none chosen"
+    case .searchReceiver: "Search place or antenna (e.g. Italy), or type host:port"
+    case .refreshList: "Refresh the list"
+    case .useAddress: "Use the address %@"
+    case .loadingList: "Downloading the receiver list…"
+    case .freeOf: "%@ of %@ free"
+    case .full: "full"
+    case .timed: "time limit"
+    case .oneReceiver: "1 receiver."
+    case .manyReceivers: "%@ receivers."
+    case .receiversNote: "They belong to other radio amateurs: you take up a slot only while listening."
+    case .listFailed: "List not available: %@. You can type the address by hand."
+    case .badAnswer: "invalid answer"
+    case .nowSilent: "not answering now"
+    case .nowFull: "full now"
+    case .browserOnly: "accepts browsers only, not programs"
+    case .nowFree: "%@ of %@ slots free now"
+    case .maxApps: "(at most %@ for programs)"
+    // messaggi di errore
+    case .audioError: "Audio error"
+    case .inputLost: "Input disconnected: listening resumes as soon as it is back"
+    case .audioDenied: "Audio access denied: enable Mode Finder in System Settings › Privacy & Security › Microphone"
+    case .pickKiwi: "Choose a KiwiSDR"
+    case .pickInput: "Choose an audio input"
+    case .noClipForName: "There is no clip of this signal and it is no longer heard: try again while it is on the air"
+    case .fileUnreadable: "Cannot read the file: %@"
+    case .exportVoice: "Voice (transcribed automatically, may contain errors)"
+    // impostazioni
+    case .tabGeneral: "General"
+    case .tabStation: "Station"
+    case .tabListen: "Listening"
+    case .tabClips: "Clips"
+    case .tabSpots: "Reporting"
+    case .language: "Language"
+    case .languageNote: "System menus and the open and save windows change language the next time you start the app. The aircraft log always uses aviation English."
+    case .look: "Appearance"
+    case .lookAuto: "Same as the Mac"
+    case .lookLight: "Light"
+    case .lookDark: "Dark"
+    case .locator: "Locator"
+    case .stationNote: "They go into the ADIF log. The locator is also used to show how far away stations are."
+    case .rig: "Radio"
+    case .antenna: "Antenna"
+    case .antennaHint: "40 m dipole"
+    case .wellWritten: "well formed"
+    case .callEmpty: "Your amateur radio callsign"
+    case .callPartial: "Keep typing: not a complete callsign yet"
+    case .callBad: "Not shaped like a callsign: prefix, a digit, then letters"
+    case .gridEmpty: "4 or 6 characters, for example JN45 or JN45ab"
+    case .gridPartial: "Keep typing: 4, 6 or 8 characters are needed"
+    case .gridBad: "Not a locator: two letters from A to R, two digits, then two letters from A to X"
+    case .gridGood: "about %@, %@"
+    case .west: "W"
+    case .soundCard: "Radio audio"
+    case .saveClips: "Save clips of the signals received"
+    case .clipsMax: "Maximum space"
+    case .clipsNote: "One example of at least 20 seconds for each mode, unknown ones included, at most every 10 minutes. At the limit the oldest are deleted, never those you named: if you lower the limit, the oldest clips above it are deleted."
+    case .clipsNow: "Saved clips"
+    case .openFolder: "Open Folder"
+    case .spotOn: "Report the callsigns received"
+    case .spotNote: "Publishes on the Internet what you receive, with your callsign and locator. Callsigns taken from voice and anything received through a KiwiSDR are never sent."
+    case .spotMissing: "A valid callsign and locator are needed"
+    case .spotNoSite: "Choose at least one site below"
+    case .goStation: "Go to Station"
+    case .sites: "Sites"
+    case .pskNote: "FT8, FT4 and other digital modes, on the map at pskreporter.info"
+    case .wsprNote: "WSPR signals only, on wsprnet.org"
+    }
+}
+
+/// Testi che il motore scrive in italiano. Chi ne aggiunge uno in ModeCore aggiunge qui la sua riga: senza, resta in italiano.
+let ingleseMotore = CoreWords([
+    // modi
+    "Voce": "Voice", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
+    // dettagli
+    "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",
+    "messaggi letti, CRC corretto": "messages read, CRC correct", "CRC corretto": "CRC correct", "dati degli aerei di linea, CRC corretto": "airliner data, CRC correct",
+    "dati degli aerei di linea, trama di 25 ms riscontrata": "airliner data, 25 ms frame confirmed", "parlato in SSB o AM": "speech in SSB or AM", "periodo di riga riscontrato": "line period confirmed",
+    "17,5 colonne al secondo": "17.5 columns per second", "modem PSK 2400 baud, trama riscontrata": "2400 baud PSK modem, frame confirmed", "testo varicode valido": "valid varicode text",
+    "a riposo (nessun testo)": "idle (no text)", "chiamata selettiva navale": "maritime selective calling", "codice di Walsh valido": "valid Walsh code", "parole ripetute tre volte": "words repeated three times",
+    "salti di tono tipici della famiglia": "tone hops typical of this family", "32 toni, 7,8 baud": "32 tones, 7.8 baud", "codice 4 su 7 valido": "valid 4-of-7 code", "codice 4 su 7 in parte": "partly valid 4-of-7 code",
+    // ingresso, spezzoni e KiwiSDR
+    "Ingresso audio non utilizzabile": "Audio input cannot be used",
+    "Disco quasi pieno: non salvo altri spezzoni": "Disk almost full: no more clips are being saved", "Archivio pieno di spezzoni con nome tuo: non salvo altro": "The archive is full of clips you named: nothing else is being saved",
+    "Indirizzo del KiwiSDR non valido": "Invalid KiwiSDR address", "non risponde": "no answer", "al rientro i posti sono occupati": "all slots were taken on reconnecting",
+    "Questo KiwiSDR ha tutti i posti occupati: scegline un altro o riprova più tardi": "All slots on this KiwiSDR are taken: choose another or try again later",
+    "Questo KiwiSDR chiede una password": "This KiwiSDR asks for a password", "Questo KiwiSDR rifiuta il collegamento: forse ne hai già uno aperto": "This KiwiSDR refuses the connection: you may already have one open",
+    "Questo KiwiSDR è spento per manutenzione": "This KiwiSDR is down for maintenance", "Hai raggiunto il limite di tempo giornaliero di questo KiwiSDR": "You have reached this KiwiSDR's daily time limit",
+    "Il KiwiSDR ha chiuso il collegamento per limite di tempo: premi Ascolta per riprendere": "The KiwiSDR closed the connection because of its time limit: press Listen to resume",
+    "Questo KiwiSDR rimanda a un altro indirizzo non valido": "This KiwiSDR redirects to an invalid address", "Questo KiwiSDR rimanda di continuo ad altri indirizzi": "This KiwiSDR keeps redirecting to other addresses",
+    // lingue del parlato
+    "Italiano": "Italian", "Inglese": "English", "Francese": "French", "Spagnolo": "Spanish", "Tedesco": "German",
+    // frequenze preferite
+    "Packet e PACTOR": "Packet and PACTOR", "PACTOR e VARA": "PACTOR and VARA", "Aeronautica": "Aviation", "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET, voce": "VOLMET, voice", "Militari e tempo": "Military and time signals",
+    "RWM, segnale orario": "RWM, time signal", "Navali": "Maritime", "NAVTEX nazionale": "NAVTEX national", "Meteo": "Weather", "Fax DWD": "DWD fax", "RTTY DWD": "DWD RTTY",
+    // paesi
+    "Italia": "Italy", "Francia": "France", "Regno Unito": "United Kingdom", "Germania": "Germany", "Spagna": "Spain", "Stati Uniti": "United States", "Brasile": "Brazil", "Portogallo": "Portugal", "Svizzera": "Switzerland",
+    "Belgio": "Belgium", "Paesi Bassi": "Netherlands", "Lussemburgo": "Luxembourg", "Cechia": "Czechia", "Slovacchia": "Slovakia", "Polonia": "Poland", "Ungheria": "Hungary", "Croazia": "Croatia",
+    "Macedonia del Nord": "North Macedonia", "Grecia": "Greece", "Turchia": "Turkey", "Ucraina": "Ukraine", "Bielorussia": "Belarus", "Lituania": "Lithuania", "Lettonia": "Latvia", "Finlandia": "Finland",
+    "Svezia": "Sweden", "Norvegia": "Norway", "Danimarca": "Denmark", "Irlanda": "Ireland", "Islanda": "Iceland", "Vaticano": "Vatican", "Cipro": "Cyprus", "Israele": "Israel", "Giappone": "Japan",
+    "Nuova Zelanda": "New Zealand", "Sudafrica": "South Africa", "Marocco": "Morocco", "Egitto": "Egypt",
+], [
+    ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
+    (", (.+) baud, forse PACTOR-1", ", $1 baud, maybe PACTOR-1"), ("(\\d+) toni, (.+) baud", "$1 tones, $2 baud"), ("MFSK (.+) toni", "MFSK $1 tones"), ("(.+) baud, passo (.+) Hz", "$1 baud, $2 Hz spacing"),
+    ("segnale debole, (.+)", "weak signal, $1"),
+    ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
+    ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),
+    ("Non riesco a salvare lo spezzone: (.+)", "Cannot save the clip: $1"),
+])

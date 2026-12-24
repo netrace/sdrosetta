@@ -1,6 +1,13 @@
 import SwiftUI
+import Combine
 import AVFoundation
 import ModeCore
+
+/// Livelli: cambiano dodici volte al secondo, perciò stanno da soli e non ridisegnano il resto.
+final class Meter: ObservableObject {
+    @Published var level = -120.0
+    @Published var smeter = -127.0
+}
 
 final class Model: ObservableObject {
     struct Device: Identifiable, Hashable { var id: String; var name: String }
@@ -15,7 +22,6 @@ final class Model: ObservableObject {
     var onKiwi: Bool { deviceID == Self.kiwiID }
     let kiwi = KiwiModel()
     @Published private(set) var tuned: KiwiTune?          // sintonia in uso, se si ascolta un KiwiSDR
-    @Published private(set) var smeter = -127.0
     @Published private(set) var linked = false
     @Published var monitorOn: Bool { didSet { save(monitorOn, "monitor"); let v = monitorOn; queue.async { self.monitoring = v; if !v { self.monitor.stop() } } } }
     @Published var volume: Double { didSet { save(volume, "volume"); let v = Float(volume); queue.async { self.monitor.volume = v } } }
@@ -32,8 +38,8 @@ final class Model: ObservableObject {
     @Published private(set) var signals: [Signal] = []
     @Published private(set) var time = 0.0
     @Published private(set) var passband = 0.0
-    @Published private(set) var levelDB = -120.0
     @Published var message: String?
+    private(set) var spokenTotal = 0
     @Published private(set) var spoken: [Spoken] = []            // trascrizione della voce
     @Published private(set) var speechLanguages: [String] = []   // lingue già presenti sul Mac
     @Published var speech: String { didSet { save(speech, "speech"); setSpeech() } }   // "auto", "off" o una lingua
@@ -41,7 +47,7 @@ final class Model: ObservableObject {
     let book = StationBook(folder: Model.clipFolder.deletingLastPathComponent())
     let air = AirBook()
     let ft = FtBook()
-    @Published var showAir = false       // quale pannello sta sotto: aerei o testi e nominativi
+    let texts = TextBook(), images = ImageBook(), meter = Meter()
     let waterfall = Waterfall()
 
     // tutto ciò che segue vive su `queue`
@@ -56,10 +62,11 @@ final class Model: ObservableObject {
     private var clipsOn = true, live = false
     private let writer = SpeechWriter()
     private var began = Date(), spokenID = 0
+    private var signalMark: [String] = []
     private var hfdl = HfdlLog()             // passa da un ascolto all'altro
     private let clips = ClipStore(folder: Model.clipFolder)
     static let clipFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent((Bundle.main.bundleIdentifier == "local.modefinder" ? "Mode Finder" : "Mode Finder Prova/" + (Bundle.main.bundleIdentifier ?? "senza nome")) + "/Spezzoni")
-    private var timer: Timer?, activity: NSObjectProtocol?
+    private var timer: Timer?, activity: NSObjectProtocol?, watch: AnyCancellable?
 
     init() {
         let d = UserDefaults.standard
@@ -72,6 +79,7 @@ final class Model: ObservableObject {
         source = AudioSource(queue: queue); radio = KiwiSource(queue: queue)
         monitoring = monitorOn; monitor.volume = Float(volume)
         clipsOn = saveClips
+        watch = Prefs.shared.$clipsMax.sink { [weak self] v in self?.queue.async { self?.clips.maxBytes = v * 1_000_000 } }
         source.channel = channel
         source.onSamples = { [weak self] x, r in self?.feed(x, r) }
         radio.onSamples = { [weak self] x, r in
@@ -84,7 +92,7 @@ final class Model: ObservableObject {
             self.queue.async {
                 let at = self.began.addingTimeInterval(l.start), live = self.live, t = self.stamp(l.start)
                 DispatchQueue.main.async {
-                    self.showAir = false; self.note(t, l, l.text)
+                    self.note(t, l, l.text)
                     guard live else { return }      // da un file l'ora vera non si conosce
                     let m = self.tuned?.mode
                     for (c, n) in l.calls { self.book.hear(c, mode: m == .am ? "AM" : m == .fm ? "FM" : "SSB", submode: m == .lsb ? "LSB" : m == .usb ? "USB" : nil, kHz: self.tuned?.kHz, at: at, times: n) }
@@ -98,7 +106,7 @@ final class Model: ObservableObject {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.devicesChanged() }
         }
         NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: nil, queue: .main) { [weak self] n in
-            self?.message = (n.userInfo?[AVCaptureSessionErrorKey] as? Error)?.localizedDescription ?? "Errore audio"
+            self?.message = (n.userInfo?[AVCaptureSessionErrorKey] as? Error)?.localizedDescription ?? tr(.audioError)
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1 / 12, repeats: true) { [weak self] _ in self?.refresh() }
         let a = CommandLine.arguments
@@ -108,9 +116,10 @@ final class Model: ObservableObject {
     private static let utc: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm:ss'z'"; return f }()
     private static let dtg: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "ddHHmm'Z' MMM yy"; return f }()
     func clearAir() { air.clear(); queue.async { self.hfdl = HfdlLog(); self.hfdl.base = self.began.timeIntervalSinceReferenceDate; self.detector?.air = self.hfdl } }
-    private func stamp(_ s: Double) -> String { live ? Self.utc.string(from: began.addingTimeInterval(s)) : String(format: "%d:%02d", Int(max(0, s)) / 60, Int(max(0, s)) % 60) }
+    private func stamp(_ s: Double) -> String { Self.stamp(s, live, began) }
+    private static func stamp(_ s: Double, _ live: Bool, _ began: Date) -> String { live ? Self.utc.string(from: began.addingTimeInterval(s)) : String(format: "%d:%02d", Int(max(0, s)) / 60, Int(max(0, s)) % 60) }
     private func note(_ when: String, _ line: SpokenLine, _ text: String) {
-        spokenID += 1; spoken.append(Spoken(id: spokenID, when: when, line: line, text: text)); if spoken.count > 500 { spoken.removeFirst() }
+        spokenID += 1; spokenTotal += 1; spoken.append(Spoken(id: spokenID, when: when, line: line, text: text)); if spoken.count > 500 { spoken.removeFirst() }
     }
     /// Nominativi letti nei modi con testo, come il CW: vale chi trasmette.
     private func collect(_ s: [Signal]) {
@@ -145,7 +154,7 @@ final class Model: ObservableObject {
         refreshDevices()
         let has = devices.contains { $0.id == deviceID }
         guard listening, !onKiwi, had != has else { return }
-        if has { message = nil; listen() } else { message = "Ingresso scollegato: riprendo appena torna disponibile" }
+        if has { message = nil; listen() } else { message = tr(.inputLost) }
     }
 
     func toggle() { active ? stop() : listen() }
@@ -155,11 +164,11 @@ final class Model: ObservableObject {
     }
     private func denied() {
         listening = false
-        message = "Accesso all'audio negato: abilita Mode Finder in Impostazioni di Sistema › Privacy e sicurezza › Microfono"
+        message = tr(.audioDenied)
     }
     private func beginKiwi() {
         cancelFile(); source.stop()
-        guard kiwiReady else { kiwi.open = true; message = "Scegli un KiwiSDR"; return }
+        guard kiwiReady else { kiwi.open = true; message = tr(.pickKiwi); return }
         kiwi.commitFreq(); reset(); message = nil; listening = true; linked = false
         let t = kiwi.tune; tuned = t
         queue.async { self.live = true; self.clips.source = Self.origin(t); self.filter = Self.width(t); self.radio.start(t) }
@@ -186,21 +195,21 @@ final class Model: ObservableObject {
         }
     }
     private func keepAwake() {
-        if activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Ascolto in corso") }
+        if activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: tr(.listening)) }
     }
     private func begin() {
         cancelFile(); tuned = nil; queue.async { self.live = true; self.clips.source = nil; self.filter = 0; self.stopRadio() }
-        guard let dev = AVCaptureDevice(uniqueID: deviceID) else { message = "Scegli un ingresso audio"; return }
+        guard let dev = AVCaptureDevice(uniqueID: deviceID) else { message = tr(.pickInput); return }
         save(deviceID, "device"); reset()
         do { try source.start(dev); listening = true; message = nil } catch { listening = false; message = error.localizedDescription }
         keepAwake()
     }
     private func stopRadio() { radio.stop(); monitor.stop() }
     func stop() {
-        source.stop(); queue.async { self.stopRadio(); self.writer.finish() }; linked = false; cancelFile(); listening = false; levelDB = -120
+        source.stop(); queue.async { self.stopRadio(); self.writer.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
-    func reset() { signals = []; names = [:]; spoken = []; ft.clear(); queue.async { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
+    func reset() { signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); texts.clear(); images.clear(); queue.async { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
 
     /// Nome dato a mano: resta nella scheda dello spezzone.
     func rename(_ s: Signal, _ name: String) {
@@ -210,10 +219,17 @@ final class Model: ObservableObject {
             let ok = self.clips.label(s, self.detector, n)
             DispatchQueue.main.async {
                 if ok { self.names[s.id] = n; self.message = nil }
-                else { self.message = "Non c'è uno spezzone di questo segnale e ora non si sente più: riprova mentre è in aria" }
+                else { self.message = tr(.noClipForName) }
             }
         }
     }
+    /// Apre il riquadro del KiwiSDR nella finestra principale, passando a quell'ingresso.
+    func showKiwi() {
+        if !onKiwi { deviceID = Self.kiwiID }
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { self.kiwi.open = true }
+    }
+    func ago(_ s: Signal) -> String { let t = max(0, time - s.last); return t < 60 ? tr(.secondsAgo, Int(t)) : tr(.minutesAgo, Int(t / 60)) }
     func openClips() {
         try? FileManager.default.createDirectory(at: Self.clipFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(Self.clipFolder)
@@ -246,7 +262,7 @@ final class Model: ObservableObject {
                 }
                 chunk(0)
             }
-        } catch { message = "Non riesco a leggere il file: \(error.localizedDescription)" }
+        } catch { message = tr(.fileUnreadable, error.localizedDescription) }
     }
 
     private func feed(_ x: [Float], _ r: Double) {
@@ -259,7 +275,7 @@ final class Model: ObservableObject {
             d.onMessage = { [weak self] m in
                 guard let self else { return }
                 let t = self.live ? Self.dtg.string(from: self.began.addingTimeInterval(m.start)).uppercased() : "FILE +" + self.stamp(m.start), f = self.hfdl.fleet, g = self.hfdl.ground
-                DispatchQueue.main.async { if self.air.log.isEmpty || self.spoken.isEmpty { self.showAir = true }; self.air.add(m, stamp: t, kHz: self.tuned?.kHz, fleet: f, ground: g) }
+                DispatchQueue.main.async { self.air.add(m, stamp: t, kHz: self.tuned?.kHz, fleet: f, ground: g) }
             }
             d.onText = { [weak self] m in
                 guard let self else { return }
@@ -270,9 +286,9 @@ final class Model: ObservableObject {
                     return FtRow(when: live ? String(Self.utc.string(from: Date(timeIntervalSince1970: s)).dropLast()) : self.stamp(x.start), at: Date(timeIntervalSince1970: s), msg: x)
                 }
                 DispatchQueue.main.async {
-                    self.ft.add(rows); self.showAir = false
+                    self.ft.add(rows)
                     guard live else { return }
-                    for r in rows { if let c = r.msg.from { self.book.hear(c, mode: r.msg.mode == "FT4" ? "MFSK" : "FT8", submode: r.msg.mode == "FT4" ? "FT4" : nil, kHz: self.tuned.map { $0.kHz + r.msg.freq / 1000 }, at: r.at, times: 1, checked: true, grid: r.msg.grid, store: false) } }
+                    for r in rows { if let c = r.from { self.book.hear(c, mode: r.mode == "FT4" ? "MFSK" : "FT8", submode: r.mode == "FT4" ? "FT4" : nil, kHz: self.tuned.map { $0.kHz + r.freq / 1000 }, at: r.at, times: 1, checked: true, grid: r.grid, store: false) } }
                     self.book.save()
                 }
             }
@@ -289,34 +305,39 @@ final class Model: ObservableObject {
     private func refresh() {
         guard active else { return }
         queue.async {
-            let r = self.rows, p = self.peak, s = self.detector?.signals ?? [], t = self.detector?.time ?? 0, w = self.detector?.passband ?? 0, m = self.radio.smeter
+            let r = self.rows, p = self.peak, s = self.detector?.signals ?? [], t = self.detector?.time ?? 0, w = self.detector?.passband ?? 0, m = self.radio.smeter, live = self.live, began = self.began
             self.rows = []; self.peak = 0
             let ci = self.clips.count == 0 ? "" : "\(self.clips.count) · \(self.clips.bytes / 1_000_000) MB", cp = self.clips.problem
             DispatchQueue.main.async {
                 if self.clipInfo != ci { self.clipInfo = ci }; if self.clipProblem != cp { self.clipProblem = cp }
-                if self.smeter != m { self.smeter = m }
+                if self.meter.smeter != m { self.meter.smeter = m }
                 if s.contains(where: { $0.qso.from != nil }) { self.collect(s) }
-                self.signals = s; self.time = t; self.passband = w
-                self.levelDB = max(20 * log10(Double(p) + 1e-6), self.levelDB - 2)
+                // si pubblica solo ciò che cambia: così elenchi e caselle non si ridisegnano di continuo
+                let mark = s.map { "\($0.id) \($0.last) \($0.seen) \($0.log.count) \($0.count) \($0.hit.mode)" }
+                if mark != self.signalMark { self.signalMark = mark; self.signals = s; self.texts.update(s, kHz: { self.tuned?.radio($0) }, stamp: { Self.stamp($0, live, began) }) }
+                if floor(t) != self.time { self.time = floor(t) }
+                if self.passband != w { self.passband = w }
+                self.meter.level = max(20 * log10(Double(p) + 1e-6), self.meter.level - 2)
                 self.waterfall.add(r)
             }
         }
     }
 
     func export() {
-        let p = NSSavePanel(); p.allowedContentTypes = [.plainText]; p.nameFieldStringValue = "Segnali.txt"
+        let p = NSSavePanel(); p.allowedContentTypes = [.plainText]; p.nameFieldStringValue = tr(.signals) + ".txt"
         guard p.runModal() == .OK, let u = p.url else { return }
         let t = visible.map { s in
-            String(format: "%@\t%@%.0f Hz\t%@\t%@", s.hit.mode, tuned?.radio(s.hit.center).map { String(format: "%.2f kHz\t", $0) } ?? "", s.hit.center, s.hit.certainty.label, (s.hit.detail + " " + s.log).replacingOccurrences(of: "\n", with: " "))
-        }.joined(separator: "\n") + (spoken.isEmpty ? "" : "\n\nTesti ricevuti (la voce è trascritta in automatico e può contenere errori)\n" + spokenText)
-            + (ft.rows.isEmpty ? "" : "\n\nMessaggi FT8 e FT4\n" + ft.text)
+            String(format: "%@\t%@%.0f Hz\t%@\t%@", core(s.hit.mode), tuned?.radio(s.hit.center).map { String(format: "%.2f kHz\t", $0) } ?? "", s.hit.center, s.hit.certainty.label, (core(s.hit.detail) + " " + s.log).replacingOccurrences(of: "\n", with: " "))
+        }.joined(separator: "\n") + (spoken.isEmpty ? "" : "\n\n" + tr(.exportVoice) + "\n" + spokenText)
+            + (ft.rows.isEmpty ? "" : "\n\n" + tr(.messages) + "\n" + ft.text)
             + (air.log.isEmpty ? "" : "\n\nHFDL LOG\n" + air.log.map(\.text).joined(separator: "\n\n"))
         do { try t.write(to: u, atomically: true, encoding: .utf8) } catch { message = error.localizedDescription }
     }
 }
 
 extension Certainty {
-    var label: String { ["Solo misure", "Probabile", "Sicuro"][rawValue] }
-    var color: Color { [Color.gray, .orange, .green][rawValue] }
+    var label: String { [tr(.sureNo), tr(.sureMaybe), tr(.sureYes)][rawValue] }
+    var color: Color { [Color.secondary, .warn, .good][rawValue] }
+    var onDark: Color { [Color(white: 0.65), .orange, .green][rawValue] }      // sulla cascata, scura in ogni tema
     var icon: String { ["questionmark.circle", "circle.lefthalf.filled", "checkmark.circle.fill"][rawValue] }
 }
