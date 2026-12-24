@@ -50,6 +50,9 @@ final class SyncSearch {
     private static let div = 4
     struct Found { var f: Double; var score: Float; var end: Double }
     private var recent: [Found] = []
+    /// Posti anche deboli, da provare a leggere: chi li usa mette la soglia in `weakLimit`.
+    var weakLimit: Float = 9
+    private(set) var weak: [Found] = []
 
     init(_ m: SyncMode) {
         self.m = m; len = Int((m.sym * FS).rounded()); step = m.sym * FS / Double(Self.div)
@@ -79,6 +82,11 @@ final class SyncSearch {
         if drop > 0 { pending.removeFirst(min(drop, pending.count)); base += drop }
         // massimi locali nel tempo e in frequenza
         let now = Double(nextRow) * step / FS
+        weak = []
+        if weakLimit < m.threshold {
+            for h in out.sorted(by: { $0.score > $1.score }) where !weak.contains(where: { abs($0.f - h.f) < 1.1 * m.spacing && abs($0.end - h.end) < 1.1 * m.sym }) { weak.append(h); if weak.count >= 60 { break } }
+            out.removeAll { $0.score <= m.threshold }
+        }
         var fresh: [Found] = []
         for h in out.sorted(by: { $0.score > $1.score }) {
             let near = { (o: Found) in abs(o.f - h.f) < self.m.width * 0.8 && abs(o.end - h.end) < Double(self.m.nsym) * self.m.sym * 0.6 }
@@ -121,7 +129,7 @@ final class SyncSearch {
         for c in 0..<cols {
             let v = acc[c] / ns - (m.contrast ? non[c] / nn : 0)
             if v > m.threshold, !m.rival.isEmpty, beaten(v, r0, c) { continue }
-            if v > m.threshold { out.append(Found(f: m.lo + Double(c) * m.spacing / 2, score: v, end: end)) }
+            if v > min(m.threshold, weakLimit) { out.append(Found(f: m.lo + Double(c) * m.spacing / 2, score: v, end: end)) }
         }
         return out
     }

@@ -27,7 +27,13 @@ public final class ModeDetector {
     public var onNew: ((Signal) -> Void)?
     public var onMessage: ((HfdlMessage) -> Void)?      // contenuto HFDL, una trama alla volta
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
-    private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder(ft4: false, text: t), FtDecoder(ft4: true, text: u)] }()
+    public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
+    public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
+    private let sstv = SstvDecoder(), fax = FaxDecoder()
+    private var olivia: [OliviaReader] = [], oliviaCount = 0
+    private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
+    private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
+    private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
     public var air = HfdlLog()
     public private(set) var time = 0.0
@@ -54,7 +60,7 @@ public final class ModeDetector {
         return stride(from: 0, through: y.count - n, by: Int(5 * FS)).map { Voice.measure(Array(y[$0..<$0 + n])) }
     }
     public static func ft(_ x: [Float], _ rate: Double) -> [FtMessage] {
-        let r = Resampler(inRate: rate), t = FtText(), d = [FtDecoder(ft4: false, text: t), FtDecoder(ft4: true, text: t)]; var y: [Float] = []
+        let r = Resampler(inRate: rate), t = FtText(), d = [FtDecoder("FT8", text: t), FtDecoder("FT4", text: t)]; var y: [Float] = []
         x.withUnsafeBufferPointer { r.process($0) { y.append($0) } }
         y += [Float](repeating: 0, count: Int(period * FS))
         return stride(from: 0, to: y.count, by: Int(period * FS)).flatMap { i in d.flatMap { $0.push(Array(y[i..<min(y.count, i + Int(period * FS))])) } }
@@ -108,20 +114,42 @@ public final class ModeDetector {
         var slots: [(Int, [SyncSearch.Found])] = []
         rsidTail = Array((rsidTail + clean).suffix(new.count + Int(1.5 * FS)))
         let tail = rsidTail, enough = x.count >= Int(6 * FS) && !silent
-        var jobs: [() -> Void] = searches.indices.map { i in { let f = self.searches[i].push(clean); lock.lock(); slots.append((i, f)); lock.unlock() } }
+        var reads: [Reading] = []
+        // i modi lenti leggono l'audio intatto: i loro toni durano abbastanza da sembrare portanti da togliere
+        var jobs: [() -> Void] = searches.indices.map { i in {
+            var f: [SyncSearch.Found], r: [Reading] = []
+            switch self.searches[i].m.name {
+            case "WSPR": (f, r) = self.wspr.push(new)
+            case "JT65": (f, r) = self.jt65.push(new)
+            case "JT9": (f, r) = self.jt9.push(new)
+            default: f = self.searches[i].push(clean)
+            }
+            lock.lock(); slots.append((i, f)); reads += r; lock.unlock()
+        } }
         jobs.append { for (n, f, q) in Rsid.find(tail, self.rsidSpec) { add([Hit(mode: n, lo: f - 90, hi: f + 90, certainty: .verified, score: q + 1, detail: "identificativo RSID ricevuto")]) } }
+        var vis: (String, Int)?, pics: [Hit] = [], images: [RadioImage] = []
         jobs.append {
-            if let v = Picture.header(Array(x.suffix(Int(5 * FS)))) { add([Hit(mode: "SSTV " + v, lo: 1200, hi: 2300, certainty: .verified, score: 2, detail: "codice VIS ricevuto")]) }
+            let t = Array(x.suffix(Int(5 * FS)))
+            if let (v, k) = Picture.vis(t) { vis = (v, Int((self.time * FS).rounded()) - t.count + k); add([Hit(mode: "SSTV " + v, lo: 1200, hi: 2300, certainty: .verified, score: 2, detail: "codice VIS ricevuto")]) }
         }
         var found: [HfdlFrame] = []       // scritto da un solo lavoro
         var read = [[FtMessage]](repeating: [], count: ft.count)
         for i in ft.indices { jobs.append { let m = self.ft[i].push(new); lock.lock(); read[i] = m; lock.unlock() } }
+        var frames: [Js8Frame] = [], calls: [Dsc.Call] = []
+        for d in js8 { jobs.append { let f = d.frames(new); lock.lock(); frames += f; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
-            jobs.append { add(Fsk.find(x, psd)) }
+            jobs.append {
+                let h = Fsk.find(x, psd); add(h)
+                if let d = h.first(where: { $0.mode == "DSC" }) { self.dscSeen = (self.time, d.center); self.dscSnr = d.snr }
+                // la chiamata può finire una finestra dopo il riconoscimento
+                guard self.time - self.dscSeen.0 < 6 else { return }
+                let y = self.recent(seconds: 14), from = self.time - Double(y.count) / FS
+                calls = Dsc.read(y, near: self.dscSeen.1).map { var c = $0; c.start += from; return c }
+            }
             jobs.append { add(Mfsk.find(x, psd)) }
             jobs.append {
-                add(Picture.find(x, psd))
+                let h = Picture.find(x, psd); add(h); pics = h
             }
             jobs.append { add(Hell.find(x, psd)) }
             jobs.append { add(Serial.find(x, psd)) }
@@ -141,6 +169,20 @@ public final class ModeDetector {
         }
         DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
 
+        if onRead != nil {
+            for o in olivia { if let r = o.push(new) { reads.append(r) } }
+            olivia.removeAll { $0.over }
+            for h in hits where h.certainty == .verified && !h.text.isEmpty && (h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia")) {
+                if olivia.count < 3, !olivia.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }), let o = OliviaReader(h, id: 4_000_001 + oliviaCount, audio: recent(seconds: 150), now: Int((time * FS).rounded())) {
+                    olivia.append(o); oliviaCount += 1; if let r = o.push([]) { reads.append(r) }
+                }
+            }
+        }
+        if onImage != nil {
+            let at = Int((time * FS).rounded())
+            images = sstv.push(new, now: at, history: { self.recent(seconds: 150) }, period: pics.first { $0.mode.hasPrefix("SSTV ") }.map { String($0.mode.dropFirst(5)) }, header: vis)
+            images += fax.push(new, now: at, history: { self.recent(seconds: 150) }, lpm: pics.first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) })
+        }
         // FT8 e JS8 hanno sincronismi in parte uguali: a parità di posto e istante vale il punteggio più alto
         let flat = slots.flatMap { s in s.1.map { (s.0, $0) } }
         do {
@@ -157,6 +199,17 @@ public final class ModeDetector {
             let w = m.mode == "FT4" ? 83.3 : 50
             var h = Hit(mode: m.mode, lo: m.freq - 3, hi: m.freq + w - 3, certainty: .verified, score: 2, detail: "messaggi letti, CRC corretto"); h.snr = Double(m.snr); slotHit(h)
         }
+        for f in frames.sorted(by: { $0.start < $1.start }) { if let r = js8Text.add(f) { reads.append(r) } }
+        for c in calls where !dscTold.contains(where: { $0.0 == c.text && abs($0.1 - c.start) < 1.5 }) {
+            dscTold.append((c.text, c.start)); dscTold.removeAll { time - $0.1 > 60 }
+            var r = Reading(id: 1_000_000 + dscCount, mode: "DSC", start: c.start, freq: c.freq, snr: dscSnr.isFinite ? Int(dscSnr.rounded()) : nil, text: c.text, from: c.from, to: c.to, grid: nil); r.detail = c.detail
+            dscCount += 1; reads.append(r)
+        }
+        for r in reads {
+            guard let m = searches.first(where: { $0.m.name == r.mode })?.m else { continue }
+            let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
+            var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
+        }
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
@@ -169,6 +222,8 @@ public final class ModeDetector {
         }
         for h in hits { track(h) }
         for m in read where !m.isEmpty { onText?(m) }
+        for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
+        for i in images { onImage?(i) }
         for f in found { if let m = air.read(f.bytes, start: f.start, rate: f.rate) { onMessage?(m) } }
         // si ridisegna dalla memoria audio: così c'è anche ciò che è arrivato prima del riconoscimento
         for i in signals.indices where signals[i].hit.mode == "Feld Hell" && time - signals[i].last < 10 {
