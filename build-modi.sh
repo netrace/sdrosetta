@@ -24,11 +24,16 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleShortVersionString</key><string>1.2</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
+<key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 <key>NSMicrophoneUsageDescription</key><string>Serve per ascoltare l'audio della radio e riconoscere i modi digitali.</string>
 </dict></plist>
 P
+# macOS traduce da sé i suoi menu nelle lingue che trova qui; l'unico testo nostro è la richiesta del microfono
+mkdir -p "$APP/Contents/Resources/it.lproj" "$APP/Contents/Resources/en.lproj"
+echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della radio e riconoscere i modi digitali.";' > "$APP/Contents/Resources/it.lproj/InfoPlist.strings"
+echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 codesign --force --sign - "$APP"
 echo "Fatto: $PWD/$APP"

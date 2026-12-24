@@ -81,7 +81,7 @@ final class KiwiModel: ObservableObject {
             let l = d.map(KiwiServer.parse) ?? []
             DispatchQueue.main.async {
                 self.loading = false
-                if l.isEmpty { self.listError = "Elenco non disponibile: \(e?.localizedDescription ?? "risposta non valida"). Puoi scrivere l'indirizzo a mano." } else { self.servers = l }
+                if l.isEmpty { self.listError = tr(.listFailed, e?.localizedDescription ?? tr(.badAnswer)) } else { self.servers = l }
             }
         }.resume()
     }
@@ -93,10 +93,10 @@ final class KiwiModel: ObservableObject {
             let s = d.flatMap(KiwiServer.status)
             DispatchQueue.main.async {
                 guard u == self.tune.url else { return }
-                guard let s else { self.now = "adesso non risponde"; return }
-                if s.users >= s.max { self.now = "adesso è pieno"; return }
-                if s.apps == 0 { self.now = "accetta solo il browser, non i programmi"; return }
-                self.now = "adesso \(s.max - s.users) posti liberi su \(s.max)" + (s.apps.map { $0 < s.max ? " (massimo \($0) per i programmi)" : "" } ?? "")
+                guard let s else { self.now = tr(.nowSilent); return }
+                if s.users >= s.max { self.now = tr(.nowFull); return }
+                if s.apps == 0 { self.now = tr(.browserOnly); return }
+                self.now = tr(.nowFree, s.max - s.users, s.max) + (s.apps.map { $0 < s.max ? " " + tr(.maxApps, $0) : "" } ?? "")
             }
         }.resume()
     }
@@ -135,35 +135,35 @@ struct KiwiPanel: View {
     private var tuning: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Text("Frequenza").fixedSize()
-                Button { kiwi.move(-kiwi.step) } label: { Image(systemName: "minus") }.accessibilityLabel("Scendi di un passo")
+                Text(tr(.frequency)).fixedSize()
+                Button { kiwi.move(-kiwi.step) } label: { Image(systemName: "minus") }.accessibilityLabel(tr(.stepDown))
                 TextField("kHz", text: $kiwi.freqText).font(.title3.monospacedDigit()).multilineTextAlignment(.trailing).frame(width: 110).onSubmit { kiwi.commitFreq() }
-                Button { kiwi.move(kiwi.step) } label: { Image(systemName: "plus") }.accessibilityLabel("Sali di un passo")
+                Button { kiwi.move(kiwi.step) } label: { Image(systemName: "plus") }.accessibilityLabel(tr(.stepUp))
                 Text("kHz").foregroundStyle(.secondary)
-                Picker("Passo", selection: $kiwi.step) {
+                Picker(tr(.step), selection: $kiwi.step) {
                     ForEach([0.01, 0.1, 0.5, 1, 5, 10], id: \.self) { Text($0 < 1 ? "\(Int($0 * 1000)) Hz" : "\(Int($0)) kHz").tag($0) }
-                }.labelsHidden().frame(width: 90).help("Passo di sintonia dei tasti − e +")
+                }.labelsHidden().frame(width: 90).help(tr(.stepHelp))
                 Spacer(minLength: 0)
-                Menu("Preferite") {
+                Menu(tr(.presets)) {
                     ForEach(KiwiModel.presets, id: \.0) { g in
-                        Menu(g.0) { ForEach(g.1) { p in Button("\(p.name) \(p.kHz.formatted(.number.locale(Locale(identifier: "it_IT")))) \(p.mode.rawValue)") { kiwi.apply(p) } } }
+                        Menu(core(g.0)) { ForEach(g.1) { p in Button("\(core(p.name)) \(p.kHz.formatted(.number.grouping(.never).locale(Lang.now.locale))) \(p.mode.rawValue)") { kiwi.apply(p) } } }
                     }
                 }.frame(width: 100)
             }
-            Picker("Modo", selection: $kiwi.tune.mode) { ForEach(KiwiMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+            Picker(tr(.mode), selection: $kiwi.tune.mode) { ForEach(KiwiMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 8) {
-                Text("Filtro")
-                if kiwi.tune.mode == .cw { Text("800 Hz attorno al tono di 700 Hz").foregroundStyle(.secondary) }
-                else if kiwi.tune.mode == .fm { Text("12 kHz, fisso").foregroundStyle(.secondary) }
+                Text(tr(.filter))
+                if kiwi.tune.mode == .cw { Text(tr(.cwFilter)).foregroundStyle(.secondary) }
+                else if kiwi.tune.mode == .fm { Text(tr(.fmFilter)).foregroundStyle(.secondary) }
                 else {
-                    Picker("Taglio basso", selection: $kiwi.tune.lo) { ForEach([100.0, 200, 300, 500, 800, 1000], id: \.self) { Text("\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
+                    Picker(tr(.lowCut), selection: $kiwi.tune.lo) { ForEach([100.0, 200, 300, 500, 800, 1000], id: \.self) { Text(verbatim: "\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
                         .disabled(kiwi.tune.mode == .am)
                     Text("–")
-                    Picker("Taglio alto", selection: $kiwi.tune.hi) { ForEach([1200.0, 1800, 2400, 2700, 3000, 3200, 3400, 4500], id: \.self) { Text("\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
+                    Picker(tr(.highCut), selection: $kiwi.tune.hi) { ForEach([1200.0, 1800, 2400, 2700, 3000, 3200, 3400, 4500], id: \.self) { Text(verbatim: "\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
                 }
                 Spacer()
-                Toggle("Fammi sentire", isOn: $model.monitorOn).help("Manda l'audio del KiwiSDR alle casse")
-                Slider(value: $model.volume, in: 0...1).frame(width: 90).disabled(!model.monitorOn).accessibilityLabel("Volume")
+                Toggle(tr(.monitor), isOn: $model.monitorOn).help(tr(.monitorHelp))
+                Slider(value: $model.volume, in: 0...1).frame(width: 90).disabled(!model.monitorOn).accessibilityLabel(tr(.volume))
             }
         }
     }
@@ -171,19 +171,19 @@ struct KiwiPanel: View {
     private var receivers: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Ricevitore").bold()
-                Text(kiwi.tune.url.isEmpty ? "nessuno scelto" : kiwi.tune.name).lineLimit(1)
+                Text(tr(.receiver)).bold()
+                Text(kiwi.tune.url.isEmpty ? tr(.noneChosen) : kiwi.tune.name).lineLimit(1)
                 if let n = kiwi.now { Text("· \(n)").foregroundStyle(.secondary).fixedSize() }
                 Spacer()
             }
             HStack {
-                TextField("Cerca luogo o antenna (es. Italy), oppure scrivi host:porta", text: $kiwi.search).textFieldStyle(.roundedBorder)
+                TextField(tr(.searchReceiver), text: $kiwi.search).textFieldStyle(.roundedBorder)
                     .onSubmit { if let u = kiwi.typed { kiwi.choose(u, URL(string: u)?.host ?? u) } }
-                Button { kiwi.load(force: true) } label: { Image(systemName: "arrow.clockwise") }.disabled(kiwi.loading).help("Aggiorna l'elenco").accessibilityLabel("Aggiorna l'elenco")
+                Button { kiwi.load(force: true) } label: { Image(systemName: "arrow.clockwise") }.disabled(kiwi.loading).help(tr(.refreshList)).accessibilityLabel(tr(.refreshList))
             }
-            if let u = kiwi.typed { Button("Usa l'indirizzo \(u)") { kiwi.choose(u, URL(string: u)?.host ?? u) } }
-            if let e = kiwi.listError { Text(e).font(.caption).foregroundStyle(.orange) }
-            if kiwi.loading { HStack { ProgressView().controlSize(.small); Text("Scarico l'elenco dei ricevitori…") }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if let u = kiwi.typed { Button(tr(.useAddress, u)) { kiwi.choose(u, URL(string: u)?.host ?? u) } }
+            if let e = kiwi.listError { Text(e).font(.caption).foregroundStyle(Color.warn) }
+            if kiwi.loading { HStack { ProgressView().controlSize(.small); Text(tr(.loadingList)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
             else {
                 List(kiwi.found) { s in
                     Button { kiwi.choose(s.url, s.place.isEmpty ? s.name : s.place) } label: {
@@ -195,13 +195,13 @@ struct KiwiPanel: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 1) {
-                                Text(s.free > 0 ? "\(s.free) liberi su \(s.max)" : "pieno").foregroundStyle(s.free > 0 ? Color.primary : .orange)
-                                Text("SNR \(s.snr)\(s.limits ? " · a tempo" : "")").font(.caption).foregroundStyle(.secondary)
+                                Text(s.free > 0 ? tr(.freeOf, s.free, s.max) : tr(.full)).foregroundStyle(s.free > 0 ? Color.primary : Color.warn)
+                                Text("SNR \(s.snr)\(s.limits ? " · " + tr(.timed) : "")").font(.caption).foregroundStyle(.secondary)
                             }.fixedSize()
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help(s.name)
                 }.listStyle(.inset)
-                Text("\(kiwi.found.count) \(kiwi.found.count == 1 ? "ricevitore" : "ricevitori"). Sono di altri radioamatori: ne occupi un posto solo mentre ascolti.").font(.caption).foregroundStyle(.secondary)
+                Text((kiwi.found.count == 1 ? tr(.oneReceiver) : tr(.manyReceivers, kiwi.found.count)) + " " + tr(.receiversNote)).font(.caption).foregroundStyle(.secondary)
             }
         }
     }

@@ -1,0 +1,272 @@
+import SwiftUI
+import ModeCore
+
+/// Che cosa si guarda al centro della finestra.
+enum Page: String, CaseIterable, Identifiable {
+    case messages, texts, voice, air, images
+    var id: String { rawValue }
+    var title: String { switch self { case .messages: tr(.messages); case .texts: tr(.texts); case .voice: tr(.voice); case .air: tr(.planes); case .images: tr(.images) } }
+    var icon: String { switch self { case .messages: "list.bullet.rectangle"; case .texts: "text.alignleft"; case .voice: "text.bubble"; case .air: "airplane"; case .images: "photo" } }
+}
+/// Scelta e novità. La pagina la cambia solo l'utente: le novità si segnalano con un punto.
+final class Desk: ObservableObject {
+    enum Sel: Hashable { case page(Page), signal(Int) }
+    enum Tab: Hashable { case general, station, listen, clips, spots }
+    @Published var sel: Sel { didSet { if case .page(let p) = sel { UserDefaults.standard.set(p.rawValue, forKey: "page") } } }
+    @Published var seen: [Page: Int] = [:]
+    @Published var tab = Tab.general         // scheda delle Impostazioni
+    init() { sel = .page(Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .messages) }
+    var page: Page? { if case .page(let p) = sel { return p }; return nil }
+}
+
+struct MainView: View {
+    @ObservedObject var model: Model
+    @ObservedObject var kiwi: KiwiModel
+    @ObservedObject var prefs: Prefs
+    @ObservedObject var desk: Desk
+    var body: some View {
+        // sul registro degli aerei i nominativi non servono e lo schermo vuole spazio
+        let book = prefs.showBook && desk.page != .air
+        GeometryReader { g in
+            let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
+            VStack(spacing: 0) {
+                SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260)))
+                Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))
+                HStack(spacing: 0) {
+                    Sidebar(model: model, desk: desk, ft: model.ft, texts: model.texts, air: model.air, images: model.images).frame(width: side)
+                    Grip(value: $prefs.sideWidth, range: 170...320, vertical: true, sign: 1, name: tr(.gripSide))
+                    center.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .textBackgroundColor)).clipped()
+                    if book {
+                        Grip(value: $prefs.bookWidth, range: 220...460, vertical: true, sign: -1, name: tr(.gripBook))
+                        StationPanel(book: model.book, prefs: prefs).frame(width: right)
+                    }
+                }
+                Divider()
+                StatusBar(model: model)
+            }
+        }
+        .frame(minWidth: 820, minHeight: 520)
+        .toolbar { tools }
+        .alert(tr(.whichMode), isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
+            TextField(tr(.whichModeHint), text: $model.newName)
+            Button(tr(.save)) { if let s = model.renaming { model.rename(s, model.newName) }; model.renaming = nil }
+            Button(tr(.cancel), role: .cancel) { model.renaming = nil }
+        } message: { Text(tr(.whichModeText)) }
+    }
+
+    @ViewBuilder private var center: some View {
+        switch desk.sel {
+        case .page(.messages): FtPanel(ft: model.ft, prefs: prefs)
+        case .page(.texts): TextsPage(texts: model.texts, model: model)
+        case .page(.voice): VoicePage(model: model)
+        case .page(.air): AirPage(model: model, air: model.air)
+        case .page(.images): ImagesPage(images: model.images)
+        case .signal(let id): SignalPage(model: model, desk: desk, id: id)
+        }
+    }
+
+    @ToolbarContentBuilder private var tools: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { InputPicker(model: model).labelsHidden().frame(maxWidth: 200).help(tr(.input)) }
+        ToolbarItem(placement: .navigation) {
+            if model.onKiwi {
+                Button { kiwi.open.toggle() } label: {
+                    Label(kiwi.tune.url.isEmpty ? tr(.chooseReceiver) : "\(kiwi.tune.label) · \(short(kiwi.tune.name))", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.titleAndIcon)
+                }.help(tr(.tuneHelp)).popover(isPresented: $kiwi.open, arrowEdge: .bottom) { KiwiPanel(kiwi: kiwi, model: model) }
+            } else {
+                ChannelPicker(model: model).labelsHidden().help(tr(.channel))
+            }
+        }
+        ToolbarItem { Spacer() }
+        ToolbarItem { MeterView(meter: model.meter, model: model) }
+        ToolbarItem {
+            Button { prefs.showBook.toggle() } label: { Image(systemName: "sidebar.right") }.help(prefs.showBook ? tr(.hideStations) : tr(.showStations)).accessibilityLabel(prefs.showBook ? tr(.hideStations) : tr(.showStations)).disabled(desk.page == .air)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button { model.toggle() } label: { Label(model.active ? tr(.stop) : tr(.listen), systemImage: model.active ? "stop.fill" : "play.fill").labelStyle(.titleAndIcon) }
+                .buttonStyle(.borderedProminent).tint(model.active ? .red : .accentColor).help(model.active ? tr(.stopHelp) : tr(.listenHelp))
+        }
+    }
+    private func short(_ s: String) -> String { s.count > 18 ? s.prefix(17).trimmingCharacters(in: .whitespaces) + "…" : s }
+}
+
+/// Divisorio che si trascina; con VoiceOver si regola su e giù.
+struct Grip: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>, vertical: Bool, sign: Double, name: String
+    private func set(_ v: Double) { value = min(max(v, range.lowerBound), range.upperBound) }
+    var body: some View {
+        Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+            .overlay {
+                Color.clear.frame(width: vertical ? 9 : nil, height: vertical ? nil : 9).contentShape(Rectangle())
+                    .onHover { on in if on { (vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() } }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { g in
+                        if Grip.start == nil { Grip.start = value }
+                        set(Grip.start! + sign * (vertical ? g.translation.width : g.translation.height))
+                    }.onEnded { _ in Grip.start = nil })
+            }
+            .zIndex(1)
+            .accessibilityElement().accessibilityLabel(name).accessibilityValue(num(value))
+            .accessibilityAdjustableAction { d in set(value + (d == .increment ? 20 : -20)) }
+    }
+    private static var start: Double?        // valore all'inizio del trascinamento: se ne trascina uno alla volta
+}
+
+struct InputPicker: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        Picker(tr(.input), selection: $model.deviceID) {
+            if !model.onKiwi, !model.devices.contains(where: { $0.id == model.deviceID }) { Text(tr(.choose)).tag(model.deviceID) }
+            ForEach(model.devices) { Text($0.name).tag($0.id) }
+            Divider()
+            Text(tr(.kiwiInput)).tag(Model.kiwiID)
+        }
+    }
+}
+extension ChannelChoice {
+    // `AudioSource.swift` è in comune con CW Decoder: qui solo i nomi tradotti
+    var label: String { switch self { case .mix: tr(.channelMix); case .left: tr(.channelLeft); case .right: tr(.channelRight) } }
+}
+struct ChannelPicker: View {
+    @ObservedObject var model: Model
+    var body: some View { Picker(tr(.channel), selection: $model.channel) { ForEach(ChannelChoice.allCases) { Text($0.label).tag($0) } } }
+}
+struct MeterView: View {
+    @ObservedObject var meter: Meter
+    @ObservedObject var model: Model
+    var body: some View {
+        let hot = model.active && meter.level > -1
+        HStack(spacing: 10) {
+            if model.onKiwi, model.linked { Text(num(meter.smeter) + " dBm").help(tr(.smeterHelp)) }
+            Text(model.active ? num(meter.level) + " dB" : "– dB").foregroundStyle(hot ? Color.red : .secondary).help(hot ? tr(.tooLoud) : tr(.levelHelp))
+        }.font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize().padding(.horizontal, 8)
+    }
+}
+
+struct Sidebar: View {
+    @ObservedObject var model: Model
+    @ObservedObject var desk: Desk
+    @ObservedObject var ft: FtBook
+    @ObservedObject var texts: TextBook
+    @ObservedObject var air: AirBook
+    @ObservedObject var images: ImageBook
+    private func count(_ p: Page) -> Int { switch p { case .messages: ft.total; case .texts: texts.list.count; case .voice: model.spokenTotal; case .air: air.log.last?.id ?? 0; case .images: images.total } }
+
+    var body: some View {
+        List(selection: Binding(get: { Optional(desk.sel) }, set: { if let s = $0 { desk.sel = s } })) {
+            Section(tr(.contents)) { ForEach(Page.allCases) { p in page(p).tag(Desk.Sel.page(p)) } }
+            Section(tr(.signals)) {
+                if model.visible.isEmpty { Text(hint).font(.callout).foregroundStyle(.secondary).lineLimit(8).fixedSize(horizontal: false, vertical: true) }
+                ForEach(model.visible) { s in signal(s).tag(Desk.Sel.signal(s.id)) }
+            }
+        }
+        .listStyle(.sidebar)
+        .onChange(of: desk.page.map(count)) { mark() }
+        .onChange(of: desk.sel, initial: true) { mark() }
+    }
+    private func mark() { if let p = desk.page, desk.seen[p] != count(p) { desk.seen[p] = count(p) } }
+    private var hint: String {
+        if model.listening, model.onKiwi, !model.linked { return tr(.connecting) }
+        return model.active ? tr(.waitSignals) : tr(.pressListen)
+    }
+    private func page(_ p: Page) -> some View {
+        let n = count(p), fresh = desk.page != p && n > 0 && n != desk.seen[p] ?? 0
+        return HStack(spacing: 6) {
+            Label(p.title, systemImage: p.icon)
+            Spacer(minLength: 0)
+            if fresh { Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel(tr(.newItems)) }
+            if n > 0 { Text(verbatim: "\(n)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+        }.accessibilityElement(children: .combine)
+    }
+    private func signal(_ s: Signal) -> some View {
+        let h = s.hit, on = model.isActive(s)
+        let what = s.count > 1 ? tr(.nStations, s.count) : num(h.center) + " Hz" + (h.snr.isFinite ? String(format: " · %+.0f dB", h.snr) : "")
+        return HStack(spacing: 8) {
+            Image(systemName: h.certainty.icon).foregroundStyle(h.certainty.color).accessibilityLabel(h.certainty.label)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.names[s.id] ?? core(h.mode)).lineLimit(1)
+                Text(on ? what : model.ago(s)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .opacity(on ? 1 : 0.6).help([h.certainty.label, core(h.detail)].filter { !$0.isEmpty }.joined(separator: " · "))
+        .accessibilityElement(children: .combine)
+        .contextMenu { Button(tr(.nameSignal)) { model.newName = model.names[s.id] ?? ""; model.renaming = s } }
+    }
+}
+
+/// Il registro aerei ha il suo stile da cabina: qui sopra c'è solo il titolo della pagina.
+struct AirPage: View {
+    @ObservedObject var model: Model
+    @ObservedObject var air: AirBook
+    var body: some View {
+        VStack(spacing: 0) {
+            Header(title: tr(.planes), note: tr(.planesNote)) { Button(tr(.clearPlanes)) { model.clearAir() }.disabled(air.log.isEmpty) }
+            AirPanel(air: air, tuned: model.tuned?.kHz, tune: model.onKiwi ? { k in model.kiwi.apply(KiwiModel.Preset(name: "HFDL", kHz: k)); if !model.listening { model.listen() } } : nil)
+        }
+    }
+}
+
+struct SpectrumView: View {
+    @ObservedObject var model: Model
+    @ObservedObject var waterfall: Waterfall
+    @ObservedObject var desk: Desk
+    /// Etichette disposte su più righe quando i segnali sono vicini.
+    private func lanes(_ s: [Signal], _ x: (Double) -> Double) -> [(Signal, Int)] {
+        var end = [Double](), out: [(Signal, Int)] = []
+        for g in s.sorted(by: { $0.hit.lo < $1.hit.lo }) {
+            let a = x(g.hit.lo), w = Double(core(g.hit.mode).count) * 7 + 14
+            let k = end.firstIndex { $0 < a } ?? end.count
+            if k == end.count { end.append(0) }
+            end[k] = max(a + w, x(g.hit.hi)); out.append((g, k))
+        }
+        return out
+    }
+    var body: some View {
+        GeometryReader { g in
+            let lo = ModeDetector.specLow, hi = ModeDetector.specHigh, w = g.size.width
+            let x = { (f: Double) in (f - lo) / (hi - lo) * w }
+            let live = model.visible.filter { model.isActive($0) && !$0.hit.mode.hasPrefix("Portante") }
+            ZStack(alignment: .topLeading) {
+                Color(red: 0.03, green: 0.03, blue: 0.08)
+                if let i = waterfall.image { Image(decorative: i, scale: 1).resizable() }
+                ForEach([500, 1000, 1500, 2000, 2500, 3000], id: \.self) { f in
+                    Text(verbatim: "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).position(x: x(Double(f)), y: g.size.height - 9).accessibilityHidden(true)
+                }
+                ForEach(lanes(live, x), id: \.0.id) { s, k in
+                    let c = s.hit.certainty.onDark, spots = s.others.isEmpty ? [s.hit.lo] : s.others, name = core(s.hit.mode), picked = desk.sel == .signal(s.id)
+                    ForEach(spots, id: \.self) { f in
+                        Rectangle().fill(c.opacity(picked ? 0.3 : 0.14)).overlay(Rectangle().stroke(c, lineWidth: 1))
+                            .frame(width: max(3, x(f + s.hit.hi - s.hit.lo) - x(f)), height: max(0, g.size.height - 22)).offset(x: x(f)).allowsHitTesting(false)
+                    }
+                    Button { desk.sel = .signal(s.id) } label: {
+                        Text(name).font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.8)).overlay(Rectangle().fill(c).frame(height: 2), alignment: .top)
+                    }.buttonStyle(.plain).fixedSize().help(tr(.showSignal)).offset(x: max(0, min(x(spots[0]), w - Double(name.count) * 7 - 14)), y: 4 + Double(k) * 21)
+                }
+            }
+            .clipped()
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel(tr(.fallLabel))
+    }
+}
+
+/// Una riga in basso: problemi e avvisi, altrimenti che cosa si sta facendo.
+struct StatusBar: View {
+    @ObservedObject var model: Model
+    private var note: (String, String, Bool) {
+        if let m = model.message { return (core(m), "exclamationmark.triangle", true) }
+        if model.active, model.passband > 0, model.passband < 1200, !(model.onKiwi && model.tuned?.mode == .cw) { return (tr(.narrow, Int(model.passband / 10) * 10), "line.3.horizontal.decrease.circle", true) }
+        if let p = model.clipProblem { return (core(p), "externaldrive.badge.exclamationmark", true) }
+        if let f = model.fileName { return (tr(.readingFile, f), "waveform", false) }
+        if model.listening { return (model.onKiwi && !model.linked ? tr(.connecting) : tr(.listening), "ear", false) }
+        return (tr(.stopped), "pause.circle", false)
+    }
+    var body: some View {
+        let n = note
+        HStack(spacing: 12) {
+            Label(n.0, systemImage: n.1).foregroundStyle(n.2 ? Color.warn : .secondary).lineLimit(1).truncationMode(.tail).help(n.0)
+            Spacer(minLength: 0)
+            Button { model.openClips() } label: { Text(model.saveClips ? (model.clipInfo.isEmpty ? tr(.noClips) : tr(.clipsKept, model.clipInfo)) : tr(.clipsOff)) }
+                .buttonStyle(.plain).foregroundStyle(.secondary).help(tr(.openClips)).fixedSize()
+        }.font(.callout).padding(.horizontal, 14).frame(height: 28)
+    }
+}

@@ -18,6 +18,9 @@ final class StationBook: ObservableObject {
     @Published var editing: Station?     // stato delle finestrelle
     @Published var text = ""
     @Published var asking = false
+    @Published var picked: UUID?         // riga scelta con mouse o tastiera
+    @Published var find = ""
+    @Published var removing: Station?
     private let file: URL
     init(folder: URL) {
         file = folder.appendingPathComponent("Nominativi.json")
@@ -44,7 +47,7 @@ final class StationBook: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(list).write(to: file, options: .atomic); problem = nil
-        } catch { problem = "Non riesco a salvare i nominativi: \(error.localizedDescription)" }
+        } catch { problem = tr(.stationsNotSaved, error.localizedDescription) }
     }
 
     static func band(_ kHz: Double?) -> String? {
@@ -52,66 +55,102 @@ final class StationBook: ObservableObject {
         for (a, b, n) in [(1800.0, 2000.0, "160m"), (3500, 4000, "80m"), (5250, 5450, "60m"), (7000, 7300, "40m"), (10100, 10150, "30m"), (14000, 14350, "20m"), (18068, 18168, "17m"), (21000, 21450, "15m"), (24890, 24990, "12m"), (28000, 29700, "10m")] where k >= a && k <= b { return n }
         return nil
     }
+    /// I più recenti in alto, filtrati dalla casella di ricerca.
+    var shown: [Station] {
+        let w = find.uppercased().split(separator: " ")
+        return list.filter { s in let t = [s.call, s.submode ?? s.mode, s.grid, SpokenCalls.country(s.call).map(core)].compactMap { $0 }.joined(separator: " ").uppercased(); return w.allSatisfy { t.contains($0) } }
+            .sorted { $0.last > $1.last }
+    }
     /// Formato ADIF, letto da tutti i programmi di log.
     func adif() -> String {
         let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.timeZone = TimeZone(identifier: "UTC")
         func f(_ n: String, _ v: String?) -> String { v.map { "<\(n):\($0.utf8.count)>\($0) " } ?? "" }
         func t(_ x: Date, _ p: String) -> String { d.dateFormat = p; return d.string(from: x) }
+        // dati della stazione dal setup, solo se scritti bene; ADIF vuole lettere semplici
+        let p = Prefs.shared
+        func plain(_ s: String) -> String? { let a = s.folding(options: .diacriticInsensitive, locale: nil).filter { $0.isASCII && $0 != "<" }.trimmingCharacters(in: .whitespaces); return a.isEmpty ? nil : a }
+        let mine = f("STATION_CALLSIGN", p.goodCall) + f("MY_GRIDSQUARE", p.goodGrid) + f("MY_RIG", plain(p.rig)) + f("MY_ANTENNA", plain(p.antenna))
         return "Mode Finder\n<ADIF_VER:5>3.1.4 <PROGRAMID:11>Mode Finder <EOH>\n" + list.filter(\.logged).map { s in
             f("CALL", s.call) + f("QSO_DATE", t(s.first, "yyyyMMdd")) + f("TIME_ON", t(s.first, "HHmmss")) + f("QSO_DATE_OFF", t(s.last, "yyyyMMdd")) + f("TIME_OFF", t(s.last, "HHmmss"))
-                + f("BAND", Self.band(s.kHz)) + f("FREQ", s.kHz.map { String(format: "%.5f", $0 / 1000) }) + f("MODE", s.mode) + f("SUBMODE", s.submode) + f("GRIDSQUARE", s.grid) + "<EOR>\n"
+                + f("BAND", Self.band(s.kHz)) + f("FREQ", s.kHz.map { String(format: "%.5f", $0 / 1000) }) + f("MODE", s.mode) + f("SUBMODE", s.submode) + f("GRIDSQUARE", s.grid) + mine + "<EOR>\n"
         }.joined()
     }
     func export() {
-        let p = NSSavePanel(); p.nameFieldStringValue = "Log.adi"; p.message = "Solo i nominativi con la spunta"
+        let p = NSSavePanel(); p.nameFieldStringValue = "Log.adi"; p.message = tr(.onlyTicked)
         guard p.runModal() == .OK, let u = p.url else { return }
         do { try adif().write(to: u, atomically: true, encoding: .utf8); problem = nil } catch { problem = error.localizedDescription }
     }
 }
 
+/// Colonna dei nominativi. Frecce per scorrere, barra spaziatrice per la spunta, Canc per togliere.
 struct StationPanel: View {
     @ObservedObject var book: StationBook
+    @ObservedObject var prefs: Prefs
     private static let utc: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "dd/MM HH:mm'z'"; return f }()
+    private var current: Station? { book.list.first { $0.id == book.picked } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Nominativi sentiti", systemImage: "person.wave.2").font(.headline)
-                Spacer()
-                Button("Esporta log…") { book.export() }.disabled(!book.list.contains(where: \.logged)).help("File ADIF con i nominativi che hai spuntato")
-                Button { book.asking = true } label: { Image(systemName: "trash") }.help("Svuota l'elenco").accessibilityLabel("Svuota l'elenco dei nominativi").disabled(book.list.isEmpty)
-            }
-            if let p = book.problem { Text(p).font(.caption).foregroundStyle(.orange) }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    ForEach(book.list.sorted { $0.last > $1.last }) { s in
-                        HStack(spacing: 8) {
-                            Toggle("Collegato con \(s.call)", isOn: Binding(get: { s.logged }, set: { book.setLogged(s, $0) })).labelsHidden().help("Spunta se ci hai fatto collegamento: va nel log")
-                            VStack(alignment: .leading, spacing: 0) {
-                                HStack(spacing: 5) {
-                                    Text(s.call).font(.system(.body, design: .monospaced).bold()).textSelection(.enabled)
-                                    if !s.sure { Text("da verificare").font(.caption2).foregroundStyle(.orange).help("Sentito una volta sola: il trascrittore può aver sbagliato una lettera") }
-                                }
-                                Text([SpokenCalls.country(s.call), s.grid, s.submode ?? s.mode, s.kHz.map { String(format: "%.1f kHz", $0) }, Self.utc.string(from: s.first)].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                            Text("\(s.times)×").font(.caption.monospacedDigit()).foregroundStyle(.secondary).help("Quante volte è stato sentito")
-                        }.contextMenu {
-                            Button("Correggi…") { book.text = s.call; book.editing = s }
-                            Button("Togli dall'elenco", role: .destructive) { book.remove(s) }
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(tr(.stations)).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: "\(book.list.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button(tr(.exportShort)) { book.export() }.controlSize(.small).disabled(!book.list.contains(where: \.logged)).help(tr(.exportHelp))
+                    Button { book.asking = true } label: { Image(systemName: "trash") }.controlSize(.small).buttonStyle(.borderless).help(tr(.emptyStations)).accessibilityLabel(tr(.emptyStations)).disabled(book.list.isEmpty)
                 }
+                if book.list.count > 8 { TextField(tr(.search), text: $book.find).textFieldStyle(.roundedBorder).controlSize(.small) }
+                if let p = book.problem { Text(p).font(.caption).foregroundStyle(Color.warn) }
+            }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+            if book.list.isEmpty {
+                Empty(icon: "person.wave.2", title: tr(.noStations), text: tr(.noStationsText))
+            } else {
+                List(selection: $book.picked) { ForEach(book.shown) { row($0) } }
+                    .listStyle(.inset).scrollContentBackground(.hidden)
+                    .onKeyPress(.space) { guard let s = current else { return .ignored }; book.setLogged(s, !s.logged); return .handled }
+                    .onDeleteCommand { book.removing = current }
+                    .accessibilityLabel(tr(.stations))
             }
         }
-        .alert("Correggi il nominativo", isPresented: Binding(get: { book.editing != nil }, set: { if !$0 { book.editing = nil } })) {
-            TextField("Nominativo", text: $book.text)
-            Button("Salva") { if let s = book.editing { book.rename(s, book.text) }; book.editing = nil }
-            Button("Annulla", role: .cancel) { book.editing = nil }
+        .alert(tr(.fixCall), isPresented: Binding(get: { book.editing != nil }, set: { if !$0 { book.editing = nil } })) {
+            TextField(tr(.callsign), text: $book.text)
+            Button(tr(.save)) { if let s = book.editing { book.rename(s, book.text) }; book.editing = nil }
+            Button(tr(.cancel), role: .cancel) { book.editing = nil }
         }
-        .confirmationDialog("Svuotare l'elenco dei nominativi?", isPresented: $book.asking) {
-            Button("Svuota", role: .destructive) { book.clear() }
-            Button("Annulla", role: .cancel) {}
-        } message: { Text("Anche quelli spuntati per il log. Non si può annullare.") }
+        .confirmationDialog(tr(.removeAsk, book.removing?.call ?? ""), isPresented: Binding(get: { book.removing != nil }, set: { if !$0 { book.removing = nil } })) {
+            Button(tr(.remove), role: .destructive) { if let s = book.removing { book.remove(s) }; book.removing = nil }
+            Button(tr(.cancel), role: .cancel) { book.removing = nil }
+        }
+        .confirmationDialog(tr(.emptyStationsAsk), isPresented: $book.asking) {
+            Button(tr(.empty), role: .destructive) { book.clear() }
+            Button(tr(.cancel), role: .cancel) {}
+        } message: { Text(tr(.emptyStationsText)) }
+    }
+    private func details(_ s: Station) -> String {
+        let far = prefs.goodGrid.flatMap { g in s.grid.flatMap { Locator.km(g, $0) } }.map { "\($0) km" }
+        return [SpokenCalls.country(s.call).map(core), s.grid, far].compactMap { $0 }.joined(separator: " · ")
+    }
+    private func row(_ s: Station) -> some View {
+        let place = details(s), how: String = [s.submode ?? s.mode, s.kHz.map { num($0, 1) + " kHz" }, Self.utc.string(from: s.last)].compactMap { $0 }.joined(separator: " · ")
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Toggle(tr(.workedWith, s.call), isOn: Binding(get: { s.logged }, set: { book.setLogged(s, $0) })).labelsHidden().help(tr(.tickHelp))
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(s.call).font(.system(.body, design: .monospaced).bold())
+                    if !s.sure { Text(tr(.toCheck)).font(.caption).foregroundStyle(Color.warn).help(tr(.toCheckHelp)) }
+                    Spacer(minLength: 0)
+                    Text(verbatim: "\(s.times)×").font(.caption.monospacedDigit()).foregroundStyle(.secondary).help(tr(.timesHelp))
+                }
+                if !place.isEmpty { Text(place).font(.caption).lineLimit(1) }
+                Text(how).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2).help(how)
+        .contextMenu {
+            Button(tr(.copyCall)) { copy(s.call) }
+            Button(tr(.fix)) { book.text = s.call; book.editing = s }
+            Divider()
+            Button(tr(.removeStation), role: .destructive) { book.removing = s }
+        }
     }
 }
