@@ -155,7 +155,8 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
         var m: Float = 0, k = 0, e: Float = 1e-20
         for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
-        return (v[k] < 0 ? k + L : k, m * m / e)
+        // nella trasformata di Olivia ogni bit a uno dell'indice inverte il segno (riscontrato su un segnale vero: «SP6SG de M1VPN SK»)
+        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e)
     }
     static func letter(_ c: Int, _ cont: Bool) -> String {
         if cont { return c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }
@@ -187,7 +188,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                     while at + L <= sym.count {
                         for fb in 0..<bps {
                             let c = char(fb, cont) { soft[at + $0][(fb + $0) % bps] }
-                            tot += Double(c.q); cnt += 1; text += letter(c.code, cont)
+                            tot += Double(c.q); cnt += 1; text += c.q > (cont ? 0.25 : 0.18) ? letter(c.code, cont) : ""
                         }
                         at += L
                     }

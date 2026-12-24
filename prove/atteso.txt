@@ -1,3 +1,4 @@
+austria-wspr80.wav: [CERTO] CW @289 Hz q=0.40 snr=-7 x1 9 WPM «TCON 0 T »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;
 cw-DK0WCY.wav: [CERTO] CW @1097 Hz q=0.47 snr=-6 x1 17 WPM «NT C M DKN »;
@@ -20,7 +21,7 @@ roma-fax13.wav: [CERTO] Meteofax @1900 Hz q=0.83 snr=3 x1 120 righe al minuto;
 roma-fax8.wav: [CERTO] Meteofax @1900 Hz q=0.75 snr=11 x1 120 righe al minuto;
 roma-ft4.wav: [CERTO] FT4 @2429 Hz q=1.21 snr=13 x37 messaggi letti, CRC corretto;
 roma-navtex490-debole.wav: [prob] SITOR-B / NAVTEX @998 Hz q=0.57 snr=-8 x1 segnale debole, codice 4 su 7 in parte;
-roma-psk31.wav: [CERTO] Olivia 8/250 @1488 Hz q=2.00 snr=nan x1 identificativo RSID ricevuto «``1 k;#k»;[CERTO] PSK31 @1772 Hz q=1.00 snr=15 x1 testo varicode valido «KOS QTH CRETE.¶UR 599 59 ;[CERTO] PSK31 @2008 Hz q=0.67 snr=3 x1 testo varicode valido «PXT GI3PXT cq  PSE K ·e L ;[prob] Feld Hell @2490 Hz q=0.75 snr=-0 x1 17,5 colonne al secondo;
+roma-psk31.wav: [CERTO] Olivia 8/250 @1488 Hz q=2.00 snr=nan x1 identificativo RSID ricevuto « SK »;[CERTO] PSK31 @1772 Hz q=1.00 snr=15 x1 testo varicode valido «KOS QTH CRETE.¶UR 599 59 ;[CERTO] PSK31 @2008 Hz q=0.67 snr=3 x1 testo varicode valido «PXT GI3PXT cq  PSE K ·e L ;[prob] Feld Hell @2490 Hz q=0.75 snr=-0 x1 17,5 colonne al secondo;
 roma-rtty10.wav: [CERTO] RTTY 50 @1507 Hz q=0.97 snr=7 x1 scarto 450 Hz, invertito «YRYRY¶TRYYRYRYRYVYRYR;
 roma-sstv-martin-m2.wav: [CERTO] SSTV Martin M2 @1750 Hz q=1.00 snr=-8 x1 periodo di riga riscontrato;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-1 x1 periodo di riga riscontrato;
 roma-sstv-scottie-s2.wav: [CERTO] CW @996 Hz q=0.73 snr=-8 x1 31 WPM «OCALLTOCALL »;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-0 x1 periodo di riga riscontrato;

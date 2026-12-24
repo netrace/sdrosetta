@@ -51,7 +51,7 @@ final class WsprDecoder: SlowReader {
     private static let order = Conv.order(162), rate = 100.0
     private var heard: [Int: String] = [:]                       // nominativi composti, per codice
     private var told: [(String, Double)] = []
-    private var nextID = 1
+    private var nextID = 5_000_001            // ogni modo ha i suoi numeri: l'interfaccia li mette in un solo elenco
     init() { super.init("WSPR", weak: 0.572) }
 
     func push(_ x: [Float]) -> (found: [SyncSearch.Found], read: [Reading]) {
@@ -117,6 +117,8 @@ final class WsprDecoder: SlowReader {
             let fs = 4 * best.0 / max(1 - best.0, 1e-6), low = share < 0.92 * (fs + 1) / (fs + 2)
             // col fading la fase non tiene: allora serve un codice quasi perfetto, e nessun vicino forte che possa sbavare fin qui
             guard even, !low, c > 1.87 || (d.fit > 0.86 && share > 0.80 && !crowded(z, best, T, len, 1.5 * sg)), let l = text(d.bits) else { continue }
+            // le stazioni WSPR stanno fra 1400 e 1600 Hz: altrove si crede solo a un segnale netto
+            let hz = w.f + 1.5 * m.spacing + best.2; guard (1380...1620).contains(hz) || c > 2 || d.fit > 0.92 else { continue }
             let snr = 10 * log10(max(Double(sg / no) - 1, 0.01)) - 10 * log10(2500 / m.spacing)
             defer { nextID += 1 }
             var r = Reading(id: nextID, mode: "WSPR", start: t0 + Double(best.1) / Self.rate, freq: w.f + 1.5 * m.spacing + best.2, snr: Int(snr.rounded()), text: l.text, from: l.call, to: nil, grid: l.grid)
@@ -184,7 +186,7 @@ final class WsprDecoder: SlowReader {
         if x < 60000 {
             guard x < 50653 else { return nil }
             var pre: [Character] = []; for _ in 0..<3 { pre.insert(Self.an[x % 37], at: 0); x /= 37 }
-            let s = String(pre).trimmingCharacters(in: .whitespaces); guard !s.isEmpty, !s.contains(" ") else { return nil }
+            let s = String(pre).trimmingCharacters(in: .whitespaces); guard s.range(of: "^([A-Z]{1,2}[0-9]?|[0-9][A-Z][0-9]?|[A-Z][0-9][A-Z])$", options: .regularExpression) != nil else { return nil }
             full = s + "/" + call
         } else {
             x -= 60000

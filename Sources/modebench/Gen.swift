@@ -88,7 +88,7 @@ func olivia(_ f: Double, _ n: Int, _ bw: Double, _ dur: Double, contestia: Bool,
         for fb in 0..<bps {
             var c = Int(s[i % s.count].asciiValue!); i += 1
             if contestia { c = c == 32 ? 59 : c - 32 }
-            let neg = c >= L; if neg { c -= L }
+            var neg = c >= L; if neg { c -= L }; if c.nonzeroBitCount & 1 == 1 { neg.toggle() }
             for t in 0..<L {
                 var m = (c & t).nonzeroBitCount & 1 == 1; if neg { m.toggle() }
                 if key >> UInt64((fb * sh + t) & (L - 1)) & 1 == 1 { m.toggle() }

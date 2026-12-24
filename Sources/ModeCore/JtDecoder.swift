@@ -186,14 +186,17 @@ final class JtDecoder: SlowReader {
             var out = Array(rank.prefix(min(n, 9) * 5))
             if n > 9 { out = (0..<63).map { ($0, Float($0) + 26 * (rnd() - 0.5)) }.sorted { $0.1 < $1.1 }.prefix(30 + n % 4 * 4).map { rank[$0.0] } }
             guard let c = Rs63.decode(sym, erased: out) else { continue }
-            var sg: Float = 0, all: Float = 0, top = 0
-            for p in 0..<63 { sg += e[pos[p]][Self.gray(c[p])]; all += e[pos[p]].reduce(0, +); if c[p] == sym[p] { top += 1 } }
+            var sg: Float = 0, all: Float = 0, top = 0, same = [Int](repeating: 0, count: 64)
+            for p in 0..<63 { if c[p] == sym[p] { same[c[p]] += 1 }; sg += e[pos[p]][Self.gray(c[p])]; all += e[pos[p]].reduce(0, +) }
+            // una portante ferma riempie sempre lo stesso tono, e una parola di soli simboli uguali è valida: ogni tono conta al massimo quattro volte
+            top = same.reduce(0) { $0 + min(4, $1) }
             // 26 simboli su 63 uguali a una parola di codice: per caso succede meno di una volta su un milione di tentativi. E
             // i toni letti devono avere la forza che il sincronismo misura per conto suo
             let force = sg / 63 / max((all - sg) / (63 * 63), 1e-20) - 1
             guard top >= 26, force > 0.5 * sync, force < 2.5 * sync + 1 else { continue }
             let b = c[51...].flatMap { v in (0..<6).map { UInt8(v >> (5 - $0) & 1) } }
-            guard let m = JtText.parse(b) else { return nil }
+            if Tune.on { FileHandle.standardError.write("JT65 uguali \(top) forza \(force) sinc \(sync) \(JtText.parse(b)?.text ?? "-") \(sym)\n".data(using: .utf8)!) }
+            guard let m = JtText.parse(b), !m.free || top >= 32 else { return nil }
             return (m, true)
         }
         return nil

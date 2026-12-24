@@ -1,13 +1,19 @@
 import Foundation
 @testable import ModeCore
+import CWCore
 
-/// Lettura del contenuto: `--contenuto FILE… [--immagini CARTELLA]` passa i file dal riconoscitore intero e stampa ciò che consegna;
+/// Lettura del contenuto: `--contenuto FILE… [--immagini CARTELLA] [--solo MODO]` passa i file dal riconoscitore intero e stampa ciò che consegna;
 /// `--sens MODO [--da -34 --a -24 --passo 2 --prove 20]` misura quanti messaggi sintetici si leggono a ogni SNR.
 func readBench() {
     Tune.on = args.contains("--misure")
     if args.contains("--contenuto") {
         for p in args.dropFirst() where p.hasSuffix(".wav") {
             guard let (x, r) = load(p) else { continue }
+            if let m = opt("--solo") {          // un solo decodificatore: secondi invece di minuti
+                let q = Resampler(inRate: r); var y: [Float] = []; x.withUnsafeBufferPointer { q.process($0) { y.append($0) } }
+                print("==", (p as NSString).lastPathComponent); for g in readOnly(m, y + [Float](repeating: 0, count: 56000)) { print("#\(g.id)", line(g)) }
+                continue
+            }
             print("==", (p as NSString).lastPathComponent); contents(x, r, (p as NSString).lastPathComponent)
         }
         exit(0)
