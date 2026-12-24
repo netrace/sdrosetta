@@ -29,6 +29,7 @@ public final class ModeDetector {
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     private let wspr = WsprDecoder(), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
+    private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
     public var air = HfdlLog()
@@ -127,11 +128,18 @@ public final class ModeDetector {
         var found: [HfdlFrame] = []       // scritto da un solo lavoro
         var read = [[FtMessage]](repeating: [], count: ft.count)
         for i in ft.indices { jobs.append { let m = self.ft[i].push(new); lock.lock(); read[i] = m; lock.unlock() } }
-        var frames: [Js8Frame] = []
+        var frames: [Js8Frame] = [], calls: [Dsc.Call] = []
         for d in js8 { jobs.append { let f = d.frames(new); lock.lock(); frames += f; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
-            jobs.append { add(Fsk.find(x, psd)) }
+            jobs.append {
+                let h = Fsk.find(x, psd); add(h)
+                if let d = h.first(where: { $0.mode == "DSC" }) { self.dscSeen = (self.time, d.center); self.dscSnr = d.snr }
+                // la chiamata può finire una finestra dopo il riconoscimento
+                guard self.time - self.dscSeen.0 < 6 else { return }
+                let y = self.recent(seconds: 14), from = self.time - Double(y.count) / FS
+                calls = Dsc.read(y, near: self.dscSeen.1).map { var c = $0; c.start += from; return c }
+            }
             jobs.append { add(Mfsk.find(x, psd)) }
             jobs.append {
                 add(Picture.find(x, psd))
@@ -171,6 +179,11 @@ public final class ModeDetector {
             var h = Hit(mode: m.mode, lo: m.freq - 3, hi: m.freq + w - 3, certainty: .verified, score: 2, detail: "messaggi letti, CRC corretto"); h.snr = Double(m.snr); slotHit(h)
         }
         for f in frames.sorted(by: { $0.start < $1.start }) { if let r = js8Text.add(f) { reads.append(r) } }
+        for c in calls where !dscTold.contains(where: { $0.0 == c.text && abs($0.1 - c.start) < 1.5 }) {
+            dscTold.append((c.text, c.start)); dscTold.removeAll { time - $0.1 > 60 }
+            var r = Reading(id: 1_000_000 + dscCount, mode: "DSC", start: c.start, freq: c.freq, snr: dscSnr.isFinite ? Int(dscSnr.rounded()) : nil, text: c.text, from: c.from, to: c.to, grid: nil); r.detail = c.detail
+            dscCount += 1; reads.append(r)
+        }
         for r in reads {
             guard let m = searches.first(where: { $0.m.name == r.mode })?.m else { continue }
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq

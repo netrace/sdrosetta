@@ -37,6 +37,12 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
         guard let b72 = Js8.encode(from: a, to: b, command: 18, text: "").first else { return nil }
         let one = Array(b72[0..<72]) + [0, 1, 1]
         return (FtDecoder.wave(Js8.tones(Js8Code.encode(one), m), sym: Int(sym * fs), f: f, space: 1 / sym, bt: 6).cos, "\(a): \(b) FB", f)
+    case "DSC":
+        func pairs(_ s: String) -> [Int] { let a = Array(s); return stride(from: 0, to: a.count, by: 2).map { Int(String(a[$0...$0 + 1]))! } }
+        let a = ["247123450", "211334560", "636015870"][r.i(3)], b = ["002470001", "002241022"][r.i(2)]
+        let m = r.i(3) == 0 ? [112] + pairs(a + "0") + [106] + pairs("0432500915") + [14, 25, 109, 127]
+            : [120] + pairs(b + "0") + [108] + pairs(a + "0") + [109, 126, 2, 18, 20, 2, 18, 20, 117]
+        return (bitsFsk(Dsc.encode(m), 100, f, 170), Dsc.parse(m)!.text, f)
     default: return nil
     }
 }
@@ -46,12 +52,16 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     switch mode {
     case "WSPR": let d = WsprDecoder(); push = { d.push($0).read }
     case let m where m.hasPrefix("JS8"): let d = FtDecoder(m), t = Js8(); push = { d.frames($0).compactMap { t.add($0) } }
+    case "DSC":
+        let d = ModeDetector(sampleRate: fs); var o: [Reading] = []; d.onRead = { o.append($0) }
+        for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])) }
+        return o
     default: return []
     }
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
-    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0)]
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
