@@ -147,6 +147,21 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         return h
     }
 
+    /// Un carattere di Olivia o Contestia: posto del coefficiente di Walsh più forte e quota di energia che raccoglie.
+    static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float) {
+        let L = cont ? 32 : 64, shift = cont ? 5 : 13, key: UInt64 = cont ? 0xEDB88320 : 0xE257E6D0291574EC
+        var v = [Float](repeating: 0, count: L)
+        for t in 0..<L { let s = bit(t); v[t] = (key >> UInt64((fb * shift + t) & (L - 1))) & 1 == 1 ? -s : s }
+        var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
+        var m: Float = 0, k = 0, e: Float = 1e-20
+        for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
+        return (v[k] < 0 ? k + L : k, m * m / e)
+    }
+    static func letter(_ c: Int, _ cont: Bool) -> String {
+        if cont { return c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }
+        return c >= 32 && c < 127 ? String(UnicodeScalar(UInt8(c))) : c == 13 ? "\n" : ""
+    }
+
     /// Prova a leggere il segnale come Olivia o Contestia. Metrica: quota di energia nel coefficiente di Walsh migliore.
     static func walsh(_ sym: [[Float]], _ n: Int, _ col: Int) -> (contestia: Bool, metric: Double, text: String)? {
         let bps = n.trailingZeroBitCount
@@ -164,25 +179,15 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                 return v.map { $0 / s }
             }
             for cont in [false, true] {
-                let L = cont ? 32 : 64, shift = cont ? 5 : 13, key: UInt64 = cont ? 0xEDB88320 : 0xE257E6D0291574EC
+                let L = cont ? 32 : 64
                 let minChars = cont ? 14 : 8
                 guard sym.count >= L * ((minChars + bps - 1) / bps) else { continue }
                 for start in 0..<L {
                     var tot = 0.0, cnt = 0, text = "", at = start
                     while at + L <= sym.count {
                         for fb in 0..<bps {
-                            var v = [Float](repeating: 0, count: L)
-                            for t in 0..<L {
-                                let s = soft[at + t][(fb + t) % bps]
-                                v[t] = (key >> UInt64((fb * shift + t) & (L - 1))) & 1 == 1 ? -s : s
-                            }
-                            var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
-                            var m: Float = 0, k = 0, e: Float = 1e-20
-                            for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
-                            tot += Double(m * m / e); cnt += 1
-                            let c = v[k] < 0 ? k + L : k
-                            if cont { text += c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }
-                            else if c >= 32 && c < 127 { text += String(UnicodeScalar(UInt8(c))) } else if c == 13 { text += "\n" }
+                            let c = char(fb, cont) { soft[at + $0][(fb + $0) % bps] }
+                            tot += Double(c.q); cnt += 1; text += letter(c.code, cont)
                         }
                         at += L
                     }

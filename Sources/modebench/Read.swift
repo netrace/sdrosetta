@@ -14,6 +14,7 @@ func readBench() {
     }
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
+    if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
     if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
     if let m = opt("--sens") { sensitivity(m); exit(0) }
 }
@@ -224,4 +225,22 @@ func codes() {
     var r = RNG(s: 3), ok = 0; let c = Rs63.encode((0..<12).map { _ in r.i(64) })
     for k in 0..<200 { let lost = k % 52, bad = (51 - lost) / 2, p = Array(0..<63).shuffled(using: &r); var x = c; for i in p.prefix(lost + bad) { x[i] = (x[i] + 1 + r.i(62)) % 64 }; if Rs63.decode(x, erased: Array(p.prefix(lost))) == c { ok += 1 } }
     print("Reed-Solomon", ok, "su 200")
+}
+
+/// Olivia e Contestia: quota del testo trasmesso (40 s) che torna, in ordine; il rumore da solo non deve dare nulla.
+func oliviaBench() {
+    let kinds: [(Int, Double, Bool, [Int])] = [(8, 250, false, [-8, -11, -13, -15]), (32, 1000, false, [-6, -10, -12, -14]), (16, 500, false, [-6, -10, -12, -14]), (4, 250, true, [-2, -6, -8, -10]), (8, 500, true, [-2, -6, -8, -10])]
+    var out = [String](repeating: "", count: kinds.count * 5); let l = NSLock()
+    DispatchQueue.concurrentPerform(iterations: out.count) { i in
+        let (n, bw, c, dbs) = kinds[i / 5], db = i % 5 == 4 ? -60 : dbs[i % 5]; var r = RNG(s: UInt64(i + 9))
+        let x = channel(olivia(1500, n, bw, 40, contestia: c, &r), pre: 3, total: 62, Chan(snr: Double(db), fade: false, filter: nil), &r), d = ModeDetector(sampleRate: fs); var got: [Int: Reading] = [:]
+        d.onRead = { got[$0.id] = $0 }
+        for k in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[k..<min(x.count, k + 4000)])) }
+        let q = Array(String(repeating: c ? quotes.uppercased() : quotes, count: 3)), t = Array(got.values.sorted { $0.id < $1.id }.map(\.text).joined())
+        // quanti caratteri stanno in pezzi di almeno 6 uguali all'originale
+        var ok = 0, k = 0; let whole = String(q)
+        while k < t.count { var n = 0; while k + n < t.count, whole.contains(String(t[k...k + n])) { n += 1 }; if n >= 6 { ok += n }; k += max(1, n) }
+        l.lock(); out[i] = "\(db) dB: \(ok)/\(t.count)" + (i % 5 == 0 ? " «\(String(t.prefix(50)))»" : ""); l.unlock()
+    }
+    for (i, k) in kinds.enumerated() { print("\(k.2 ? "Contestia" : "Olivia") \(k.0)/\(Int(k.1))", out[i * 5..<i * 5 + 5].joined(separator: "  ")) }
 }

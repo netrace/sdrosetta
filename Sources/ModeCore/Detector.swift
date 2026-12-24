@@ -30,6 +30,7 @@ public final class ModeDetector {
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
     private let sstv = SstvDecoder(), fax = FaxDecoder()
+    private var olivia: [OliviaReader] = [], oliviaCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
@@ -168,6 +169,15 @@ public final class ModeDetector {
         }
         DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
 
+        if onRead != nil {
+            for o in olivia { if let r = o.push(new) { reads.append(r) } }
+            olivia.removeAll { $0.over }
+            for h in hits where h.certainty == .verified && !h.text.isEmpty && (h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia")) {
+                if olivia.count < 3, !olivia.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }), let o = OliviaReader(h, id: 4_000_001 + oliviaCount, audio: recent(seconds: 150), now: Int((time * FS).rounded())) {
+                    olivia.append(o); oliviaCount += 1; if let r = o.push([]) { reads.append(r) }
+                }
+            }
+        }
         if onImage != nil {
             let at = Int((time * FS).rounded())
             images = sstv.push(new, now: at, history: { self.recent(seconds: 150) }, period: pics.first { $0.mode.hasPrefix("SSTV ") }.map { String($0.mode.dropFirst(5)) }, header: vis)
