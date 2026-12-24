@@ -1,0 +1,79 @@
+TESTI                 giusti  mancati  letti male  inventati
+  [chiusura 0%] IZ0MTY DE UA3WD TNX QSO MARIO 73 ES GD DX IZ0MTY DE UA3WD SK
+      name letto male MARIO (vero: nessuno)
+  [chiusura 0%] PA0JTD DE SM6TNE TNX QSO PIERRE 73 ES GD DX PA0JTD DE SM6TNE SK
+      name letto male PIERRE (vero: nessuno)
+  [chiusura 0%] SM6HV DE EA3DZF TNX QSO JOSE 73 ES GD DX SM6HV DE EA3DZF SK
+      name letto male JOSE (vero: nessuno)
+  [CQ 8%] CQ CQ CQ DE EA3MAS EA3MZS EA3MZY PSE K
+      to letto male EA3MZY (vero: nessuno)
+  [QSO classico 8%] SM6SN DE NK1JBX ONX FER CLL UR RSR 599 599 NAME IVAN IVWN QTH MALAUQ MALAG HW CPY? SM6SN DE OK1JBX KN
+      from letto male NK1JBX (vero: OK1JBX); qth letto male MALAG (vero: MALAGA)
+  [discorsivo 8%] F5ERT DE IK2WX GM D OM, MY NAME IS DETR ES I LIVE IN LYON, VR SIGS ARE 579 HR, RIG IS 00W TO A DIPOLE. WTU F5ERG DE IK2WK K
+      to letto male F5ERT (vero: F5ERG); name letto male DETR (vero: PETR)
+  [italiano 8%] UA3HX YE GVUW CIAO CARO, QXI ANNA DA BRNO, TI RICEVO 99, GRAZIE PEA LA CHIAMATA 73 UAAHX DE G4UW K
+      to manca UA3HX; rst letto male 99 (vero: 599)
+  [chiusura 8%] OK1I DE H1RKN TN QSO PIERRE 73 ES GD DX OK1I DE W1RKN SK
+      to letto male OK1I (vero: OK1AI); name letto male PIERRE (vero: nessuno)
+  [CQ 8%] CQ CB CQ DE WPZHK W1ZFK W1ZYK PSE K
+      from letto male WPZHK (vero: W1ZFK); to letto male W1ZFK (vero: nessuno)
+  [QSO classico 8%] O1ON DE W1NY TNX FER CALL UR RST 579 79 NAME MARIS MARIO QTH BRNO BRNO HN CPY? OK1ON DE V1NV IN
+      from letto male W1NY (vero: W1NV); name letto male MARIS (vero: MARIO)
+  [discorsivo 8%] FFLL DE LMPTM GM DR OM, MY NAME IS JOSE ES I LIVE IN ROMA, UR SIGS ARE 5P9 HR, RIG IS 100W TO A DIPOLE. BZU F5LL DE LZ2PTM K
+      from letto male LMPTM (vero: LZ2PTM); to letto male FFLL (vero: F5LL); rst letto male 5P9 (vero: 599)
+  [contest 8%] W1MY 5G9 014 014 D NUESV TP
+      from manca YU7ESV; to manca W1MY; rst manca 559
+  [chiusura 8%] IK2MW SC OK1PQQ TNX QSO JOCN 7U AT GD DX IK2MW DE OK1PQQ SK
+      name letto male JOCN (vero: nessuno)
+  [QSO classico 8%] JA3DTZ DE OKXFP TNX FER CALL UR RST 559 559 NAME MARIO MARIO QTY BOVN BONN HW CPYA JA3DTZ DE OK1FP KN
+      from letto male OKXFP (vero: OK1FP)
+  [discorsivo 8%] S6RVJ UE F5XW GM DR OM, MY NAME IS IVAN ES I LIVE IE MILANO, UR SIGS ARE 559 RR, RG IS 100W TO A DBPOLE. BTU SM6RVJ DE F5XDW K
+      from letto male F5XW (vero: F5XDW)
+  [contest 8%] PA0YV 589 014 014 DE JK1NLU DU
+      from letto male JK1NLU (vero: OK1NLU); to letto male PA0YV (vero: PA0MV)
+  [italiano 8%] JA3FR PE SM6QJ CVAO CARO, QII PETR DA LYON, TI RCEVO 589, NRAIE PER L CHIAMMTA 73 GA3FA DE SM6QJ K
+      to letto male GA3FA (vero: JA3FA)
+  [chiusura 8%] JA3XMA DI F5RY TNX QSO HANS 7V ES GD DX JA3XMH DE 5RY SK
+      from letto male 5RY (vero: F5RY); name letto male HANS (vero: nessuno); rst letto male 7V (vero: nessuno)
+  [CQ 18%] Q CQ EQ DX IZ0KY IZ0KY IZAKY PSE K
+      from manca IZ0KY
+  [QSO classico 18%] DL5CXR DE OV1ZB TNX TZR XALL UR RS 5V9 579 NAME MAGKO MAIJ QTH TVKLO TOKYO HW CPY? SL5CCR DE K1ZB SN
+      from letto male OV1ZB (vero: OK1ZB); to letto male DL5CXR (vero: DL5CCR); name letto male MAGKO (vero: MARIO); qth letto male TVKLO (vero: TOKYO)
+  [discorsivo 18%] I2TO DN IZ0OWL GM DR OMQ MY NATU IS PIERZE EK  LHV IB OTLN, UR SIGS ARE 589 HR, RIG IS 100W TF A DINOLE. BTA IK2UO DE IZ0OWW K
+      from manca IZ0OWL; to manca IK2TO; name manca PIERRE; qth manca BOSTON; rst manca 589
+  [contest 18%] JGMQA 5S X14 01 DM EP3PR TU
+      from manca EA3PR; to manca JA3TA; rst manca 599
+  [italiano 18%] JS3FX DE LAIL CIAD CGROZ QUI LUCA DA MSPANO, TI QBCEVC 599, GRMZIS PER LA CZIAMTA 73 JA3FA DE JA3CS K
+      from letto male LAIL (vero: JA3LU); to letto male JS3FX (vero: JA3FA); qth letto male MSPANO (vero: MILANO)
+  [chiusura 18%] LZ2KB E PA0KQ TNX QSO MAWNO V3 ES GD DX LZ2KB DE PA0KQ MK
+      name letto male MAWNO (vero: nessuno)
+  [CQ 18%] CQ C CQ OE IK2OBE IK2OZ LKWOZY PSE K
+      from manca IK2OZY
+  [QSO classico 18%] OKBV DE G4SK TNY FE TALL UR RST 599 599 NLDE IVAN IVAN MSH KRAOW KRGYOW HW CPY? OKHBV D G4TB PN
+      from letto male G4SK (vero: G4TO); to letto male OKBV (vero: OK1BV); qth letto male MSH (vero: KRAKOW)
+  [discorsivo 18%] H4CE DE G4EDR GM DL OM, MY NAME I JZSE ES I LVE IN BUNO, UR SIGN ARE 559 HR RG IS 100W AO A DIPOLE. BTU B4CE DE G4EPM K
+      to letto male H4CE (vero: G4CE); name letto male JZSE (vero: JOSE); qth letto male BUNO (vero: BRNO)
+  [contest 18%] TNGHQ 5U9 C14 014 FO YU7GH TU
+      from manca YU7HH; to manca JA3HQ; rst manca 599
+  [italiano 18%] IR2RJJ DE EA3SF CIAO CAROQ QHI JOSE DA MELANO TJ RICEVO 59, GRAIE IER LY HFAMATA 73 AK2RJJ DE EA3SK K
+      from letto male EA3SK (vero: EA3SF); to letto male IR2RJJ (vero: IK2RJJ); name letto male JOSE DA MELANO (vero: JOSE); qth manca MILANO; rst manca 559
+  [chiusura 18%] JA3XS DE UANCOZ TSX QSO PIERRE 73 ES GD DX JA3XS EE UACOI SK
+      from letto male UACOI (vero: UA3COZ); name letto male PIERRE (vero: nessuno)
+  [CQ 18%] IQ CQ CQ ZE DA3NXN EA3NVN E3NXN PE E
+      from manca EA3NXN
+  [QSO classico 18%] DLGIF DE LMXIO TNX DER CALL UR RST 599 599 NAME IVAN IVAN QTH KRAKOW RAKOD HW CPY? DL5UZ DB SM6IO KN
+      from letto male LMXIO (vero: SM6IO); to letto male DLGIF (vero: DL5UF)
+  [discorsivo 18%] JA3WQM DE IZ0ZO OM DN OV, MY NAME IS LADU ES I LIVE IN MALAGAN UR SIGS ARE 559 HR, RZH IS L0RW W M DIPOLEI DTY GA3WBM PE IZ0NTO I
+      from letto male IZ0ZO (vero: IZ0NTO); to letto male JA3WQM (vero: JA3WBM); name letto male LADU (vero: LARS); qth letto male MALAGAN (vero: MALAGA)
+  [contest 18%] P4BIX 57S 014 014 DE JZ0AZ TO
+      from letto male JZ0AZ (vero: IZ0AZ); to letto male P4BIX (vero: G4BIX); rst letto male 57S (vero: 579)
+  [italiano 18%] GYIC DE 1RTC CIAG JFNO, QUI LARS A LEES, TI RCHO 599, GRAZI PER LA CIMAYA 7C G4IQ DE W1VTH K
+      to letto male GYIC (vero: G4IC); qth letto male GRAZI (vero: LEEDS)
+  [chiusura 18%] L5WX DE SP9IJJ TNX ESO IVAV G3 ES GD DX DL5GN DE SJJIRJ SK
+      from letto male SJJIRJ (vero: SP9IRJ); to letto male L5WX (vero: DL5GX); name letto male ESO (vero: nessuno); qth letto male IVAV (vero: nessuno); rst letto male G3 (vero: nessuno)
+0% caratteri errati   63       0        3        0        
+8% caratteri errati   41       4        24       0        
+18% caratteri errati  17       16       35       0        
+solo disturbo         0        0        0        0        
+MODI in tabella: 0/0 giusti   MODI fuori tabella: 0/0 riconosciuti come sconosciuti
+62 domande, 0 fallite, 83.3 s in tutto

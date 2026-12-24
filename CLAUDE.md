@@ -1,0 +1,33 @@
+# Mode Finder
+
+App macOS che ascolta la radio (scheda audio o KiwiSDR via Internet), riconosce da sola il modo e ne mostra il contenuto.
+L'utente è un radioamatore italiano: rispondergli sempre in italiano. Commenti nel codice in italiano.
+Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sentiti vanno in un elenco utile per il log.
+
+## Struttura
+- `Sources/CWCore`: motore CW, usato anche dalla vecchia app `CW Decoder` (`CWDecoderApp`, `cwbench`).
+- `Sources/ModeCore`: riconoscimento e decodifica, senza interfaccia. `Detector.swift` è il centro: audio a 8 kHz, finestra di 10 s ogni 2,5 s, lavori in parallelo, `signals` più callback (`onText` FT8/FT4, `onMessage` HFDL).
+  - `Sync` sincronismi a slot (FT8, FT4, JS8, WSPR, JT65, JT9); `FtDecoder`/`FtCode`/`FtText` lettura FT8/FT4; `Keyed` PSK, RTTY, NAVTEX, SITOR, DSC, Packet; `Mfsk` Olivia, MFSK e simili; `Other` SSTV, fax, Hell, voce, seriali; `HfdlDecoder`/`HfdlLog` aerei; `Speech`/`Calls` voce e nominativi detti; `Kiwi` ricevitori in rete; `Clips` spezzoni salvati.
+- `Sources/ModeFinderApp`: interfaccia SwiftUI. `Model` collega tutto, `Stations` nominativi e ADIF, `FtPanel`, `AirPanel`, `KiwiPanel`.
+- `Sources/modebench`: banco di prova (`Gen.swift` genera i segnali). `prove/`: script. `registrazioni-vere/`: audio reale.
+
+## Comandi
+- `./mb.sh` compila il banco; stampa solo gli errori. `./build-modi.sh` compila `Mode Finder.app` nella cartella.
+- `prove/tutto.sh`: tutte le prove (2-3 minuti, usa tutti i core: lanciarla in background e solo a lavoro finito). `--accetta` aggiorna `prove/atteso.txt`: solo dopo aver capito ogni differenza.
+- `.build/release/modebench FILE.wav` riconosce; `--ft`, `--hfdl`, `--trascrivi`, `--voce` FILE leggono il contenuto; `--only NOME --seeds 5` un modo solo; `--traps` i falsi allarmi; `--ftsens` sensibilità FT8/FT4.
+- `prove/copia.sh apri NOME CARTELLA [url-kiwi kHz MODO]`: copia di prova dell'app con preferenze sue; alla fine `chiudi`. `prove/kiwirec.py` registra da un KiwiSDR; `prove/sheet.py out.png file.wav…` disegna gli spettri.
+
+## Vincoli
+- Niente Xcode, solo Command Line Tools: `@State` e altre macro SwiftUI non compilano. Lo stato sta in `ObservableObject` con `@Published`.
+- Swift lento sulle espressioni lunghe ("unable to type-check"): spezzarle e dichiarare i tipi.
+- `ls` nella shell dell'utente è un alias che aggiunge virgolette ai nomi: usare i glob o `/bin/ls`.
+- `Station` si salva in JSON: i campi nuovi devono essere facoltativi, o l'elenco dell'utente non si rilegge più.
+- KiwiSDR: una connessione per ricevitore, brevi, mai aggirare i limiti dei proprietari.
+- Non toccare `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
+- Non inventare: ciò che è incerto si mostra come incerto; con CRC si mostra come sicuro. Meglio nessun testo che testo falso.
+- Punti deboli noti: Packet 300 con rumore, SSTV Martin M1 a 0 dB.
+
+## Lavoro in parallelo
+Ogni sessione lavora nel suo worktree, con commit piccoli sul suo ramo, e non unisce né tocca `main`. L'unione si fa nella sessione principale.
+Per non scontrarsi: decodificatori solo in `ModeCore`, `modebench`, `prove`, `registrazioni-vere`; interfaccia solo in `ModeFinderApp`; invio nominativi solo in `Sources/SpotCore` e nel suo banco. Se serve toccare altro, il minimo indispensabile, e dirlo nel resoconto finale.
+Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca, quali punti di aggancio servono agli altri.
