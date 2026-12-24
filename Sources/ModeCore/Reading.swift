@@ -20,7 +20,7 @@ public struct Reading: Sendable, Equatable, Identifiable {
 public struct RadioImage: Sendable, Equatable, Identifiable {
     public let id: Int
     public let mode: String
-    public let start: Double               // secondi di ascolto
+    public var start: Double               // secondi di ascolto
     public var width: Int, height: Int     // `height`: righe previste; nel fax cresce
     public var rows: Int                   // righe già pronte dall'alto
     public var color: Bool

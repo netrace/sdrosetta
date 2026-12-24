@@ -28,6 +28,8 @@ public final class ModeDetector {
     public var onMessage: ((HfdlMessage) -> Void)?      // contenuto HFDL, una trama alla volta
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
+    public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
+    private let sstv = SstvDecoder()
     private let wspr = WsprDecoder(), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
@@ -122,8 +124,10 @@ public final class ModeDetector {
             lock.lock(); slots.append((i, f)); reads += r; lock.unlock()
         } }
         jobs.append { for (n, f, q) in Rsid.find(tail, self.rsidSpec) { add([Hit(mode: n, lo: f - 90, hi: f + 90, certainty: .verified, score: q + 1, detail: "identificativo RSID ricevuto")]) } }
+        var vis: (String, Int)?, pics: [Hit] = [], images: [RadioImage] = []
         jobs.append {
-            if let v = Picture.header(Array(x.suffix(Int(5 * FS)))) { add([Hit(mode: "SSTV " + v, lo: 1200, hi: 2300, certainty: .verified, score: 2, detail: "codice VIS ricevuto")]) }
+            let t = Array(x.suffix(Int(5 * FS)))
+            if let (v, k) = Picture.vis(t) { vis = (v, Int((self.time * FS).rounded()) - t.count + k); add([Hit(mode: "SSTV " + v, lo: 1200, hi: 2300, certainty: .verified, score: 2, detail: "codice VIS ricevuto")]) }
         }
         var found: [HfdlFrame] = []       // scritto da un solo lavoro
         var read = [[FtMessage]](repeating: [], count: ft.count)
@@ -142,7 +146,7 @@ public final class ModeDetector {
             }
             jobs.append { add(Mfsk.find(x, psd)) }
             jobs.append {
-                add(Picture.find(x, psd))
+                let h = Picture.find(x, psd); add(h); pics = h
             }
             jobs.append { add(Hell.find(x, psd)) }
             jobs.append { add(Serial.find(x, psd)) }
@@ -162,6 +166,10 @@ public final class ModeDetector {
         }
         DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
 
+        if onImage != nil {
+            let at = Int((time * FS).rounded())
+            images = sstv.push(new, now: at, history: { self.recent(seconds: 150) }, period: pics.first { $0.mode.hasPrefix("SSTV ") }.map { String($0.mode.dropFirst(5)) }, header: vis)
+        }
         // FT8 e JS8 hanno sincronismi in parte uguali: a parità di posto e istante vale il punteggio più alto
         let flat = slots.flatMap { s in s.1.map { (s.0, $0) } }
         do {
@@ -202,6 +210,7 @@ public final class ModeDetector {
         for h in hits { track(h) }
         for m in read where !m.isEmpty { onText?(m) }
         for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
+        for i in images { onImage?(i) }
         for f in found { if let m = air.read(f.bytes, start: f.start, rate: f.rate) { onMessage?(m) } }
         // si ridisegna dalla memoria audio: così c'è anche ciò che è arrivato prima del riconoscimento
         for i in signals.indices where signals[i].hit.mode == "Feld Hell" && time - signals[i].last < 10 {

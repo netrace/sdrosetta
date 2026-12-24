@@ -85,7 +85,9 @@ enum Picture {
     }
 
     /// Intestazione SSTV: 1900 Hz per 300 ms, poi codice VIS da 30 ms a bit.
-    static func header(_ x: [Float]) -> String? {
+    static func header(_ x: [Float]) -> String? { vis(x)?.0 }
+    /// Modo e campione in cui il codice finisce, cioè dove comincia l'immagine.
+    static func vis(_ x: [Float]) -> (String, Int)? {
         let step = 40   // 5 ms
         let e = [1100.0, 1200, 1300, 1900].map { energies(x, $0, 20, step: step) }
         let n = e[0].count
@@ -103,7 +105,7 @@ enum Picture {
                 let one = s == 0; if one { par ^= 1 }
                 if b < 7, one { code |= 1 << b }
             }
-            if ok, par == 0, let m = vis[code] { return m }
+            if ok, par == 0, let m = vis[code] { return (m, (i + 2) * step + 2400) }
         }
         return nil
     }
