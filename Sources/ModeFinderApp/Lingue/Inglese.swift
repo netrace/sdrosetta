@@ -149,7 +149,9 @@ func inglese(_ k: T) -> String {
     case .timesHelp: "How many times it was heard"
     case .copyCall: "Copy Callsign"
     case .fix: "Correct…"
-    case .removeStation: "Remove from List"
+    case .removeStation: "Remove from List…"
+    case .removeAsk: "Remove %@ from the list?"
+    case .remove: "Remove"
     case .stationsNotSaved: "Cannot save the callsigns: %@"
     // KiwiSDR
     case .chooseReceiver: "Choose Receiver…"

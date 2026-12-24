@@ -147,7 +147,9 @@ func italiano(_ k: T) -> String {
     case .timesHelp: "Quante volte è stato sentito"
     case .copyCall: "Copia il nominativo"
     case .fix: "Correggi…"
-    case .removeStation: "Togli dall'elenco"
+    case .removeStation: "Togli dall'elenco…"
+    case .removeAsk: "Togliere %@ dall'elenco?"
+    case .remove: "Togli"
     case .stationsNotSaved: "Non riesco a salvare i nominativi: %@"
     // KiwiSDR
     case .chooseReceiver: "Scegli il ricevitore…"

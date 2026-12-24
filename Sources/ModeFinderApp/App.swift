@@ -10,6 +10,7 @@ import ModeCore
         // cambiando lingua si ridisegna tutto: lo stato sta fuori dalle viste e non si perde
         Window("Mode Finder", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language) }
             .defaultSize(width: 1120, height: 720)
+            .windowToolbarStyle(.unified(showsTitle: false))       // il posto serve ai comandi: Ascolta deve vedersi sempre
             .commands {
                 CommandGroup(replacing: .newItem) {
                     Button(tr(.menuOpen)) { model.openFile() }.keyboardShortcut("o")

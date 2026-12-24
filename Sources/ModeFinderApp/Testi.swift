@@ -77,7 +77,7 @@ enum T: CaseIterable {
     case noImages, noImagesText, arriving, imageLabel, saveImage
     // nominativi
     case exportShort, exportHelp, onlyTicked, emptyStations, emptyStationsAsk, emptyStationsText, empty, noStations, noStationsText
-    case fixCall, callsign, workedWith, tickHelp, toCheck, toCheckHelp, timesHelp, copyCall, fix, removeStation, stationsNotSaved
+    case fixCall, callsign, workedWith, tickHelp, toCheck, toCheckHelp, timesHelp, copyCall, fix, removeStation, removeAsk, remove, stationsNotSaved
     // KiwiSDR
     case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, presets, mode, filter, cwFilter, fmFilter, lowCut, highCut
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed

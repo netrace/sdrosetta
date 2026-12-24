@@ -66,7 +66,7 @@ struct MainView: View {
     }
 
     @ToolbarContentBuilder private var tools: some ToolbarContent {
-        ToolbarItem(placement: .navigation) { InputPicker(model: model).labelsHidden().frame(maxWidth: 230).help(tr(.input)) }
+        ToolbarItem(placement: .navigation) { InputPicker(model: model).labelsHidden().frame(maxWidth: 200).help(tr(.input)) }
         ToolbarItem(placement: .navigation) {
             if model.onKiwi {
                 Button { kiwi.open.toggle() } label: {
@@ -76,6 +76,7 @@ struct MainView: View {
                 ChannelPicker(model: model).labelsHidden().help(tr(.channel))
             }
         }
+        ToolbarItem { Spacer() }
         ToolbarItem { MeterView(meter: model.meter, model: model) }
         ToolbarItem {
             Button { prefs.showBook.toggle() } label: { Image(systemName: "sidebar.right") }.help(prefs.showBook ? tr(.hideStations) : tr(.showStations)).accessibilityLabel(prefs.showBook ? tr(.hideStations) : tr(.showStations)).disabled(desk.page == .air)
@@ -85,7 +86,7 @@ struct MainView: View {
                 .buttonStyle(.borderedProminent).tint(model.active ? .red : .accentColor).help(model.active ? tr(.stopHelp) : tr(.listenHelp))
         }
     }
-    private func short(_ s: String) -> String { s.count > 24 ? s.prefix(23).trimmingCharacters(in: .whitespaces) + "…" : s }
+    private func short(_ s: String) -> String { s.count > 18 ? s.prefix(17).trimmingCharacters(in: .whitespaces) + "…" : s }
 }
 
 /// Divisorio che si trascina; con VoiceOver si regola su e giù.

@@ -100,6 +100,7 @@ final class Model: ObservableObject {
             }
         }
         Task { [weak self] in let l = await SpeechWriter.installed(); await MainActor.run { self?.speechLanguages = l; self?.setSpeech() } }
+        queue.async { let c = self.clipText; DispatchQueue.main.async { self.clipInfo = c } }
         kiwi.changed = { [weak self] t, old in self?.retune(t, old) }
         refreshDevices()
         for n in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
@@ -302,12 +303,13 @@ final class Model: ObservableObject {
         if clipsOn, live { clips.consider(detector!) }
     }
 
+    private var clipText: String { clips.count == 0 ? "" : "\(clips.count) · \(clips.bytes / 1_000_000) MB" }     // su `queue`
     private func refresh() {
         guard active else { return }
         queue.async {
             let r = self.rows, p = self.peak, s = self.detector?.signals ?? [], t = self.detector?.time ?? 0, w = self.detector?.passband ?? 0, m = self.radio.smeter, live = self.live, began = self.began
             self.rows = []; self.peak = 0
-            let ci = self.clips.count == 0 ? "" : "\(self.clips.count) · \(self.clips.bytes / 1_000_000) MB", cp = self.clips.problem
+            let ci = self.clipText, cp = self.clips.problem
             DispatchQueue.main.async {
                 if self.clipInfo != ci { self.clipInfo = ci }; if self.clipProblem != cp { self.clipProblem = cp }
                 if self.meter.smeter != m { self.meter.smeter = m }

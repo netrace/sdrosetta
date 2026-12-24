@@ -20,6 +20,7 @@ final class StationBook: ObservableObject {
     @Published var asking = false
     @Published var picked: UUID?         // riga scelta con mouse o tastiera
     @Published var find = ""
+    @Published var removing: Station?
     private let file: URL
     init(folder: URL) {
         file = folder.appendingPathComponent("Nominativi.json")
@@ -107,7 +108,7 @@ struct StationPanel: View {
                 List(selection: $book.picked) { ForEach(book.shown) { row($0) } }
                     .listStyle(.inset).scrollContentBackground(.hidden)
                     .onKeyPress(.space) { guard let s = current else { return .ignored }; book.setLogged(s, !s.logged); return .handled }
-                    .onDeleteCommand { if let s = current { book.remove(s) } }
+                    .onDeleteCommand { book.removing = current }
                     .accessibilityLabel(tr(.stations))
             }
         }
@@ -115,6 +116,10 @@ struct StationPanel: View {
             TextField(tr(.callsign), text: $book.text)
             Button(tr(.save)) { if let s = book.editing { book.rename(s, book.text) }; book.editing = nil }
             Button(tr(.cancel), role: .cancel) { book.editing = nil }
+        }
+        .confirmationDialog(tr(.removeAsk, book.removing?.call ?? ""), isPresented: Binding(get: { book.removing != nil }, set: { if !$0 { book.removing = nil } })) {
+            Button(tr(.remove), role: .destructive) { if let s = book.removing { book.remove(s) }; book.removing = nil }
+            Button(tr(.cancel), role: .cancel) { book.removing = nil }
         }
         .confirmationDialog(tr(.emptyStationsAsk), isPresented: $book.asking) {
             Button(tr(.empty), role: .destructive) { book.clear() }
@@ -145,7 +150,7 @@ struct StationPanel: View {
             Button(tr(.copyCall)) { copy(s.call) }
             Button(tr(.fix)) { book.text = s.call; book.editing = s }
             Divider()
-            Button(tr(.removeStation), role: .destructive) { book.remove(s) }
+            Button(tr(.removeStation), role: .destructive) { book.removing = s }
         }
     }
 }
