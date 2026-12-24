@@ -29,8 +29,8 @@ public final class ModeDetector {
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
-    private let sstv = SstvDecoder()
-    private let wspr = WsprDecoder(), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
+    private let sstv = SstvDecoder(), fax = FaxDecoder()
+    private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -119,6 +119,8 @@ public final class ModeDetector {
             var f: [SyncSearch.Found], r: [Reading] = []
             switch self.searches[i].m.name {
             case "WSPR": (f, r) = self.wspr.push(new)
+            case "JT65": (f, r) = self.jt65.push(new)
+            case "JT9": (f, r) = self.jt9.push(new)
             default: f = self.searches[i].push(clean)
             }
             lock.lock(); slots.append((i, f)); reads += r; lock.unlock()
@@ -169,6 +171,7 @@ public final class ModeDetector {
         if onImage != nil {
             let at = Int((time * FS).rounded())
             images = sstv.push(new, now: at, history: { self.recent(seconds: 150) }, period: pics.first { $0.mode.hasPrefix("SSTV ") }.map { String($0.mode.dropFirst(5)) }, header: vis)
+            images += fax.push(new, now: at, history: { self.recent(seconds: 150) }, lpm: pics.first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) })
         }
         // FT8 e JS8 hanno sincronismi in parte uguali: a parità di posto e istante vale il punteggio più alto
         let flat = slots.flatMap { s in s.1.map { (s.0, $0) } }

@@ -13,6 +13,8 @@ func readBench() {
         exit(0)
     }
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
+    if args.contains("--codici") { codes(); exit(0) }
+    if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
     if let m = opt("--sens") { sensitivity(m); exit(0) }
 }
 func line(_ r: Reading) -> String {
@@ -44,6 +46,9 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
     case "WSPR":
         let c = callPool[r.i(8)], g = gridPool[r.i(6)], p = [0, 3, 7, 10, 23, 30, 37, 40][r.i(8)], m = SyncMode.all.first { $0.name == "WSPR" }!
         return (tones(WsprDecoder.encode(c, g, p), m.sym, m.spacing, f), "\(c) \(g) \(p)", f)
+    case "JT65", "JT9":
+        let a = callPool[r.i(8)], b = callPool[r.i(8)], t = ["CQ \(a) \(gridPool[r.i(6)])", "\(b) \(a) -\(10 + r.i(20))", "\(b) \(a) R-\(10 + r.i(20))", "\(b) \(a) 73"][r.i(4)], m = SyncMode.all.first { $0.name == mode }!
+        return (tones(mode == "JT9" ? JtDecoder.tones9(JtText.pack(t)) : JtDecoder.tones65(JtText.pack(t)), m.sym, m.spacing, f), t, f)
     case let m where m.hasPrefix("JS8"):
         let a = callPool[r.i(8)], b = ["IZ2XYZ", "OH8STN", "@ALLCALL"][r.i(3)], sym = SyncMode.all.first { $0.name == m }!.sym
         guard let b72 = Js8.encode(from: a, to: b, command: 18, text: "").first else { return nil }
@@ -62,6 +67,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
 func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     let push: ([Float]) -> [Reading]
     switch mode {
+    case "JT65", "JT9": let d = JtDecoder(mode); push = { d.push($0).read }
     case "WSPR": let d = WsprDecoder(); push = { d.push($0).read }
     case let m where m.hasPrefix("JS8"): let d = FtDecoder(m), t = Js8(); push = { d.frames($0).compactMap { t.add($0) } }
     case "DSC":
@@ -73,7 +79,7 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
-    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0)]
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
@@ -158,4 +164,64 @@ func sstvBench() {
     }
     for (i, h) in ["VIS +20", "no VIS", "a metà", "+6 dB", "0 dB", "-4 dB"].enumerated() { print(i, h, terminator: "  ") }; print()
     for i in stride(from: 0, to: cases.count, by: 6) { print(cases[i].0.name.padding(toLength: 11, withPad: " ", startingAt: 0), out[i..<i + 6].joined(separator: " | ")) }
+}
+
+/// Carta di prova: cornice, isobare e lettere; true = nero.
+func chart(_ w: Int, _ h: Int) -> [[Bool]] {
+    var a = [[Bool]](repeating: [Bool](repeating: false, count: w), count: h); let word = Array("GENOA LOW 995")
+    for y in 0..<h { for x in 0..<w {
+        let u = Double(x) / Double(w), v = Double(y) / 200, d = hypot((u - 0.45) * 3, v - 0.6) + 0.1 * sin(6 * u + 3 * v)
+        a[y][x] = abs(u - 0.06) < 0.0015 || abs(u - 0.94) < 0.0015 || (u > 0.06 && u < 0.94 && abs(remainder(d, 0.16)) < 0.008)
+    } }
+    for top in stride(from: 12, to: h - 30, by: 90) { for (i, c) in word.enumerated() { for (q, b) in (font5[c] ?? []).enumerated() { for r in 0..<7 where b >> r & 1 == 1 {
+        for y in 0..<3 { for x in 0..<5 { a[top + r * 3 + y][w / 10 + (i * 6 + q) * 5 + x] = true } } } } } }
+    return a
+}
+/// Righe ricevute, errore dell'inizio di riga e della pendenza, punti sbagliati.
+func faxBench() {
+    struct K { var lpm = 120, ppm = 0.0, head = true, db = 20 }
+    let cases = [K(), K(ppm: 90), K(ppm: -150), K(head: false), K(ppm: 60, head: false), K(lpm: 60), K(lpm: 90), K(lpm: 240), K(ppm: 40, db: 6), K(ppm: 40, db: 3), K(ppm: 40, db: 0), K(ppm: 40, db: -3)]
+    var out = [String](repeating: "", count: cases.count); let l = NSLock(), W = 1809, H = 200
+    DispatchQueue.concurrentPerform(iterations: cases.count) { c in
+        let k = cases[c], art = chart(W, H), line = 60 / Double(k.lpm) * (1 + k.ppm * 1e-6), d = FaxDecoder(), psdSpec = Spec(Psd.n)
+        var r = RNG(s: UInt64(c + 5)), q: [(Double, Double)] = [], cpu: UInt64 = 0, last: RadioImage?, many = Set<Int>()
+        if k.head {
+            for _ in 0..<1500 { q += [(1500, 1 / 600.0), (2300, 1 / 600.0)] }
+            for _ in 0..<Int(20 / line) { q += [(2300, 0.025 * line), (1500, 0.95 * line), (2300, 0.025 * line)] }
+        }
+        for y in 0..<H { for x in 0..<W { q.append((art[y][x] ? 1500 : 2300, line / Double(W))) } }
+        for _ in 0..<2250 { q += [(1500, 1 / 900.0), (2300, 1 / 900.0)] }
+        let s = fsk(q); var x = channel(s, pre: 2, total: Double(s.count) / fs + 20, Chan(snr: Double(k.db), fade: false, filter: nil), &r)
+        x += [Float](repeating: 0, count: 20000 - x.count % 20000)
+        for i in stride(from: 20000, through: x.count, by: 20000) {
+            let ten = Array(x[max(0, i - 80000)..<i]), p = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) }
+            let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            for g in d.push(Array(x[(i - 20000)..<i]), now: i, history: { Array(x[max(0, i - 1_200_000)..<i]) }, lpm: p) { last = g; many.insert(g.id) }
+            cpu += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t
+        }
+        var t = "\(k.lpm) righe/min, orologio \(Int(k.ppm)) ppm, \(k.head ? "con" : "senza") fase, \(k.db) dB: "
+        if let g = last {
+            // si cerca lo spostamento che combacia meglio
+            var best = (1.0, 0, 0)
+            func miss(_ dy: Int, _ dx: Int, _ st: Int) -> Double { var bad = 0, n = 0; for y in stride(from: 0, to: H, by: 5) where y + dy >= 0 && y + dy < g.rows { for x in stride(from: 0, to: W, by: st) { n += 1; if (g.pixels[(y + dy) * W + (x + dx + W) % W] < 128) != art[y][x] { bad += 1 } } }; return n < 5000 ? 1 : Double(bad) / Double(n) }
+            for dy in max(-20, g.rows - H - 30)...max(20, g.rows - H + 5) { for dx in stride(from: k.head ? -40 : -900, to: k.head ? 41 : 900, by: 4) { let m = miss(dy, dx, 7); if m < best.0 { best = (m, dy, dx) } } }
+            for dx in best.2 - 4...best.2 + 4 { let m = miss(best.1, dx, 1); if m <= best.0 { best = (m, best.1, dx) } }
+            t += "righe \(g.rows) (carta \(H)), spostata di \(best.2) colonne, " + String(format: "punti sbagliati %.1f%%, ", best.0 * 100) + d.note + (g.done ? "" : " …") + (many.count > 1 ? " IMMAGINI \(many.count)" : "") + String(format: " (%.1f s di calcolo)", Double(cpu) / 1e9)
+            if let dir = opt("--immagini") { try! save(g, dir + "/fax-\(c).pgm") }
+        } else { t += "niente" }
+        l.lock(); out[c] = t; l.unlock()
+    }
+    out.forEach { print($0) }
+}
+
+/// Codici confrontati con gli esempi pubblicati nei manuali di `jt65code` e `jt9code` (messaggio G0XYZ K1ABC FN42).
+func codes() {
+    let b = JtText.pack("G0XYZ K1ABC FN42"), nine = "0073032540177780488221011354568706018337811245815200860585105877204666760188572515040".map { Int(String($0))! }
+    let data = [56,40,8,40,51,47,50,34,44,53,22,53,28,31,13,60,46,2,14,58,43,41,58,35,8,35,3,24,1,21,41,43,0,25,54,9,41,54,7,25,21,9,62,59,7,43,31,21,57,13,59,41,17,49,19,54,21,39,33,42,18,2,60]
+    print("pacchetto", (0..<12).map { i in b[6 * i..<6 * i + 6].reduce(0) { $0 << 1 | Int($1) } } == [61, 36, 45, 30, 3, 55, 3, 2, 14, 5, 33, 40])
+    print("JT9", JtDecoder.tones9(b) == nine); print("JT65", JtDecoder.tones65(b).filter { $0 > 0 }.map { $0 - 2 } == data)
+    print("testo", JtText.parse(b)?.text ?? "-")
+    var r = RNG(s: 3), ok = 0; let c = Rs63.encode((0..<12).map { _ in r.i(64) })
+    for k in 0..<200 { let lost = k % 52, bad = (51 - lost) / 2, p = Array(0..<63).shuffled(using: &r); var x = c; for i in p.prefix(lost + bad) { x[i] = (x[i] + 1 + r.i(62)) % 64 }; if Rs63.decode(x, erased: Array(p.prefix(lost))) == c { ok += 1 } }
+    print("Reed-Solomon", ok, "su 200")
 }
