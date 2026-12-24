@@ -136,7 +136,6 @@ struct InputPicker: View {
     }
 }
 extension ChannelChoice {
-    // `AudioSource.swift` è in comune con CW Decoder: qui solo i nomi tradotti
     var label: String { switch self { case .mix: tr(.channelMix); case .left: tr(.channelLeft); case .right: tr(.channelRight) } }
 }
 struct ChannelPicker: View {
