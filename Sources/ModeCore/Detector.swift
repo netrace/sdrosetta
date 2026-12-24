@@ -31,6 +31,7 @@ public final class ModeDetector {
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
+    private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
     private var olivia: [OliviaReader] = [], oliviaCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
@@ -213,7 +214,7 @@ public final class ModeDetector {
             hits += unknown(psd, hits, x)
         }
         for h in hits { track(h) }
-        readCw(new)
+        readCw(new); readStanag(new)
         for m in read where !m.isEmpty { onText?(m) }
         for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
         for i in images { onImage?(i) }
@@ -226,6 +227,23 @@ public final class ModeDetector {
         signals.removeAll { time - $0.last > ($0.hit.certainty == .described ? 30 : 900) }
     }
 
+    /// Contenuto dello STANAG 4285. Non passa da `Qso`: non è traffico di radioamatori e non deve finire fra i nominativi.
+    private func readStanag(_ new: [Float]) {
+        if let r = stanag {
+            r.push(new)
+            if r.over || !signals.contains(where: { $0.id == r.id && time - $0.last < 60 }) { stanag = nil }
+        }
+        if stanag == nil, let s = signals.first(where: { $0.hit.mode == "STANAG 4285" && time - $0.last < 1 }) {
+            let t = stanagTries[s.id] ?? (0, -100)
+            if time - t.at > 9 {
+                stanag = StanagReader(id: s.id, audio: recent(seconds: 40)); stanagTries[s.id] = (t.n + 1, time)
+            }
+        }
+        for i in signals.indices where signals[i].hit.mode == "STANAG 4285" {
+            if let r = stanag, r.id == signals[i].id { signals[i].hit.detail = r.detail; if !r.text.isEmpty { signals[i].log = r.text } }
+            else if (stanagTries[signals[i].id]?.n ?? 0) >= 2 { signals[i].hit.detail = "trama da 106,7 ms, ma il sincronismo non si riconosce" }
+        }
+    }
     private func readCw(_ new: [Float]) {
         cw.removeAll { c in !signals.contains { $0.id == c.id && $0.hit.mode == "CW" && time - $0.last < 90 } }
         DispatchQueue.concurrentPerform(iterations: cw.count) { self.cw[$0].push(new) }

@@ -103,7 +103,7 @@ func italiano(_ k: T) -> String {
     case .textsNote: "ricevuti dai modi digitali e dal CW"
     case .receiving: "in arrivo"
     case .noTexts: "Nessun testo"
-    case .noTextsText: "Qui arrivano i testi di CW, RTTY, PSK, NAVTEX e degli altri modi con lettere."
+    case .noTextsText: "Qui arrivano i testi di CW, RTTY, PSK, NAVTEX, STANAG 4285 e degli altri modi con lettere."
     case .qsoFrom: "Da"
     case .qsoTo: "A"
     case .qsoName: "Nome"

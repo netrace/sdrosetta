@@ -25,8 +25,8 @@ roma-psk31.wav: [CERTO] Olivia 8/250 @1488 Hz q=2.00 snr=nan x1 identificativo R
 roma-rtty10.wav: [CERTO] RTTY 50 @1507 Hz q=0.97 snr=7 x1 scarto 450 Hz, invertito «YRYRY¶TRYYRYRYRYVYRYR;
 roma-sstv-martin-m2.wav: [CERTO] SSTV Martin M2 @1750 Hz q=1.00 snr=-8 x1 periodo di riga riscontrato;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-1 x1 periodo di riga riscontrato;
 roma-sstv-scottie-s2.wav: [CERTO] CW @996 Hz q=0.73 snr=-8 x1 31 WPM «OCALLTOCALL »;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-0 x1 periodo di riga riscontrato;
-stanag4285-8123.wav: [CERTO] STANAG 4285 @1450 Hz q=1.00 snr=-2 x1 modem PSK 2400 baud, trama riscontrata;
-stanag4285-tagliato.wav: [CERTO] STANAG 4285 @2750 Hz q=1.00 snr=-4 x1 modem PSK 2400 baud, trama riscontrata;
+stanag4285-8123.wav: [CERTO] STANAG 4285 @1450 Hz q=1.00 snr=-2 x1 600 bit/s, intercalatore lungo, telescrivent;
+stanag4285-tagliato.wav: [CERTO] STANAG 4285 @2750 Hz q=1.00 snr=-4 x1 8 fasi o segnale debole: contenuto non leggi;
 voce-5450-falso-dsc.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;
 voce-prova-nominativi.wav: [descr] Voce @1500 Hz q=0.00 snr=10 x1 parlato in SSB o AM;
 voce-ssb-3630.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;

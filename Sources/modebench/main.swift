@@ -123,6 +123,8 @@ if let out = opt("--hell"), let src = opt("--from"), let (x, r) = load(src) {   
     for s in d.signals { if let g = s.hell { try! (Data("P5 \(g.width) \(g.height) 255\n".utf8) + Data(g.pixels)).write(to: URL(fileURLWithPath: out)); print(show(s), g.width, "colonne,", Date().timeIntervalSince(t0), "s") } }
     exit(0)
 }
+if args.contains("--stanagsens") { StanagProbe.bench(); exit(0) }
+if let f = opt("--stanag"), let (x, r) = load(f) { StanagProbe.run(x, r); exit(0) }
 if let dir = opt("--clips"), let src = opt("--from"), let (x, r) = load(src) {
     let dest = URL(fileURLWithPath: dir), st = ClipStore(folder: dest); st.every = 20
     let d = ModeDetector(sampleRate: r)
