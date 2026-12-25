@@ -259,7 +259,7 @@ func inglese(_ k: T) -> String {
 /// Testi che il motore scrive in italiano. Chi ne aggiunge uno in ModeCore aggiunge qui la sua riga: senza, resta in italiano.
 let ingleseMotore = CoreWords([
     // modi
-    "Voce": "Voice", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
+    "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
     // dettagli
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",
     "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",
@@ -289,7 +289,7 @@ let ingleseMotore = CoreWords([
     "Svezia": "Sweden", "Norvegia": "Norway", "Danimarca": "Denmark", "Irlanda": "Ireland", "Islanda": "Iceland", "Vaticano": "Vatican", "Cipro": "Cyprus", "Israele": "Israel", "Giappone": "Japan",
     "Nuova Zelanda": "New Zealand", "Sudafrica": "South Africa", "Marocco": "Morocco", "Egitto": "Egypt",
 ], [
-    ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
+    ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (\\d+) Hz, sincrona, probabilmente cifrata", "$1 Hz shift, synchronous, probably encrypted"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
     (", (.+) baud, forse PACTOR-1", ", $1 baud, maybe PACTOR-1"), ("(\\d+) toni, (.+) baud", "$1 tones, $2 baud"), ("MFSK (.+) toni", "MFSK $1 tones"), ("(.+) baud, passo (.+) Hz", "$1 baud, $2 Hz spacing"),
     ("Non trovo (.+): (.+)", "Cannot find $1: $2"), ("Invio non riuscito: (.+)", "Sending failed: $1"), ("WSPRnet risponde con errore (.+)", "WSPRnet answers with error $1"), ("WSPRnet non ha accettato (.+) avvistamenti", "WSPRnet did not accept $1 reports"),
     ("(\\d+) bit/s, intercalatore lungo", "$1 bit/s, long interleaving"),
@@ -304,6 +304,8 @@ let ingleseMotore = CoreWords([
     ("(\\d+) bit/s, intercalatore corto, a riposo", "$1 bit/s, short interleaving, idle"),
     ("(\\d+) bit/s, intercalatore corto, cifrato \\(sincronismo KW-46 ogni (\\d) bit\\): il contenuto non si può leggere", "$1 bit/s, short interleaving, encrypted (KW-46 sync every $2 bits): the content cannot be read"),
     ("(\\d+) bit/s, intercalatore corto, flusso senza caratteri riconoscibili, probabilmente cifrato", "$1 bit/s, short interleaving, no recognisable characters, probably encrypted"),
+    ("(.+) impulsi al secondo", "$1 pulses per second"), ("portante a (\\d+) Hz con bande speculari: si ascolta in AM", "carrier at $1 Hz with mirrored sidebands: listen in AM"),
+    ("lettera (.) ripetuta ogni (.+) s", "letter $1 repeated every $2 s"),
     ("segnale debole, (.+)", "weak signal, $1"),
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),

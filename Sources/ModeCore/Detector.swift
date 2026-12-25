@@ -144,7 +144,12 @@ public final class ModeDetector {
             jobs.append {
                 let h = Picture.find(x, psd); add(h); pics = h
             }
-            jobs.append { add(Hell.find(x, psd)) }
+            jobs.append {
+                // un radar a 50 impulsi al secondo ha lo stesso passo delle lettere disegnate
+                let r = Odd.radar(x, psd); add(r.isEmpty ? Hell.find(x, psd) : r)
+            }
+            let whole = ring
+            jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
             jobs.append { add(Serial.find(x, psd)) }
             jobs.append {
                 var h = Hfdl.find(x, psd)

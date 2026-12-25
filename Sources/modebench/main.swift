@@ -293,7 +293,7 @@ DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
     let names = sig.filter { $0.hit.certainty > .described }
     let ok = names.contains { c.want.contains(where: $0.hit.mode.hasPrefix) }
     if ok { good[j.c * 100 + j.k, default: 0] += 1; first.append(names.first { c.want.contains(where: $0.hit.mode.hasPrefix) }!.first) }
-    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 }
+    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) && !(j.trap && c.name.hasPrefix("radar") && n.hit.mode == "Radar") { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 }
     if verbose { notes.append("\(c.name) | \(j.trap ? "trappola \(j.k)" : conds[j.k].0) #\(j.s) \(ok ? "ok" : "--")\n" + sig.map { "      " + show($0) }.joined(separator: "\n")) }
 }
 notes.sorted().forEach { print($0) }

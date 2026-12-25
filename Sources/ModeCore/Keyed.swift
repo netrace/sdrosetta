@@ -146,7 +146,7 @@ enum Fsk {
             var used: [Double] = []
             for (f0, _) in c.sorted(by: { $0.1 > $1.1 }) where used.count < 6 && !used.contains(where: { abs($0 - f0) < 25 }) {
                 used.append(f0)
-                if var h = test(x, f0, shift, psd) {
+                if var h = test(x, f0, shift, psd) ?? (shift >= 450 ? Odd.sync(x, f0, shift, psd) : nil) {
                     // la decodifica tollera errori di decine di Hz: centro e scarto si leggono dallo spettro
                     var top = (-1e9, f0, shift)
                     for s in shift < 300 ? [170.0, 200] : [shift] { for d in stride(from: -45.0, through: 45, by: 3) {

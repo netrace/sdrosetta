@@ -38,3 +38,5 @@ Per non scontrarsi: decodificatori solo in `ModeCore`, `modebench`, `prove`, `re
 Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca, quali punti di aggancio servono agli altri.
 - `CwReader` legge di continuo ogni CW riconosciuto; le finestre di 10 s servono solo a trovarlo. In `austria-wspr80.wav` il CW a 289 Hz è vero: radiofaro IZ3DVW/BEACON con portanti lunghe fra un messaggio e l'altro.
 - `Stanag.swift` legge lo STANAG 4285 a due e quattro fasi (75-1200 bit/s): sincronismo, RLS, intercalatore, Viterbi, poi `StanagText` (5 bit, ASCII, riposo, cifra). Mancano 8 fasi (2400/3600) e il MIL-188-110A. Il testo non passa mai da `Qso`: non deve finire fra i nominativi. Banco: `modebench --stanag FILE`, `--stanagsens`.
+- `Odd.swift` dà un nome a segnali senza testo: radar, radio in AM, FSK sincrona a scarto largo, radiofari a lettera. Radiofari e radio AM si cercano sull'audio intatto: il filtro delle portanti li toglie.
+- Per cercare segnali nuovi: `prove/kiwiscan.py` dà la mappa di un tratto di banda, `prove/kiwirec.py` registra, `modebench FILE` li legge, `prove/sp.py` ne fa il disegno.
