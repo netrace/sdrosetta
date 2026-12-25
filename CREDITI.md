@@ -1,6 +1,6 @@
 # Crediti
 
-Il codice di Mode Finder è scritto apposta per questo progetto. Alcune tabelle vengono da altri programmi:
+Il codice di SDRosetta è scritto apposta per questo progetto. Alcune tabelle vengono da altri programmi:
 
 - **ft8_lib**, Kārlis Goba, licenza MIT: tabelle di FT8 e FT4 (`Sources/ModeCore/FtCode.swift`).
 - **JS8Core / JS8Call**, Jordan Sherer e collaboratori, licenza MIT: formato, tabelle e vocabolario di JS8 (`Js8.swift`, `Js8Code.swift`, `Js8Words.swift`).

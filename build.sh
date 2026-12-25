@@ -1,12 +1,12 @@
 #!/bin/zsh
-# Compila "Mode Finder.app" in questa cartella. Bastano i Command Line Tools di Apple.
+# Compila "SDRosetta.app" in questa cartella. Bastano i Command Line Tools di Apple.
 set -e
 cd "${0:A:h}"
 swift build -c release --product ModeFinderApp
 BIN=$(swift build -c release --show-bin-path)
-APP="Mode Finder.app"
+APP="SDRosetta.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/ModeFinderApp" "$APP/Contents/MacOS/ModeFinder"
+cp "$BIN/ModeFinderApp" "$APP/Contents/MacOS/SDRosetta"
 if [[ ! -f "$APP/Contents/Resources/icon.icns" ]]; then
   mkdir -p .build/icon2.iconset
   swift icon.swift .build/icon2.iconset
@@ -16,9 +16,9 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Mode Finder</string>
+<key>CFBundleName</key><string>SDRosetta</string>
 <key>CFBundleIdentifier</key><string>local.modefinder</string>
-<key>CFBundleExecutable</key><string>ModeFinder</string>
+<key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.5</string>

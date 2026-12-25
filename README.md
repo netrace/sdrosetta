@@ -1,4 +1,6 @@
-# Mode Finder
+# SDRosetta
+
+**La stele di Rosetta dei segnali radio.**
 
 App per macOS che ascolta la radio, riconosce da sola il modo di trasmissione e ne mostra il contenuto.
 L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwisdr.com) via Internet.
@@ -36,7 +38,7 @@ Servono macOS 14 o successivo e i Command Line Tools di Apple (`xcode-select --i
 ./build.sh
 ```
 
-Il risultato è `Mode Finder.app` in questa cartella.
+Il risultato è `SDRosetta.app` in questa cartella.
 
 ## Provare il riconoscitore
 
