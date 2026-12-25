@@ -63,7 +63,8 @@ enum PskR {
     /// Il confronto di fase torna uguale anche mezzo baud più in là, coi bit rovesciati: si parte da dove c'è più energia.
     static func lock(_ x: [Float], _ f0: Double, _ p: Plan) -> (Sense, Order)? {
         guard let s = sense(x, f0, p.R) else { return nil }
-        guard p.depths.contains(where: { d in (0...1).contains { Stanag.viterbi(pairs(s.soft, $0, d)).fit > 0.88 } }) else { return nil }
+        // per scartare un PSK semplice basta la coda
+        guard p.depths.contains(where: { d in (0...1).contains { Stanag.viterbi(pairs(Array(s.soft.suffix(2 * (d + 250))), $0, d)).fit > 0.88 } }) else { return nil }
         let w = window(Int(FS / p.R))
         let near = (-2...2).map { k -> (Double, Float) in let f = s.f + Double(k) * p.R / 2; return (f, baseband(x, f, w, step: w.count / 2).map(\.mag2).mean) }
         let c = near.max { $0.1 < $1.1 }!.0

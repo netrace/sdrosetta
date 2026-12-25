@@ -5,7 +5,7 @@ import CWCore
 /// Lettura del contenuto: `--contenuto FILE… [--immagini CARTELLA] [--solo MODO]` passa i file dal riconoscitore intero e stampa ciò che consegna;
 /// `--sens MODO [--da -34 --a -24 --passo 2 --prove 20]` misura quanti messaggi sintetici si leggono a ogni SNR.
 func readBench() {
-    Tune.on = args.contains("--misure")
+    Tune.on = args.contains("--misure"); if let w = opt("--weak").flatMap(Float.init) { Fst4Decoder.weak = w }
     if args.contains("--contenuto") {
         for p in args.dropFirst() where p.hasSuffix(".wav") {
             guard let (x, r) = load(p) else { continue }
@@ -21,6 +21,7 @@ func readBench() {
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
     if opt("--sens") == "MULTI" { if args.contains("--fondo") { multiFloor() } else if let m = opt("--dentro") { multiProbe(m, Double(opt("--da") ?? "0")!) } else { multiBench() }; exit(0) }
+    if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
     if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
     if let m = opt("--sens") { sensitivity(m); exit(0) }
@@ -74,7 +75,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
         let m = r.i(3) == 0 ? [112] + pairs(a + "0") + [106] + pairs("0432500915") + [14, 25, 109, 127]
             : [120] + pairs(b + "0") + [108] + pairs(a + "0") + [109, 126, 2, 18, 20, 2, 18, 20, 117]
         return (bitsFsk(Dsc.encode(m), 100, f, 170), Dsc.parse(m)!.text, f)
-    default: return nil
+    default: return Wsjt.sample(mode, &r)
     }
 }
 /// Legge con il solo decodificatore del modo, a blocchi di 2,5 s come dal vivo.
@@ -89,12 +90,12 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
         for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])) }
         return o
     case "ALE 2G": let d = AleDecoder(); var t = 0.0; push = { t += Double($0.count) / fs; return d.push($0, now: t).filter { $0.done } }
-    default: return []
+    default: guard let p = Wsjt.reader(mode) else { return [] }; push = p
     }
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
-    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)].merging(Wsjt.ranges) { a, _ in a }
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
@@ -235,7 +236,7 @@ func codes() {
     let data = [56,40,8,40,51,47,50,34,44,53,22,53,28,31,13,60,46,2,14,58,43,41,58,35,8,35,3,24,1,21,41,43,0,25,54,9,41,54,7,25,21,9,62,59,7,43,31,21,57,13,59,41,17,49,19,54,21,39,33,42,18,2,60]
     print("pacchetto", (0..<12).map { i in b[6 * i..<6 * i + 6].reduce(0) { $0 << 1 | Int($1) } } == [61, 36, 45, 30, 3, 55, 3, 2, 14, 5, 33, 40])
     print("JT9", JtDecoder.tones9(b) == nine); print("JT65", JtDecoder.tones65(b).filter { $0 > 0 }.map { $0 - 2 } == data)
-    print("testo", JtText.parse(b)?.text ?? "-")
+    Wsjt.check(); print("testo", JtText.parse(b)?.text ?? "-")
     var r = RNG(s: 3), ok = 0; let c = Rs63.encode((0..<12).map { _ in r.i(64) })
     for k in 0..<200 { let lost = k % 52, bad = (51 - lost) / 2, p = Array(0..<63).shuffled(using: &r); var x = c; for i in p.prefix(lost + bad) { x[i] = (x[i] + 1 + r.i(62)) % 64 }; if Rs63.decode(x, erased: Array(p.prefix(lost))) == c { ok += 1 } }
     print("Reed-Solomon", ok, "su 200")

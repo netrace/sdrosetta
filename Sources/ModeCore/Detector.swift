@@ -32,9 +32,9 @@ public final class ModeDetector {
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
-    private var live: [LiveText] = [], liveCount = 0
+    private var live: [LiveText] = [], liveCount = 0, ended: [(Double, Double, Int)] = []
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
-    private let ale = AleDecoder()
+    private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // cercano da soli il sincronismo
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -136,6 +136,7 @@ public final class ModeDetector {
             var h = Hit(mode: "ALE 2G", lo: r[0].freq - 1000, hi: r[0].freq + 1000, certainty: .verified, score: 2, detail: "indirizzi letti"); h.snr = psd.snr(h.lo, h.hi)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
+        for d in fst4.map({ $0.push }) + q65.map({ $0.push }) + [jt4.push] { jobs.append { let r = d(new); lock.lock(); reads += r; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
@@ -180,16 +181,22 @@ public final class ModeDetector {
             DispatchQueue.concurrentPerform(iterations: n) { i in if let r = self.live[i].push(new) { l.lock(); reads.append(r); l.unlock() } }
             for h in hits where h.certainty >= .probable && live.count < 5 && !live.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }) {
                 let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia"), multi = Multi.handles(h.mode)
-                guard multi ? true : walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil else { continue }
+                guard multi || (walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil) else { continue }
                 let audio = recent(seconds: walsh || multi ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
+                let fresh = ended.filter { $0.0 < h.hi && $0.1 > h.lo }.map { min(audio.count, max(0, now - $0.2)) }.min().map { Array(audio.suffix($0)) } ?? audio
                 let o: LiveText?
-                if multi { o = Multi.reader(h, id: id, audio: audio, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader(h, id: id, audio: audio, now: now) }
+                if multi { o = Multi.reader(h, id: id, audio: fresh, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader.open(h, id: id, audio: fresh, now: now) }
                 guard let o else { continue }
                 live.append(o); liveCount += 1; if let r = o.push([]) { reads.append(r) }
             }
             // il lettore sa il nome esatto meglio del riconoscitore
             for i in hits.indices { if let o = live.first(where: { $0.mode != hits[i].mode && ToneReader.plan(hits[i].mode) != nil && $0.band.0 < hits[i].hi && $0.band.1 > hits[i].lo }) { hits[i].mode = o.mode; hits[i].certainty = .verified; hits[i].detail = "testo letto" } else if live.contains(where: { $0.mode == hits[i].mode }), ToneReader.plan(hits[i].mode) != nil { hits[i].certainty = .verified; hits[i].detail = "testo letto" } }
             Multi.settle(&hits, live)
+            // i toni lenti di DominoEX, THOR e Throb ingannano JT9 e JT65, che non hanno un controllo d'errore
+            let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended + live.filter { Throb.plan($0.mode) != nil }.map { ($0.band.0, $0.band.1, Int.max) }
+            reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && slow.contains { $0.0 < r.freq + 20 && $0.1 > r.freq - 20 && Double($0.2) / FS > r.start + 8 } }
+            ended += live.filter { $0.over && Multi.handles($0.mode) }.map { ($0.band.0, $0.band.1, Int((time * FS).rounded())) }
+            ended += live.compactMap { r in (r as? ToneReader).flatMap { $0.over ? ($0.band.0, $0.band.1, $0.end) : nil } }; if ended.count > 20 { ended.removeFirst(ended.count - 20) }
             live.removeAll { $0.over }
         }
         if onImage != nil {
@@ -220,6 +227,7 @@ public final class ModeDetector {
             dscCount += 1; reads.append(r)
         }
         for r in reads {
+            if let w = SlowWidth.of(r) { var h = Hit(mode: r.mode, lo: r.freq - 2, hi: r.freq + w, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h); continue }
             guard let m = searches.first(where: { $0.m.name == r.mode })?.m else { continue }
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
             var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
@@ -285,7 +293,7 @@ public final class ModeDetector {
         hits.contains { f > $0.lo - 15 && f < $0.hi + 15 } ||
         signals.contains { s in time - s.last < 20 && Self.slotted(s.hit.mode) && s.others.contains { abs($0 - f) < (s.hit.hi - s.hit.lo) * 0.8 } }
     }
-    static func slotted(_ m: String) -> Bool { SyncMode.all.contains { $0.name == m } }
+    static func slotted(_ m: String) -> Bool { SlowWidth.has(m) || SyncMode.all.contains { $0.name == m } }
 
     private func narrow(_ p: Psd) -> [Double] {
         var c: [(Double, Float)] = []
@@ -350,12 +358,12 @@ public final class ModeDetector {
         if h.score < Self.clear + 0.5, crowds().contains(where: { $0.hit.mode != h.mode && covers($0, h) }) { return }
         defer { settle(h.mode) }
         signals.removeAll { $0.hit.certainty == .described && $0.hit.overlaps(h) }
-        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < 100 }) {
+        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < (SlowWidth.has(h.mode) ? 700 : 100) }) {
             signals[i].last = time; signals[i].seen += 1
             if !signals[i].others.contains(where: { abs($0 - h.lo) < 10 }) { signals[i].others.append(h.lo) }
             signals[i].others.sort()
             let o = signals[i].hit
-            if h.snr > o.snr { signals[i].hit = h }
+            if !(h.snr <= o.snr) { signals[i].hit = h }
             let best = h.certainty > o.certainty ? h : o        // la certezza raggiunta non si perde
             signals[i].hit.certainty = best.certainty; signals[i].hit.detail = h.score == 2 ? h.detail : best.detail
         } else {

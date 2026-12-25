@@ -1,5 +1,5 @@
 ale-5732-CAGBP.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-5 x1 indirizzi letti;
-ale-9019-XSS.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-232 x1 indirizzi letti;
+ale-9019-XSS.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=nan x1 indirizzi letti;
 austria-wspr80.wav: [CERTO] CW @289 Hz q=0.73 snr=-7 x1 9 WPM «IRBEACON 1QI »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;
@@ -9,6 +9,7 @@ dsc-2187.wav: [CERTO] CW @496 Hz q=0.40 snr=-10 x1 19 WPM «SRV TN5 »;[CERTO] D
 fsk50-un-tono-6368.wav: [prob] FSK a metà @726 Hz q=0.86 snr=16 x1 50 baud, si sente un solo tono: sposta la sint;
 fsk75-850-7456.wav: [prob] FSK 75 @2291 Hz q=0.84 snr=12 x1 scarto 850 Hz, sincrona, probabilmente cifrata;
 fsk75-850-8204.wav: [prob] FSK 75 @2041 Hz q=0.99 snr=16 x1 scarto 850 Hz, sincrona, probabilmente cifrata;
+fst4w-wspr-3568-california.wav: [CERTO] FST4W-120 @1537 Hz q=2.00 snr=-12 x2 messaggi letti;[CERTO] WSPR @1518 Hz q=1.37 snr=-4 x5 messaggi letti;
 hfdl-8885-bahrein.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=5 x1 dati degli aerei di linea, CRC corretto;
 hfdl-8942.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=7 x1 dati degli aerei di linea, CRC corretto;
 hfdl-8977.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=nan x1 dati degli aerei di linea, CRC corretto;
