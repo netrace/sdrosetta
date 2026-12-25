@@ -25,7 +25,7 @@ final class NdbDecoder {
                 guard let r = Self.ident(x, side.filter { $0.f > 0 }.map(\.f)) else { continue }
                 let t = side.filter { $0.f > 0 }.map { abs($0.f - f) }, hz = t.reduce(0, +) / Double(t.count)
                 let i: Int
-                if let j = known.firstIndex(where: { abs($0.f - f) < 8 }) { i = j; known[j].last = now } else { count += 1; known.append((f, "", 23_000_000 + count, now)); i = known.count - 1 }
+                if let j = known.firstIndex(where: { abs($0.f - f) < 8 }) { i = j; known[j].last = now } else { count += 1; known.append((f, "", 33_000_000 + count, now)); i = known.count - 1 }
                 if known[i].name != r.name {
                     known[i].name = r.name
                     var g = Reading(id: known[i].id, mode: "NDB", start: now - r.ago, freq: f, snr: Int(psd.snr(f - 6, f + 6).rounded()), text: r.name, from: nil, to: nil, grid: nil)

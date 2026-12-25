@@ -21,7 +21,7 @@ final class EfrDecoder {
                     if told.contains(where: { $0.bytes == m.bytes && abs($0.start - m.start) < 0.3 }) { continue }
                     told.append(m); last = (m.freq, now); count += 1
                     let (t, d) = Self.text(m.bytes), s = psd.snr(min(f, g) - 200, max(f, g) + 200)
-                    var r = Reading(id: 22_000_000 + count, mode: "EFR", start: m.start, freq: m.freq, snr: s.isFinite ? Int(s.rounded()) : nil, text: t, from: nil, to: nil, grid: nil); r.detail = d
+                    var r = Reading(id: 32_000_000 + count, mode: "EFR", start: m.start, freq: m.freq, snr: s.isFinite ? Int(s.rounded()) : nil, text: t, from: nil, to: nil, grid: nil); r.detail = d
                     out.append(r)
                 }
             }

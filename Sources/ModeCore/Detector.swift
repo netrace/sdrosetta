@@ -29,13 +29,18 @@ public final class ModeDetector {
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
+    public private(set) var forced: ForcedReader?       // banda scelta a mano
+    public var onForced: ((ForcedReader.State) -> Void)?
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
     private var live: [LiveText] = [], liveCount = 0, ended: [(Double, Double, Int)] = []
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
-    private let ale = AleDecoder()
     private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
+    private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // cercano da soli il sincronismo
+    private let mil = MilReader(), arq = ArqReaders()
+    private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), ticks = TickFinder()
+    private let selcall = SelcallHf(), ibp = IbpReader()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -86,12 +91,24 @@ public final class ModeDetector {
         return history.suffix(need).flatMap { $0 }
     }
 
+    /// Legge una banda scelta a mano, da subito e anche nell'ultimo minuto già passato. `mode` nullo: si cerca lì dentro.
+    /// Con lo stesso `id` il testo nuovo prende il posto del vecchio.
+    public func force(id: Int, mode: String?, lo: Double, hi: Double) {
+        forced = ForcedReader(id: id, mode: mode, lo: max(100, min(lo, hi)), hi: min(3700, max(lo, hi)), audio: recent(seconds: mode?.hasPrefix("SSTV") == true || mode?.hasPrefix("Meteofax") == true ? 150 : 60).dropLast(since), now: Int((time * FS).rounded()) - since)          // il resto arriva con la prossima analisi
+        readForced([])
+    }
+    public func unforce() { forced = nil }
+    private func readForced(_ new: [Float]) {
+        guard let f = forced else { return }
+        let (r, g) = f.push(new); if let r { onRead?(r) }; for i in g { onImage?(i) }; onForced?(f.state)
+    }
+
     private func block(_ c: [Float]) {
         history.append(c); if history.count > 1200 { history.removeFirst(200) }     // da 125 a 150 s
         ring += c; time += Double(c.count) / FS; since += c.count
         let cap = Int(Self.window * FS)
         if ring.count > cap { ring.removeFirst(ring.count - cap) }
-        if since >= Int(Self.period * FS) { let n = since; since = 0; analyze(Array(ring.suffix(n))) }
+        if since >= Int(Self.period * FS) { let n = since; since = 0; let x = Array(ring.suffix(n)); analyze(x); readForced(x) }
     }
 
     private func analyze(_ new: [Float]) {
@@ -142,6 +159,27 @@ public final class ModeDetector {
         if !silent { let whole = ring; jobs.append { let r = self.efr.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() }
             jobs.append { let r = self.msk.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
         if !silent { jobs.append { let r = self.ndb.push(raw, now: self.time) { self.recent(seconds: $0) }; add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
+        for d in fst4.map({ $0.push }) + q65.map({ $0.push }) + [jt4.push] { jobs.append { let r = d(new); lock.lock(); reads += r; lock.unlock() } }
+        for m in [self.mil.push, self.arq.push] { jobs.append { let r = m(new, self.time); add(r.hits.map { var h = $0; h.snr = psd.snr(h.lo, h.hi); return h }); lock.lock(); reads += r.reads; lock.unlock() } }
+        // Packet, SELCAL e CHU: chi legge dà anche il nome, certo
+        let named = { (r: [Reading], w: (Reading) -> (String, Double, Double, String)) in
+            for m in r { let (n, lo, hi, d) = w(m); var h = Hit(mode: n, lo: lo, hi: hi, certainty: .verified, score: 2, detail: d); h.snr = psd.snr(lo, hi); add([h]) }
+            lock.lock(); reads += r; lock.unlock()
+        }
+        jobs.append { named(self.packet.push(new, now: self.time)) { r in let w = r.mode == "Packet 300" ? 250.0 : 700; return (r.mode, r.freq - w, r.freq + w, "CRC corretto") } }
+        jobs.append { named(self.selcal.push(new, now: self.time)) { r in ("SELCAL", 300, 1600, "chiamata selettiva aeronautica") } }
+        jobs.append { named(self.chu.push(new, now: self.time)) { r in ("Segnale orario", r.freq - 150, r.freq + 150, "CHU, codice orario letto") } }
+        jobs.append { add(self.ticks.push(new)) }
+        jobs.append {
+            let r = self.selcall.push(new, now: self.time); guard let c = r.first else { return }
+            var h = Hit(mode: "Selcall HF", lo: c.freq - 135, hi: c.freq + 135, certainty: c.checked ? .verified : .probable, score: 2, detail: "chiamata selettiva letta"); h.snr = Double(c.snr ?? 0)
+            add([h]); lock.lock(); reads += r; lock.unlock()
+        }
+        jobs.append {
+            let r = self.ibp.push(new, now: self.time); guard let c = r.last else { return }
+            var h = Hit(mode: "IBP", lo: c.freq - 25, hi: c.freq + 25, certainty: .verified, score: 2, detail: "catena di radiofari, passo di dieci secondi riscontrato"); h.snr = Double(c.snr ?? 0)
+            add([h]); lock.lock(); reads += r; lock.unlock()
+        }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
@@ -164,6 +202,7 @@ public final class ModeDetector {
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
             jobs.append { add(Strani.buzzer(whole, raw) + Strani.slot(self.recent(seconds: 40), raw) + Strani.oneTone(whole, raw)) }
             jobs.append { add(Serial.find(x, psd)) }
+            jobs.append { add(Nomi.find(x, psd)) }
             jobs.append {
                 var h = Hfdl.find(x, psd)
                 // le finestre si accavallano: la stessa trama passa più volte
@@ -226,15 +265,21 @@ public final class ModeDetector {
             dscCount += 1; reads.append(r)
         }
         for r in reads {
+            if let w = SlowWidth.of(r) { var h = Hit(mode: r.mode, lo: r.freq - 2, hi: r.freq + w, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h); continue }
             guard let m = searches.first(where: { $0.m.name == r.mode })?.m else { continue }
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
             var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
+        }
+        // il Selcall HF ha gli stessi caratteri del DSC e i radiofari IBP sono CW: letto il contenuto, il nome generico si ritira
+        for (generic, h) in [("DSC", selcall.heard), ("CW", ibp.heard)] where time - h.at < 30 {
+            hits.removeAll { $0.mode == generic && abs($0.center - h.freq) < 40 }
+            signals.removeAll { $0.hit.mode == generic && abs($0.hit.center - h.freq) < 40 && time - $0.first < 60 }
         }
         if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // è lo sbordo della stessa nota
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
-            for f in narrow(psd) where !explained(f, hits) { let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
+            for f in narrow(psd) where !explained(f, hits) && !(time - ibp.heard.at < 30 && abs(f - ibp.heard.freq) < 40) { let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
             hits += carriers.map { var h = Hit(mode: "Portante fissa", lo: $0 - 8, hi: $0 + 8, certainty: .described, score: 0); h.snr = raw.snr($0 - 8, $0 + 8); return h }
             if !hits.contains(where: { $0.certainty > .described }), psd.passWidth > 1000, !signals.contains(where: { Self.slotted($0.hit.mode) && time - $0.last < 35 }), Voice.present(x) {
                 var h = Hit(mode: "Voce", lo: 300, hi: 2700, certainty: .described, score: 0, detail: "parlato in SSB o AM"); h.snr = psd.snr(300, 2700); hits.append(h)
@@ -243,6 +288,7 @@ public final class ModeDetector {
         }
         for h in hits { track(h) }
         readCw(new); readStanag(new)
+        if signals.contains(where: { $0.hit.mode == MilReader.mode && time - $0.last < 1 }) { mil.late(recent(seconds: 40), now: time) }      // preambolo già passato
         for m in read where !m.isEmpty { onText?(m) }
         for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
         for i in images { onImage?(i) }
@@ -291,7 +337,7 @@ public final class ModeDetector {
         hits.contains { f > $0.lo - 15 && f < $0.hi + 15 } ||
         signals.contains { s in time - s.last < 20 && Self.slotted(s.hit.mode) && s.others.contains { abs($0 - f) < (s.hit.hi - s.hit.lo) * 0.8 } }
     }
-    static func slotted(_ m: String) -> Bool { SyncMode.all.contains { $0.name == m } }
+    static func slotted(_ m: String) -> Bool { SlowWidth.has(m) || SyncMode.all.contains { $0.name == m } }
 
     private func narrow(_ p: Psd) -> [Double] {
         var c: [(Double, Float)] = []
@@ -356,7 +402,7 @@ public final class ModeDetector {
         if h.score < Self.clear + 0.5, crowds().contains(where: { $0.hit.mode != h.mode && covers($0, h) }) { return }
         defer { settle(h.mode) }
         signals.removeAll { $0.hit.certainty == .described && $0.hit.overlaps(h) }
-        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < 100 }) {
+        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < (SlowWidth.has(h.mode) ? 700 : 100) }) {
             signals[i].last = time; signals[i].seen += 1
             if !signals[i].others.contains(where: { abs($0 - h.lo) < 10 }) { signals[i].others.append(h.lo) }
             signals[i].others.sort()

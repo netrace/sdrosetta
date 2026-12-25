@@ -31,6 +31,7 @@ struct MainView: View {
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
             VStack(spacing: 0) {
                 SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260)))
+                BandBar(pick: model.band, active: model.active) { desk.sel = .page(model.band.picture ? .images : .texts) }
                 Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))
                 HStack(spacing: 0) {
                     Sidebar(model: model, desk: desk, ft: model.ft, texts: model.texts, air: model.air, images: model.images).frame(width: side)
@@ -201,7 +202,7 @@ struct Sidebar: View {
         }
         .opacity(on ? 1 : 0.6).help([h.certainty.label, core(h.detail)].filter { !$0.isEmpty }.joined(separator: " · "))
         .accessibilityElement(children: .combine)
-        .contextMenu { Button(tr(.nameSignal)) { model.newName = model.names[s.id] ?? ""; model.renaming = s } }
+        .contextMenu { Button(tr(.bandFrom1)) { model.band.pick(s) }; Button(tr(.nameSignal)) { model.newName = model.names[s.id] ?? ""; model.renaming = s } }
     }
 }
 
@@ -212,7 +213,7 @@ struct AirPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Header(title: tr(.planes), note: tr(.planesNote)) { Button(tr(.clearPlanes)) { model.clearAir() }.disabled(air.log.isEmpty) }
-            AirPanel(air: air, tuned: model.tuned?.kHz, tune: model.onKiwi ? { k in model.kiwi.apply(KiwiModel.Preset(name: "HFDL", kHz: k)); if !model.listening { model.listen() } } : nil)
+            AirPanel(air: air, tuned: model.tuned?.kHz, tune: model.onKiwi ? { k in model.kiwi.apply(k, .usb); if !model.listening { model.listen() } } : nil)
         }
     }
 }
@@ -243,6 +244,8 @@ struct SpectrumView: View {
                 ForEach([500, 1000, 1500, 2000, 2500, 3000], id: \.self) { f in
                     Text(verbatim: "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).position(x: x(Double(f)), y: g.size.height - 9).accessibilityHidden(true)
                 }
+                // sotto le etichette, che devono restare da premere
+                BandLayer(pick: model.band, signals: live, size: g.size)
                 ForEach(lanes(live, x), id: \.0.id) { s, k in
                     let c = s.hit.certainty.onDark, spots = s.others.isEmpty ? [s.hit.lo] : s.others, name = core(s.hit.mode), picked = desk.sel == .signal(s.id)
                     ForEach(spots, id: \.self) { f in
@@ -252,7 +255,7 @@ struct SpectrumView: View {
                     Button { desk.sel = .signal(s.id) } label: {
                         Text(name).font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
                             .background(Color.black.opacity(0.8)).overlay(Rectangle().fill(c).frame(height: 2), alignment: .top)
-                    }.buttonStyle(.plain).fixedSize().help(tr(.showSignal)).offset(x: max(0, min(x(spots[0]), w - Double(name.count) * 7 - 14)), y: 4 + Double(k) * 21)
+                    }.buttonStyle(.plain).fixedSize().help(tr(.showSignal)).contextMenu { Button(tr(.bandFrom1)) { model.band.pick(s) } }.offset(x: max(0, min(x(spots[0]), w - Double(name.count) * 7 - 14)), y: 4 + Double(k) * 21)
                 }
             }
             .clipped()

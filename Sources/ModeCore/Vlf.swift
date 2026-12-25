@@ -28,7 +28,7 @@ final class MskDecoder {
             var h = Hit(mode: "MSK \(Int(m.baud))", lo: m.f - 0.6 * m.baud, hi: m.f + 0.6 * m.baud, certainty: .probable, score: 1, detail: "\(Int(m.baud)) baud, usata dalle stazioni navali VLF (cifrate) e dal DGPS"); h.snr = psd.snr(h.lo, h.hi)
             let msgs = Rtcm.read(Self.bits(m)); var i = beacons.firstIndex { abs($0.f - m.f) < 6 }
             if !msgs.isEmpty {
-                if i == nil { count += 1; beacons.append((m.f, 24_000_000 + count, -1, [], [], "", "", now)); i = beacons.count - 1 }
+                if i == nil { count += 1; beacons.append((m.f, 34_000_000 + count, -1, [], [], "", "", now)); i = beacons.count - 1 }
                 let j = i!; beacons[j].last = now; var note = ""
                 for g in msgs { if g.station != beacons[j].station { beacons[j].station = g.station; beacons[j].kinds = []; beacons[j].sats = []; beacons[j].place = "" }; beacons[j].kinds.insert(g.kind); if !g.place.isEmpty { beacons[j].place = g.place }; beacons[j].sats.formUnion(g.sats); if !g.note.isEmpty { note = g.note } }
                 let b = beacons[j], t = "stazione \(b.station)" + (b.place.isEmpty ? "" : " a \(b.place)") + ", messaggi RTCM " + b.kinds.sorted().map(String.init).joined(separator: " ") + (b.sats.isEmpty ? "" : ", correzioni per i satelliti " + b.sats.sorted().map(String.init).joined(separator: " ")) + (note.isEmpty ? "" : ": «\(note)»")

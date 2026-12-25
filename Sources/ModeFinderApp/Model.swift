@@ -49,7 +49,7 @@ final class Model: ObservableObject {
     let ft = FtBook(), dial = DialModel(), spots = SpotLink()
     private var counted: Set<Int> = []       // letture già contate nell'elenco dei nominativi
     let texts = TextBook(), images = ImageBook(), meter = Meter()
-    let waterfall = Waterfall()
+    let waterfall = Waterfall(), band = BandModel()
 
     // Due code. `intake` riceve l'audio e fa solo cose brevi: ascolto in cuffia, livello, cascata.
     // `queue` riconosce e decodifica: un'analisi può durare un secondo e non deve fermare né il suono né il disegno.
@@ -114,6 +114,8 @@ final class Model: ObservableObject {
         }
         Task { [weak self] in let l = await SpeechWriter.installed(); await MainActor.run { self?.speechLanguages = l; self?.setSpeech() } }
         queue.async { let c = self.clipText; DispatchQueue.main.async { self.clipInfo = c } }
+        band.start = { [weak self] id, m, lo, hi in self?.queue.async { self?.detector?.force(id: id, mode: m, lo: lo, hi: hi) } }
+        band.stop = { [weak self] in self?.queue.async { self?.detector?.unforce() } }
         kiwi.changed = { [weak self] t, old in self?.retune(t, old) }
         dial.changed = { [weak self] t in
             guard let self, self.listening, !self.onKiwi else { return }
@@ -231,7 +233,7 @@ final class Model: ObservableObject {
         source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
-    func reset() { endRecording(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
+    func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
 
     /// Nome dato a mano: resta nella scheda dello spezzone.
     func rename(_ s: Signal, _ name: String) {
@@ -250,6 +252,12 @@ final class Model: ObservableObject {
         if !onKiwi { deviceID = Self.kiwiID }
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { self.kiwi.open = true }
+    }
+    /// Porta il KiwiSDR su una frequenza nota e comincia ad ascoltare; se manca il ricevitore, lo fa scegliere.
+    func go(_ f: KnownFrequency) {
+        kiwi.apply(f.dial, f.mode)
+        if !onKiwi { if listening { stop() }; deviceID = Self.kiwiID }
+        if !kiwiReady { showKiwi() } else if !listening { listen() }
     }
     func ago(_ s: Signal) -> String { let t = max(0, time - s.last); return t < 60 ? tr(.secondsAgo, Int(t)) : tr(.minutesAgo, Int(t / 60)) }
     func openClips() {
@@ -356,8 +364,9 @@ final class Model: ObservableObject {
             d.onImage = { [weak self] m in
                 guard let self else { return }
                 let t = self.stamp(m.start)
-                DispatchQueue.main.async { self.images.put(Picture(id: m.id, mode: m.mode, when: t, kHz: self.tuned?.kHz, width: m.width, height: m.height, rows: m.rows, color: m.color, pixels: m.pixels, done: m.done)) }
+                DispatchQueue.main.async { if m.id > 5_000_000 { self.band.seen() }; self.images.put(Picture(id: m.id, mode: m.mode, when: t, kHz: self.tuned?.kHz, width: m.width, height: m.height, rows: m.rows, color: m.color, pixels: m.pixels, done: m.done)) }
             }
+            d.onForced = { [weak self] s in DispatchQueue.main.async { self?.band.heard(s) } }
             detector = d
         }
         let d = detector!
@@ -368,9 +377,19 @@ final class Model: ObservableObject {
     }
 
     /// WSPR, JS8, JT65, JT9, DSC fra i messaggi; Olivia fra i testi. Gira su `queue`.
+    /// Durata del turno e inizio della trasmissione dei modi con i secondi nel nome (FST4-60, Q65-30).
+    private static func turn(_ m: String) -> (Double, Double) {
+        guard m.hasPrefix("FST4") || m.hasPrefix("Q65"), let n = m.split(separator: "-").last.flatMap({ Double($0) }) else { return (0, 0) }
+        return (n, n > 30 ? 1 : 0.5)
+    }
     private func took(_ m: Reading) {
         let live = self.live, at = heardAt.addingTimeInterval(m.start - (detector?.time ?? 0))
         let first = stamp(m.start)
+        // banda scelta a mano: si mostra e basta. Senza controllo di nessuno, niente elenco dei nominativi e niente invio
+        if m.forced {
+            DispatchQueue.main.async { self.band.heard(m.text); self.texts.put(m, kHz: self.tuned?.radio(m.freq), first: first) }
+            return
+        }
         if TextBook.streamed(m.mode) {
             DispatchQueue.main.async {
                 self.texts.put(m, kHz: self.tuned?.radio(m.freq), first: first)
@@ -378,9 +397,8 @@ final class Model: ObservableObject {
             }
             return
         }
-        let js8 = m.mode.hasPrefix("JS8")
         // durata del turno e istante in cui si comincia a trasmettere
-        let (slot, lead): (Double, Double) = m.mode == "WSPR" ? (120, 1) : m.mode.hasPrefix("JT") ? (60, 1) : (0, 0)
+        let (slot, lead): (Double, Double) = m.mode == "WSPR" ? (120, 1) : m.mode.hasPrefix("JT") ? (60, 1) : Self.turn(m.mode)
         var t = at
         if slot > 0 { t = Date(timeIntervalSince1970: ((at.timeIntervalSince1970 - lead) / slot).rounded() * slot) }
         var r = FtRow(key: m.id, when: live ? String(Self.utc.string(from: t).dropLast()) : first, at: t, mode: m.mode, snr: m.snr, freq: m.freq, text: m.text, from: m.from, grid: m.grid, checked: m.checked)
@@ -389,9 +407,11 @@ final class Model: ObservableObject {
         DispatchQueue.main.async {
             self.ft.add([row])
             // navi, militari e servizi hanno indirizzi loro: nel log va solo ciò che è un nominativo da radioamatore
-            guard live, m.mode != "DSC", m.mode != "SELCAL", m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
-            let mode = js8 ? "MFSK" : m.mode
-            self.book.hear(c, mode: mode, submode: js8 ? "JS8" : nil, kHz: self.tuned?.radio(m.freq), at: t, times: 1, checked: js8 ? true : nil, grid: m.grid)
+            guard live, !["DSC", "SELCAL", "Selcall HF", "IBP"].contains(m.mode), m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
+            // ADIF: JS8, FST4, FST4W e Q65 sono sottomodi di MFSK, e l'ALE sono 8 toni; Packet è PKT
+            let sub = ["JS8", "FST4W", "FST4", "Q65", "ALE 2G"].first { m.mode.hasPrefix($0) }, mode = sub != nil ? "MFSK" : m.mode.hasPrefix("Packet") ? "PKT" : m.mode
+            let crc = m.checked && (sub != nil && sub != "ALE 2G" || mode == "PKT")
+            self.book.hear(c, mode: mode, submode: sub, kHz: self.tuned?.radio(m.freq), at: t, times: 1, checked: crc ? true : nil, grid: m.grid)
             let n = self.book.times(c, mode: mode, kHz: self.tuned?.radio(m.freq))
             self.spots.hear(row, tune: self.tuned, remote: self.onKiwi, times: n)
         }

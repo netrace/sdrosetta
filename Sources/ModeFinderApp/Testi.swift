@@ -79,9 +79,11 @@ enum T: CaseIterable {
     case exportShort, exportHelp, onlyTicked, emptyStations, emptyStationsAsk, emptyStationsText, empty, noStations, noStationsText
     case fixCall, callsign, workedWith, tickHelp, toCheck, toCheckHelp, timesHelp, copyCall, fix, removeStation, removeAsk, remove, stationsNotSaved
     // KiwiSDR
-    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, presets, mode, filter, cwFilter, fmFilter, lowCut, highCut
+    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, mode, filter, cwFilter, fmFilter, lowCut, highCut
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed
     case oneReceiver, manyReceivers, receiversNote, listFailed, badAnswer, nowSilent, nowFull, browserOnly, nowFree, maxApps
+    // frequenze note
+    case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, usually, usuallyHelp
     // messaggi di errore
     case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // impostazioni
@@ -89,6 +91,9 @@ enum T: CaseIterable {
     case stationNote, rig, antenna, antennaHint, wellWritten, callEmpty, callPartial, callBad, gridEmpty, gridPartial, gridBad, gridGood
     case west, soundCard, saveClips, clipsMax, clipsNote, clipsNow, openFolder, spotOn, spotNote, spotMissing, spotNoSite, goStation, sites, pskNote
     case wsprNote, spotState, spotKiwi, spotNoDial, spotCount
+    // banda scelta a mano
+    case bandLabel, bandNone, bandHint, bandIdle, bandPicture, bandLooking, bandTrying, bandNoText, bandFound, bandNoReader, bandFrom
+    case bandTo, bandMode, bandAuto, bandStart, bandStop, bandOpen, bandClose, bandFrom1, bandFromHelp
     // frequenza della radio
     case dialTitle, dialEmpty, dialNote, dialBad, dialUse
 }

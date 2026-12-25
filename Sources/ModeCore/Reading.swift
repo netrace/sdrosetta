@@ -14,6 +14,7 @@ public struct Reading: Sendable, Equatable, Identifiable {
     public var detail = ""                 // categoria della chiamata, …
     public var checked = true              // il controllo d'errore è tornato
     public var done = true                 // falso: il messaggio continua
+    public var forced = false              // letto in una banda e con un modo scelti dall'utente
 }
 
 /// Un'immagine che cresce riga per riga: stesso `id`, `rows` che aumenta.

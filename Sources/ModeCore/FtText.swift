@@ -107,6 +107,33 @@ final class FtText {
     }
     private static let places = "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY NB NS QC ON MB SK AB BC NWT NF LB NU YT PEI DC".split(separator: " ").map(String.init)
 
+    /// I 50 bit di FST4W: come il WSPR, ma con i nominativi scritti alla maniera di FT8.
+    func beacon(_ b: [UInt8]) -> (text: String, call: String?, grid: String?, dbm: Int?)? {
+        func v(_ a: Int, _ n: Int) -> Int { b[a..<a + n].reduce(0) { $0 << 1 | Int($1) } }
+        func square(_ g: Int) -> String { String([Character(UnicodeScalar(UInt8(65 + g / 1800))), Character(UnicodeScalar(UInt8(65 + g / 100 % 18)))]) + String(format: "%02d", g % 100) }
+        func an(_ i: Int) -> Character { Self.an[i + 1] }
+        if b[49] == 0, b[48] == 1 {         // locatore a sei lettere e nominativo ridotto a un codice
+            guard b[47] == 0 else { return nil }
+            let g = v(22, 25), x = g / 25 % 25, y = g % 25, who = h22[v(0, 22)]; guard g / 625 < 32400, x < 24 && y < 24 || x == 24 && y == 24 else { return nil }
+            let q = square(g / 625) + (x == 24 ? "" : String([Character(UnicodeScalar(UInt8(65 + x))), Character(UnicodeScalar(UInt8(65 + y)))]))
+            return ("\(who.map { "<\($0)>" } ?? "<…>") \(q)", who, q, nil)
+        }
+        let p = v(44, 5), dbm = Int((Double(p) * 10 / 3).rounded())
+        guard case .call(let c)? = who(v(0, 28), nil), SpokenCalls.valid(c) else { return nil }
+        if b[49] == 0 {
+            let p = v(43, 5), g = v(28, 15), dbm = Int((Double(p) * 10 / 3).rounded()); guard p <= 18, g < 32400 else { return nil }
+            learn(c); return ("\(c) \(square(g)) \(dbm)", c, square(g), dbm)
+        }
+        guard p <= 18 else { return nil }
+        var x = v(28, 16), s = ""
+        if x < 46656 { repeat { s = String(an(x % 36)) + s; x /= 36 } while x > 0; s += "/" + c } else {
+            x -= 46656
+            switch x { case ..<36: s = String(an(x)); case ..<1296: s = String([an(x / 36), an(x % 36)]); case ..<12960: s = String([an(x / 360), an(x / 10 % 36), an(x % 10)]); default: return nil }
+            s = c + "/" + s
+        }
+        learn(s); return ("\(s) \(dbm)", s, nil, dbm)
+    }
+
     // MARK: scrittura, per i segnali di prova
     static func pack(_ text: String) -> [UInt8]? {
         let w = text.split(separator: " ").map(String.init); guard w.count >= 2 else { return nil }

@@ -15,6 +15,26 @@ func inglese(_ k: T) -> String {
     case .stations: "Callsigns"
     case .showStations: "Show Callsigns"
     case .hideStations: "Hide Callsigns"
+    case .bandLabel: "Hand-picked band"
+    case .bandNone: "none"
+    case .bandHint: "Drag the edges to adjust, then press Decode"
+    case .bandIdle: "Start listening to decode this band"
+    case .bandPicture: "Picture arriving"
+    case .bandLooking: "Looking for a mode in this band…"
+    case .bandTrying: "%@: no lock yet"
+    case .bandNoText: "%@: no text yet"
+    case .bandFound: "Recognised: %@"
+    case .bandNoReader: "Looks like %@, which is already read automatically or has no text"
+    case .bandFrom: "From (Hz)"
+    case .bandTo: "To (Hz)"
+    case .bandMode: "Mode"
+    case .bandAuto: "Find the mode"
+    case .bandStart: "Decode"
+    case .bandStop: "Stop"
+    case .bandOpen: "Show all"
+    case .bandClose: "Remove the band"
+    case .bandFrom1: "Adjust band and mode…"
+    case .bandFromHelp: "Starts from the band the program found: you can move its edges and force the mode"
     case .gripFall: "Waterfall height"
     case .gripSide: "Sidebar width"
     case .gripBook: "Callsign column width"
@@ -100,7 +120,7 @@ func inglese(_ k: T) -> String {
     case .message: "Message"
     case .uncertain: "uncertain"
     case .noMessages: "No messages"
-    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages appear here as they are read."
+    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages, selective calls and IBP beacons appear here as they are read."
     // testi
     case .textsNote: "received from digital modes and CW"
     case .receiving: "receiving"
@@ -166,7 +186,6 @@ func inglese(_ k: T) -> String {
     case .stepDown: "One Step Down"
     case .stepUp: "One Step Up"
     case .stepHelp: "Tuning step of the − and + buttons"
-    case .presets: "Presets"
     case .mode: "Mode"
     case .filter: "Filter"
     case .cwFilter: "800 Hz around the 700 Hz tone"
@@ -192,9 +211,21 @@ func inglese(_ k: T) -> String {
     case .badAnswer: "invalid answer"
     case .nowSilent: "not answering now"
     case .nowFull: "full now"
-    case .browserOnly: "accepts browsers only, not programs"
+    case .browserOnly: "this receiver accepts browsers only: choose another"
     case .nowFree: "%@ of %@ slots free now"
     case .maxApps: "(at most %@ for programs)"
+    // frequenze note
+    case .known: "Known Frequencies"
+    case .knownOpen: "Known Frequencies…"
+    case .knownSearch: "Search name, mode or kHz"
+    case .knownGroup: "Group"
+    case .knownAll: "All groups"
+    case .knownNote: "One click tunes the KiwiSDR to the right frequency and mode and starts listening. These are published frequencies: many stations transmit only at certain hours."
+    case .knownNone: "No frequencies"
+    case .knownNoneText: "Try other words or choose all groups."
+    case .knownTune: "Tune to %@ kHz %@"
+    case .usually: "Usually here: %@"
+    case .usuallyHelp: "A hint from the list of known frequencies, not an identification of the signal"
     // messaggi di errore
     case .audioError: "Audio error"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
@@ -273,21 +304,39 @@ let ingleseMotore = CoreWords([
     "Disco quasi pieno: non salvo altri spezzoni": "Disk almost full: no more clips are being saved", "Archivio pieno di spezzoni con nome tuo: non salvo altro": "The archive is full of clips you named: nothing else is being saved",
     "Indirizzo del KiwiSDR non valido": "Invalid KiwiSDR address", "non risponde": "no answer", "al rientro i posti sono occupati": "all slots were taken on reconnecting",
     "Questo KiwiSDR ha tutti i posti occupati: scegline un altro o riprova più tardi": "All slots on this KiwiSDR are taken: choose another or try again later",
+    "Questo KiwiSDR accetta solo il browser, non i programmi: è una scelta del gestore. Scegline un altro": "This KiwiSDR accepts browsers only, not programs: its owner chose so. Choose another",
     "Questo KiwiSDR chiede una password": "This KiwiSDR asks for a password", "Questo KiwiSDR rifiuta il collegamento: forse ne hai già uno aperto": "This KiwiSDR refuses the connection: you may already have one open",
     "Questo KiwiSDR è spento per manutenzione": "This KiwiSDR is down for maintenance", "Hai raggiunto il limite di tempo giornaliero di questo KiwiSDR": "You have reached this KiwiSDR's daily time limit",
     "Il KiwiSDR ha chiuso il collegamento per limite di tempo: premi Ascolta per riprendere": "The KiwiSDR closed the connection because of its time limit: press Listen to resume",
     "Questo KiwiSDR rimanda a un altro indirizzo non valido": "This KiwiSDR redirects to an invalid address", "Questo KiwiSDR rimanda di continuo ad altri indirizzi": "This KiwiSDR keeps redirecting to other addresses",
     // lingue del parlato
     "Italiano": "Italian", "Inglese": "English", "Francese": "French", "Spagnolo": "Spanish", "Tedesco": "German",
-    // frequenze preferite
-    "Packet e PACTOR": "Packet and PACTOR", "PACTOR e VARA": "PACTOR and VARA", "Aeronautica": "Aviation", "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET, voce": "VOLMET, voice", "Militari e tempo": "Military and time signals",
-    "RWM, segnale orario": "RWM, time signal", "Navali": "Maritime", "NAVTEX nazionale": "NAVTEX national", "Meteo": "Weather", "Fax DWD": "DWD fax", "RTTY DWD": "DWD RTTY",
+    // gruppi e nomi delle frequenze note
+    "Radioamatori": "Amateur radio", "Radiofari": "Beacons", "Segnali orari": "Time signals", "Onde lunghe": "Long wave", "Navi": "Maritime", "Aerei": "Aviation", "Meteo": "Weather", "Militari": "Military",
+    "SSTV e immagini": "SSTV and images", "Telegrafia a bassa potenza": "Low-power Morse", "Voce a bassa potenza": "Low-power voice", "Emergenza radioamatori": "Amateur emergency traffic",
+    "Radiofari IBP": "IBP beacons", "DK0WCY, avvisi di aurora": "DK0WCY, aurora alerts", "Radiofari russi a una lettera": "Russian letter beacons",
+    "DCF77, Germania": "DCF77, Germany", "MSF, Regno Unito": "MSF, United Kingdom", "TDF, Francia": "TDF, France", "WWV, Stati Uniti": "WWV, United States",
+    "SAQ Grimeton, poche volte l'anno": "SAQ Grimeton, a few times a year", "Marina norvegese JXN": "Norwegian Navy JXN", "Marina francese HWU": "French Navy HWU", "Marina britannica": "Royal Navy", "Marina italiana ICV, Tavolara": "Italian Navy ICV, Tavolara",
+    "Marina tedesca DHO38": "German Navy DHO38", "Marina degli Stati Uniti, Islanda": "US Navy, Iceland", "Marina degli Stati Uniti, Niscemi": "US Navy, Niscemi", "Comandi alle reti elettriche (EFR)": "Power grid control (EFR)",
+    "Polskie Radio, Polonia": "Polskie Radio, Poland", "Radio Algerina, Chaîne 3": "Radio Algeria, Chaîne 3",
+    "NAVTEX internazionale": "NAVTEX international", "NAVTEX nazionale": "NAVTEX national", "NAVTEX in onde corte": "NAVTEX on short wave", "DSC, chiamate di soccorso": "DSC, distress calls", "Soccorso in mare, voce": "Distress at sea, voice", "Avvisi ai naviganti in SITOR": "SITOR maritime safety information",
+    "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET Shannon, voce": "VOLMET Shannon, voice", "VOLMET RAF, voce": "VOLMET RAF, voice", "VOLMET Russia, voce": "VOLMET Russia, voice", "Rotte atlantiche, voce": "North Atlantic routes, voice", "Ricerca e soccorso, voce": "Search and rescue, voice",
+    "Fax DWD, Amburgo": "DWD fax, Hamburg", "Fax Northwood, Regno Unito": "Northwood fax, United Kingdom", "Fax Atene": "Athens fax", "Fax Boston": "Boston fax", "RTTY DWD, Amburgo": "DWD RTTY, Hamburg",
+    "ALE radioamatori": "ALE amateur radio", "ALE aeronautica USA": "ALE US Air Force", "Aeronautica USA (HFGCS), voce": "US Air Force (HFGCS), voice", "UVB-76, il ronzio russo": "UVB-76, the Russian Buzzer", "STANAG 4285, marina francese": "STANAG 4285, French Navy", "RTTY, marina olandese": "RTTY, Dutch Navy",
+    // Selcall HF e radiofari IBP
+    "chiamata selettiva letta": "selective call read", "catena di radiofari, passo di dieci secondi riscontrato": "beacon chain, ten-second steps confirmed",
+    "chiamata": "call", "prova di canale": "channel test", "fine collegamento": "end of contact", "chiede la posizione": "asks for position", "chiede lo stato della radio": "asks for radio status", "comando di blocco della radio": "radio lock command",
+    "chiamata telefonica": "telephone call", "messaggio in codice": "coded message", "posizione in codice": "coded position", "posizione non disponibile": "position not available", "EMERGENZA": "EMERGENCY",
+    "Nazioni Unite, New York": "United Nations, New York", "Madera": "Madeira", "Perù": "Peru", "0,1": "0.1",
     // paesi
     "Italia": "Italy", "Francia": "France", "Regno Unito": "United Kingdom", "Germania": "Germany", "Spagna": "Spain", "Stati Uniti": "United States", "Brasile": "Brazil", "Portogallo": "Portugal", "Svizzera": "Switzerland",
     "Belgio": "Belgium", "Paesi Bassi": "Netherlands", "Lussemburgo": "Luxembourg", "Cechia": "Czechia", "Slovacchia": "Slovakia", "Polonia": "Poland", "Ungheria": "Hungary", "Croazia": "Croatia",
     "Macedonia del Nord": "North Macedonia", "Grecia": "Greece", "Turchia": "Turkey", "Ucraina": "Ukraine", "Bielorussia": "Belarus", "Lituania": "Lithuania", "Lettonia": "Latvia", "Finlandia": "Finland",
     "Svezia": "Sweden", "Norvegia": "Norway", "Danimarca": "Denmark", "Irlanda": "Ireland", "Islanda": "Iceland", "Vaticano": "Vatican", "Cipro": "Cyprus", "Israele": "Israel", "Giappone": "Japan",
     "Nuova Zelanda": "New Zealand", "Sudafrica": "South Africa", "Marocco": "Morocco", "Egitto": "Egypt",
+    // modi nuovi
+    "Telegrafia": "Morse", "Telescrivente": "Teleprinter", "codice di correzione riscontrato": "error-correcting code confirmed", "coppie di toni a tempo": "timed tone pairs",
+    "indirizzi letti": "addresses read", "testo letto": "text read", "Segnale orario": "Time signal", "FSK a metà": "Half-heard FSK", "Slot machine": "Slot machine", "OFDM a 17 portanti, voce digitale": "17-carrier OFDM, digital voice", "OFDM a 21 portanti, voce digitale": "21-carrier OFDM, digital voice", "OFDM a 31 portanti, voce digitale": "31-carrier OFDM, digital voice", "trama di 287 simboli a 2400 baud, contenuto non leggibile": "287-symbol frame at 2400 baud, content not readable", "trama di 213,3 ms a 1200 baud, contenuto non leggibile": "213.3 ms frame at 1200 baud, content not readable", "17 portanti a 50 baud, voce digitale": "17 carriers at 50 baud, digital voice", "portanti ogni 120 Hz a 100 baud, contenuto non leggibile": "carriers every 120 Hz at 100 baud, content not readable", "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile": "12 carriers every 200 Hz at 120 baud, usually encrypted: content not readable", "compressione sconosciuta": "unknown compression", "dati compressi o binari, CRC corretto": "compressed or binary data, CRC correct", "pacchetti letti, CRC corretto": "packets read, CRC correct", "blocchi da 3 caratteri ogni 450 ms": "3-character blocks every 450 ms", "8 fasi, codice non riconosciuto: contenuto non leggibile": "8 phases, code not recognised: content not readable", "segnale debole: contenuto non leggibile": "weak signal: content not readable", "ora campione dal Canada": "standard time from Canada", "CHU, codice orario letto": "CHU, time code read", "chiamata selettiva aeronautica": "aeronautical selective calling", "un impulso al secondo": "one tick per second", "un impulso al secondo, come WWV e BPM": "one tick per second, like WWV and BPM", "un impulso al secondo, come WWVH": "one tick per second, like WWVH", "un impulso al secondo, come CHU": "one tick per second, like CHU", "un impulso al secondo, come RWM": "one tick per second, like RWM", "chiamata selettiva": "selective call", "soccorso": "distress", "radiofaro IBP": "IBP beacon", "marina militare giapponese, cifrata": "Japanese Navy, encrypted", "ottetti ASCII": "ASCII octets", "segnale debole": "weak signal", "voce digitale: non leggibile": "digital voice: not readable", "2400 bit/s, voce digitale": "2400 bit/s, digital voice", "telescrivente a 5 bit": "5-bit teleprinter", "a riposo": "idle", "flusso senza caratteri riconoscibili, probabilmente cifrato": "no recognisable characters, probably encrypted",
 ], [
     ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (\\d+) Hz, sincrona, probabilmente cifrata", "$1 Hz shift, synchronous, probably encrypted"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
     (", (.+) baud, forse PACTOR-1", ", $1 baud, maybe PACTOR-1"), ("(\\d+) toni, (.+) baud", "$1 tones, $2 baud"), ("MFSK (.+) toni", "MFSK $1 tones"), ("(.+) baud, passo (.+) Hz", "$1 baud, $2 Hz spacing"),
@@ -310,4 +359,24 @@ let ingleseMotore = CoreWords([
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),
     ("Non riesco a salvare lo spezzone: (.+)", "Cannot save the clip: $1"),
+    // Selcall HF e radiofari IBP
+    ("([A-Z0-9]+) (.+), sentito a 100 W", "$1 $2, heard at 100 W"), ("([A-Z0-9]+) (.+), sentito fino a (.+) W", "$1 $2, heard down to $3 W"),
+    ("A tutti \\((\\d+)\\) da (\\d+), (.+)", "To all ($1) from $2, $3"), ("Al gruppo (\\d+) da (\\d+), (.+)", "To group $1 from $2, $3"), ("A (\\d+) da (\\d+), (.+)", "To $1 from $2, $3"),
+    ("chiamata telefonica al numero (.+)", "telephone call to number $1"), ("messaggio: (.*)", "message: $1"), ("comando (\\d+) non noto", "unknown command $1"), ("EMERGENZA, (.+)", "EMERGENCY, $1"),
+    ("posizione (.+) alle (.+), emisfero non indicato", "position $1 at $2, hemisphere not given"), ("posizione (\\d+)°(\\d+),(\\d+)′(.) (\\d+)°(\\d+),(\\d+)′(.)", "position $1°$2.$3′$4 $5°$6.$7′$8"),
+    ("OFDM a (\\d+) portanti, (.+) baud, di solito cifrato: contenuto non leggibile", "$1-carrier OFDM, $2 baud, usually encrypted: content not readable"),
+    ("The Buzzer: ronzio ogni (.+) s, stazione militare russa", "The Buzzer: a buzz every $1 s, Russian military station"),
+    ("(\\d+) baud, si sente un solo tono: sposta la sintonia di qualche centinaio di Hz", "$1 baud, only one tone is heard: move the tuning by a few hundred Hz"),
+    ("(\\d+) bit corretti", "$1 bits corrected"),
+    ("toni spostati di (.+) Hz", "tones off by $1 Hz"),
+    ("(.+), chiamata selettiva (.+)", "$1, selective call $2"),
+    ("chiamata selettiva (.+)", "selective call $1"),
+    ("(\\d+) baud, (CRC corretto|compressione sconosciuta|dati compressi o binari, CRC corretto)", "$1 baud, $2"),
+    ("(\\d+) bit/s senza correzione", "$1 bit/s, uncorrected"),
+    ("(\\d+) bit/s senza correzione, (.+)", "$1 bit/s, uncorrected, $2"),
+    ("(\\d+) bit/s, intercalatore lungo, (.+)", "$1 bit/s, long interleaving, $2"),
+    ("(\\d+) bit/s, intercalatore corto, (.+)", "$1 bit/s, short interleaving, $2"),
+    ("ASCII a (\\d) bit", "$1-bit ASCII"),
+    ("(.+), sentito a 100 W", "$1, heard at 100 W"),
+    ("(.+), sentito fino a (.+)", "$1, heard down to $2"),
 ])

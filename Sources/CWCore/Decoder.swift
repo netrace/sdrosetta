@@ -14,6 +14,8 @@ public final class CWDecoder {
     public private(set) var status = Status()
 
     /// Tono fissato dall'utente, oppure nil per la ricerca automatica.
+    /// Il tono l'ha scelto l'utente: si legge anche se accanto c'è di peggio.
+    public var trust = false
     public var lockedTone: Double? { didSet { if let f = lockedTone, f != oldValue { lock(f) } } }
     public var blankerEnabled = true { didSet { blanker.enabled = blankerEnabled } }
     /// Costo di partenza: alto = meno caratteri fantasma, basso = più sensibile.
@@ -95,7 +97,7 @@ public final class CWDecoder {
     private func track() {
         let pk = finder.peaks()
         if CWDecoder.debug { print("picchi", pk.prefix(3).map { String(format: "%.0f:%.1f", $0.hz, $0.ratio) }.joined(separator: " ")) }
-        if let t = tone { present = pk.contains { abs($0.hz - t) < 25 && $0.ratio > 2.2 } }
+        if let t = tone { present = trust || pk.contains { abs($0.hz - t) < 25 && $0.ratio > 2.2 } }
         if let l = lockedTone {
             // tono fisso: solo inseguimento fine intorno alla scelta dell'utente
             if let t = tone, let m = pk.filter({ $0.z > 4 && abs($0.hz - t) < 15 && abs($0.hz - l) < 45 }).min(by: { abs($0.hz - t) < abs($1.hz - t) }) {

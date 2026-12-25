@@ -51,8 +51,8 @@ final class TextBook: ObservableObject {
     static func streamed(_ mode: String) -> Bool { Streamed.has(mode) }
     /// Un testo che cresce: stesso `id`, più caratteri.
     func put(_ r: Reading, kHz: Double?, first: String) {
-        var q = Qso(); q.from = r.from
-        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].text = r.text; list[i].qso = q }
+        var q = Qso(); q.from = r.from; if r.forced { q = Qso.parse(String(r.text.suffix(260))) }
+        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].mode = r.mode; list[i].hz = r.freq; list[i].text = r.text; list[i].qso = q }
         else { list.append(TextEntry(id: r.id, mode: r.mode, hz: r.freq, kHz: kHz, first: first, last: r.start, text: r.text, qso: q, hell: nil, certain: r.checked)) }
     }
     func clear() { list = [] }
@@ -250,12 +250,13 @@ struct SignalPage: View {
     var id: Int
     /// Modi che danno un messaggio per riga, nella pagina Messaggi.
     static func asMessages(_ m: String) -> Bool {
-        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
+        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
             VStack(spacing: 0) {
                 Header(title: core(s.hit.mode), note: model.names[s.id].map { tr(.yourName, $0) } ?? "") {
+                    Button(tr(.bandFrom1), systemImage: "arrow.left.and.right.square") { model.band.pick(s) }.help(tr(.bandFromHelp))
                     Button(tr(.nameSignal), systemImage: "tag") { model.newName = model.names[s.id] ?? ""; model.renaming = s }.help(tr(.nameHelp))
                 }
                 Divider()
@@ -275,11 +276,18 @@ struct SignalPage: View {
                 if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
                 fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
             }
+            if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
             if Self.asMessages(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
         }
+    }
+    /// Che cosa trasmette di solito qui, se il KiwiSDR è vicino a una frequenza nota.
+    private func usually(_ h: Hit) -> String? {
+        guard model.onKiwi, let t = model.tuned else { return nil }
+        let l = KnownFrequency.near(t.radio(h.center) ?? t.kHz)
+        return l.isEmpty ? nil : l.map { core($0.name) }.joined(separator: " · ")
     }
     private func fact(_ k: String, _ v: String) -> some View { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
 }

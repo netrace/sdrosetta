@@ -165,7 +165,7 @@ final class TimeCodes {
             let at = end + r.tick + Double(c + 1); guard at - locks[me].told > 30, let a = Self.time(r, upTo: c) else { continue }
             locks[me].told = at; count += 1
             let v = Civil(a.t)
-            var g = Reading(id: 21_000_000 + count, mode: s.name, start: at, freq: r.f, snr: h.snr.isFinite ? Int(h.snr.rounded()) : nil, text: String(format: "%04d-%02d-%02d %02d:%02d ", v.y, v.mo, v.d, v.h, v.mi) + s.zone(a.dst), from: nil, to: nil, grid: nil)
+            var g = Reading(id: 31_000_000 + count, mode: s.name, start: at, freq: r.f, snr: h.snr.isFinite ? Int(h.snr.rounded()) : nil, text: String(format: "%04d-%02d-%02d %02d:%02d ", v.y, v.mo, v.d, v.h, v.mi) + s.zone(a.dst), from: nil, to: nil, grid: nil)
             g.detail = a.notes.joined(separator: ", "); out.append(g)
         }
         return (hits, out)
@@ -309,6 +309,7 @@ final class TimeCodes {
         // se più posti nel minuto vanno ugualmente bene si sa la stazione ma non ancora l'ora
         let lead = rank[0].0 - rank[1].0
         // in mezzo minuto anche il Morse di un radiofaro può somigliare a un codice
+        if ProcessInfo.processInfo.environment["LF"] != nil, good { print("DBG", s.name, Int(f), "each", each, "miss", miss / ideal, "hard", Double(hard) / Double(ll.count), seen, "m", lead, "n", ll.count) }
         if ll.count < 45, lead < 12 { good = false }
         return (Found(sure: lead > 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
     }

@@ -8,8 +8,8 @@ final class CwReader {
     private let d = CWDecoder(sampleRate: FS)
     private var done = ""
     /// `audio`: ciò che è già passato, fino a questo istante.
-    init(id: Int, tone: Double, audio: [Float]) {
-        self.id = id; d.lockedTone = tone
+    init(id: Int, tone: Double, audio: [Float], trust: Bool = false) {
+        self.id = id; d.trust = trust; d.lockedTone = tone
         d.onText = { [unowned self] in done = String((done + $0).suffix(1200)) }
         push(audio)
     }
