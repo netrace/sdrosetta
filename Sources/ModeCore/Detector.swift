@@ -35,7 +35,7 @@ public final class ModeDetector {
     private var live: [LiveText] = [], liveCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder()
-    private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder()
+    private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -139,7 +139,8 @@ public final class ModeDetector {
         }
         // sotto i 500 kHz: portanti lente, che si leggono sull'audio intatto e con minuti di memoria
         if !silent { jobs.append { let r = self.clocks.push(raw, now: self.time) { self.recent(seconds: $0) }; add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
-        if !silent { let whole = ring; jobs.append { let r = self.efr.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
+        if !silent { let whole = ring; jobs.append { let r = self.efr.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() }
+            jobs.append { let r = self.msk.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
         if !silent { jobs.append { let r = self.ndb.push(raw, now: self.time) { self.recent(seconds: $0) }; add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }

@@ -150,6 +150,7 @@ final class TimeCodes {
             if x.isEmpty { x = history(150) }
             let lock = locks.firstIndex { $0.f == f0 }
             guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }) else { continue }
+            if TimeStation.all[r.station].kind == .ampl, Self.shifted(x, r.f, psd) { continue }
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
             var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: r.sure ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)
             if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
@@ -187,6 +188,19 @@ final class TimeCodes {
               !q.contains(where: { $0.found.station != r.found.station && $0.energy > r.energy - 7 * noise }) else { return nil }
         return r.found
     }
+    /// Una delle due note di una telescrivente: quando questa tace, un'altra lì vicino suona. Nel testo ripetuto di DDH47 passava per JJY.
+    private static func shifted(_ x: [Float], _ f: Double, _ psd: Psd) -> Bool {
+        let w = hann(2 * hop), g = 1 / w.reduce(0, +), v = w.map { $0 * g }, y = Array(x.suffix(Int(20 * FS))), k = psd.bin(f)
+        func env(_ f: Double) -> [Float] { let e = baseband(y, f, v, step: hop).map(\.mag), m = e.reduce(0, +) / Float(max(1, e.count)); return e.map { $0 - m } }
+        var used: [Double] = [], a: [Float] = []
+        for j in (psd.bin(max(150, f - 500))...psd.bin(min(3500, f + 500))).filter({ psd.p[$0] > 0.12 * psd.p[k] && psd.p[$0] > 5 * psd.floor[$0] }).sorted(by: { psd.p[$0] > psd.p[$1] }) where used.count < 4 {
+            let q = Double(j) * psd.hz; if abs(q - f) < 45 || used.contains(where: { abs($0 - q) < 25 }) { continue }
+            used.append(q); if a.isEmpty { a = env(f) }; let b = env(q)
+            var ab: Float = 0, aa = ab, bb = ab; for i in 0..<min(a.count, b.count) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] }
+            if ab < -0.35 * (aa * bb).squareRoot() { return true }
+        }
+        return false
+    }
     private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd) -> (found: Found, energy: Float, noise: Float, good: Bool)? {
         let s = TimeStation.all[si], n = b.count
         var gain: (_ at: Int) -> [Float]                // energia spiegata da ogni simbolo in più della portante ferma
@@ -220,8 +234,10 @@ final class TimeCodes {
             }
         case .tones:
             // le note a 100 e 312,5 Hz devono emergere ai due lati della portante
-            if dbg { print("RBU?", f, [-312.5, -100, 100, 312.5].map { d in psd.avg(f + d - 8, f + d + 8) / Double(psd.floor[psd.bin(f + d)]) }) }
             guard f > 420, f < 3100, [100, 312.5].allSatisfy({ d in [f - d, f + d].allSatisfy { psd.avg($0 - 8, $0 + 8) > 2 * Double(psd.floor[psd.bin($0)]) } }) else { return nil }
+            // un disturbo a pettine ha righe anche a 200 Hz, l'RBU quasi niente
+            func side(_ d: Double) -> Double { [f - d, f + d].reduce(0) { $0 + max(0, psd.avg($1 - 8, $1 + 8) - Double(psd.floor[psd.bin($1)])) } }
+            guard side(200) < 0.4 * side(100) else { return nil }
             let w = [Float](repeating: 1 / 640, count: 640), t = [-312.5, 312.5, -100, 100].map { baseband(x, f + $0, w, step: hop).map(\.mag2) }, m = t[0].count
             let one = (0..<m).map { t[0][$0] + t[1][$0] }, zero = (0..<m).map { t[2][$0] + t[3][$0] }
             // `b` ha una finestra di 160 campioni, queste di 640: il centro dello stesso indice cade 30 ms dopo
@@ -242,7 +258,6 @@ final class TimeCodes {
         noise = max(top.r / Float(secs * width), 1e-20)
         // troppo poco guadagno: rumore, o una portante e basta
         let each = top.g / noise / Float(secs)
-        if dbg { print(s.name, Int(f), "g", top.g, "r", top.r, "each", each, "p", top.p, secs) }
         guard each > (s.kind == .tones ? 12 : 2.5) else { return nil }
         if s.kind == .tones { noise = max(top.r, 0.02 * top.g) / Float(secs * 10) }
         var start = (from + top.p) % 100; if start < 10 { start += 100 }
@@ -271,7 +286,6 @@ final class TimeCodes {
         // devono comparire simboli diversi: un impulso uguale ogni secondo non è un codice
         var seen = [Int](repeating: 0, count: ns); for l in ll { seen[l.indices.max { l[$0] < l[$1] }!] += 1 }
         if s.kind == .tones ? seen[1...].reduce(0, +) < 4 : seen.filter({ $0 > ll.count / 12 }).count < 2 { good = false }
-        if dbg { print(s.name, "miss", miss / ideal, miss / Float(ll.count), "hard", hard, ll.count, seen, "margine", rank[0].0 - rank[1].0, good, "posto", rank[0].1, "energia/rumore", rank[0].0) }
         let tick = (Double(start + 100 * cut) * Double(hop) + Double(hop)) / FS
         // se più posti nel minuto vanno ugualmente bene si sa la stazione ma non ancora l'ora
         return (Found(sure: rank[0].0 > rank[1].0 + 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
@@ -357,4 +371,3 @@ final class TimeCodes {
     }
 }
 
-let dbg = ProcessInfo.processInfo.environment["LF"] != nil
