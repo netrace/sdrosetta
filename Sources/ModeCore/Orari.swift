@@ -103,7 +103,8 @@ final class TickFinder {
         func far(_ a: Int, _ b: Int) -> Int { let d = abs(a - b); return min(d, Self.per - d) }
         var a = 0, b = 0; while a < 150, g[(k - a - 1 + Self.per) % Self.per] > p / 4 { a += 1 }; while b < 150, g[(k + b + 1) % Self.per] > p / 4 { b += 1 }
         let ms = Double(a + b + 1) * 2.5 - 5                                      // tolto l'allargamento della finestra
-        guard ms <= 25 || ms > 85 && ms < 120 || ms > 280 && ms < 325 else { return [] }
+        // WWV 5 ms, BPM 10; il PD240 ha un sincronismo di 20 ms a 1200 Hz ogni secondo esatto e non è un segnale orario
+        guard ms <= 10 || ms > 85 && ms < 120 || ms > 280 && ms < 325 else { return [] }
         let mid = (k + (b - a) / 2 + Self.per) % Self.per
         // un solo impulso al secondo; entro 0,1 s può esserci l'eco o un'altra stazione
         guard g.indices.allSatisfy({ far($0, mid) <= 40 + (a + b) / 2 || g[$0] < p / 4 }) else { return [] }
@@ -112,7 +113,7 @@ final class TickFinder {
         // il passo è di un secondo esatto: la prima e la seconda metà cadono nello stesso punto
         let e = Array(env[i].suffix(secs * Self.per)), h = secs / 2 * Self.per, u = Self.fold(e[0..<h]), v = Self.fold(e[(e.count - h)...])
         guard far(u.firstIndex(of: u.max()!)!, k) <= 1 + a + b, far(v.firstIndex(of: v.max()!)!, k) <= 1 + a + b, Self.shift(u, v) <= 1 else { return [] }
-        let f = bands[i], short = ms <= 25
+        let f = bands[i], short = ms <= 10
         let who = short ? (abs(f - 1000) <= 100 ? ", come WWV e BPM" : f == 1200 ? ", come WWVH" : "") : ms > 280 ? ", come CHU" : ", come RWM"
         var o = Hit(mode: "Segnale orario", lo: f - 60, hi: f + 60, certainty: p > 8 ? .verified : .probable, score: 1.5, detail: "un impulso al secondo" + who)
         o.snr = 10 * log10(Double(p)) - 14; return [o]                             // banda dell'impulso circa 100 Hz

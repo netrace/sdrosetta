@@ -127,6 +127,13 @@ func utilityBench() {
             }
             print(t)
         }
+        // il PD240 ha una riga al secondo, con 20 ms di sincronismo
+        var bad = 0
+        for k in 0..<20 {
+            var r = RNG(s: UInt64(k + 3)); let sg = [0.03, 0.2, 0.6][k % 3], x = sstv(1000, 20, 30, vis: nil, &r).map { $0 + Float(sg * r.g()) }, d = TickFinder()
+            for i in stride(from: 0, to: x.count, by: 20000) { if !d.push(Array(x[i..<min(x.count, i + 20000)])).isEmpty { bad += 1 } }
+        }
+        ok("il PD240 non è un segnale orario", bad == 0, bad)
         exit(0)
     }
     if let s = opt("--rumore").flatMap(Double.init) {
