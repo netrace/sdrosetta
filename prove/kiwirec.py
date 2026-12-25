@@ -5,7 +5,9 @@ MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODO')=='lsb' else 'usb
 from concurrent.futures import ThreadPoolExecutor
 H,P=sys.argv[1],int(sys.argv[2]);OUT=sys.argv[3];SEC=float(sys.argv[4]);W=int(sys.argv[5])
 def rec(job):
-    name,f=job.split('=');f=float(f);s=socket.create_connection((H,P),timeout=12);buf=b''
+    name,f=job.split('=');f=float(f);buf=b''
+    try: s=socket.create_connection((H,P),timeout=20)
+    except Exception as e: return f'{name} {f} errore {type(e).__name__} {e}'
     try:
         s.sendall(f"GET /{int(time.time()*1000)}/SND HTTP/1.1\r\nHost: {H}:{P}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         while b'\r\n\r\n' not in buf: 
@@ -49,6 +51,9 @@ def rec(job):
         w=wave.open(f'{OUT}/{name}.wav','wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(v.tobytes());w.close()
         return f'{name} {f} {len(v)/rate:.0f}s picco {max(map(abs,v),default=0)} {msgs}'
     except Exception as e: return f'{name} {f} errore {type(e).__name__} {e}'
-    finally: s.close()
+    finally:
+        try: s.sendall(b'\x88\x80\0\0\0\0')      # chiusura corretta: il posto si libera subito per gli altri
+        except OSError: pass
+        s.close();time.sleep(2)
 with ThreadPoolExecutor(W) as p:
     for r in p.map(rec,sys.argv[6:]): print(r,flush=True)
