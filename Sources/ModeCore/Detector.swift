@@ -157,6 +157,7 @@ public final class ModeDetector {
             let whole = ring
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
             jobs.append { add(Serial.find(x, psd)) }
+            jobs.append { add(Multi.find(x, psd) { self.recent(seconds: $0) }) }      // MT63, PSK con correzione, Throb
             jobs.append {
                 var h = Hfdl.find(x, psd)
                 // le finestre si accavallano: la stessa trama passa più volte
@@ -177,14 +178,17 @@ public final class ModeDetector {
             let l = NSLock(), n = live.count
             DispatchQueue.concurrentPerform(iterations: n) { i in if let r = self.live[i].push(new) { l.lock(); reads.append(r); l.unlock() } }
             for h in hits where h.certainty >= .probable && live.count < 5 && !live.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }) {
-                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia")
-                guard walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil else { continue }
-                let audio = recent(seconds: walsh ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
-                guard let o: LiveText = walsh ? OliviaReader(h, id: id, audio: audio, now: now) : ToneReader(h, id: id, audio: audio, now: now) else { continue }
+                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia"), multi = Multi.handles(h.mode)
+                guard multi ? true : walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil else { continue }
+                let audio = recent(seconds: walsh || multi ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
+                let o: LiveText?
+                if multi { o = Multi.reader(h, id: id, audio: audio, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader(h, id: id, audio: audio, now: now) }
+                guard let o else { continue }
                 live.append(o); liveCount += 1; if let r = o.push([]) { reads.append(r) }
             }
             // il lettore sa il nome esatto meglio del riconoscitore
             for i in hits.indices { if let o = live.first(where: { $0.mode != hits[i].mode && ToneReader.plan(hits[i].mode) != nil && $0.band.0 < hits[i].hi && $0.band.1 > hits[i].lo }) { hits[i].mode = o.mode; hits[i].certainty = .verified; hits[i].detail = "testo letto" } else if live.contains(where: { $0.mode == hits[i].mode }), ToneReader.plan(hits[i].mode) != nil { hits[i].certainty = .verified; hits[i].detail = "testo letto" } }
+            Multi.settle(&hits, live)
             live.removeAll { $0.over }
         }
         if onImage != nil {
