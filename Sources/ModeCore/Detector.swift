@@ -139,7 +139,7 @@ public final class ModeDetector {
         }
         jobs.append {
             let r = self.selcall.push(new, now: self.time); guard let c = r.first else { return }
-            var h = Hit(mode: "Selcall HF", lo: c.freq - 135, hi: c.freq + 135, certainty: .verified, score: 2, detail: "chiamata selettiva letta"); h.snr = Double(c.snr ?? 0)
+            var h = Hit(mode: "Selcall HF", lo: c.freq - 135, hi: c.freq + 135, certainty: c.checked ? .verified : .probable, score: 2, detail: "chiamata selettiva letta"); h.snr = Double(c.snr ?? 0)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
         jobs.append {
@@ -167,6 +167,7 @@ public final class ModeDetector {
             }
             let whole = ring
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
+            jobs.append { add(Strani.buzzer(whole, raw) + Strani.slot(self.recent(seconds: 40), raw) + Strani.oneTone(whole, raw)) }
             jobs.append { add(Serial.find(x, psd)) }
             jobs.append {
                 var h = Hfdl.find(x, psd)
@@ -235,6 +236,7 @@ public final class ModeDetector {
             hits.removeAll { $0.mode == generic && abs($0.center - h.freq) < 40 }
             signals.removeAll { $0.hit.mode == generic && abs($0.hit.center - h.freq) < 40 && time - $0.first < 60 }
         }
+        if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // è lo sbordo della stessa nota
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
