@@ -76,12 +76,14 @@ enum FtCode {
 /// Lettore di codici a controlli sparsi: comune a FT8, FT4 e JS8.
 struct Ldpc {
     // archi del grafo in fila: per ogni controllo i suoi bit
-    private let edges: [Int], starts: [Int], n: Int, m: Int, good: ([UInt8]) -> Bool
+    private let edges: [Int], starts: [Int], n: Int, m: Int
+    let good: ([UInt8]) -> Bool
     init(_ checks: [[Int]], bits: Int, good: @escaping ([UInt8]) -> Bool) {
         edges = checks.flatMap { $0 }; starts = checks.reduce(into: [0]) { $0.append($0.last! + $1.count) }; n = bits; m = checks.count; self.good = good
     }
     /// Somma-prodotto. `llr` > 0 vuol dire 1. Restituisce i bit se tutti i controlli e il CRC tornano.
-    func decode(_ llr: [Float], rounds: Int = 30) -> [UInt8]? {
+    /// `each` riceve le verosimiglianze aggiornate a ogni giro.
+    func decode(_ llr: [Float], rounds: Int = 30, each: (([Float]) -> Void)? = nil) -> [UInt8]? {
         let ne = edges.count
         var up = [Float](repeating: 0, count: ne), z = llr, th = up, hard = [UInt8](repeating: 0, count: n), best = 99, stuck = 0
         return edges.withUnsafeBufferPointer { e -> [UInt8]? in
@@ -97,6 +99,7 @@ struct Ldpc {
                     for k in r { var p: Float = 1; for j in r where j != k { p *= th[j] }; up[k] = -2 * atanhf(max(-0.9999999, min(0.9999999, p))) }
                 }
                 z = llr; for k in 0..<ne { z[e[k]] += up[k] }
+                each?(z)
             }
             return nil
         }

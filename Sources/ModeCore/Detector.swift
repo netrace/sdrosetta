@@ -34,7 +34,7 @@ public final class ModeDetector {
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
     private var live: [LiveText] = [], liveCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
-    private let ale = AleDecoder()
+    private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // cercano da soli il sincronismo
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -136,6 +136,7 @@ public final class ModeDetector {
             var h = Hit(mode: "ALE 2G", lo: r[0].freq - 1000, hi: r[0].freq + 1000, certainty: .verified, score: 2, detail: "indirizzi letti"); h.snr = psd.snr(h.lo, h.hi)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
+        for d in fst4.map({ $0.push }) + q65.map({ $0.push }) + [jt4.push] { jobs.append { let r = d(new); lock.lock(); reads += r; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
@@ -215,6 +216,7 @@ public final class ModeDetector {
             dscCount += 1; reads.append(r)
         }
         for r in reads {
+            if let w = SlowWidth.of(r) { var h = Hit(mode: r.mode, lo: r.freq - 2, hi: r.freq + w, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h); continue }
             guard let m = searches.first(where: { $0.m.name == r.mode })?.m else { continue }
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
             var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
@@ -279,7 +281,7 @@ public final class ModeDetector {
         hits.contains { f > $0.lo - 15 && f < $0.hi + 15 } ||
         signals.contains { s in time - s.last < 20 && Self.slotted(s.hit.mode) && s.others.contains { abs($0 - f) < (s.hit.hi - s.hit.lo) * 0.8 } }
     }
-    static func slotted(_ m: String) -> Bool { SyncMode.all.contains { $0.name == m } }
+    static func slotted(_ m: String) -> Bool { SlowWidth.has(m) || SyncMode.all.contains { $0.name == m } }
 
     private func narrow(_ p: Psd) -> [Double] {
         var c: [(Double, Float)] = []
@@ -344,7 +346,7 @@ public final class ModeDetector {
         if h.score < Self.clear + 0.5, crowds().contains(where: { $0.hit.mode != h.mode && covers($0, h) }) { return }
         defer { settle(h.mode) }
         signals.removeAll { $0.hit.certainty == .described && $0.hit.overlaps(h) }
-        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < 100 }) {
+        if let i = signals.firstIndex(where: { $0.hit.mode == h.mode && time - $0.last < (SlowWidth.has(h.mode) ? 700 : 100) }) {
             signals[i].last = time; signals[i].seen += 1
             if !signals[i].others.contains(where: { abs($0 - h.lo) < 10 }) { signals[i].others.append(h.lo) }
             signals[i].others.sort()
