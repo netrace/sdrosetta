@@ -34,6 +34,10 @@ final class SitorAReader {
             if best.n >= 10 {
                 let i = ((best.up ? 1 : 0) * C + best.step % C) * D; kinds = Set(row[i..<i + D].filter { $0 != 0 }).count
                 let o = best.step - b.base; for j in 0..<21 { let p = o + 8 * j; share += abs(hi[p] - lo[p]) / max(hi[p] + lo[p], 1e-12) / 21; power += max(hi[p], lo[p]) }
+                // fra un blocco e l'altro ci sono 240 ms, in cui passa al massimo una risposta di 70: nel SITOR-B si trasmette sempre
+                var on: Float = 0, off: Float = 0, n: Float = 0
+                for c in 0..<5 { let q = o - c * C; guard q >= 0, q + 168 + 184 < lo.count else { continue }; n += 1; for j in 0..<21 { on += max(hi[q + 8 * j], lo[q + 8 * j]); off += max(hi[q + 176 + 8 * j], lo[q + 176 + 8 * j]) } }
+                if n < 2 || off > 0.7 * on { kinds = 0 }
             }
             lock.lock(); self.rows[t] = row; self.sum[t] = tot; if kinds >= 3, share > 0.35 { tops.append((power, t, best.up, best.step)) }; lock.unlock()
         }

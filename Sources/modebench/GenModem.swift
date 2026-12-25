@@ -196,7 +196,7 @@ func nomiBench() {
         ("CIS-45", { ofdmWave(45, 62.5, 16, 9, every: 0, bits: 1, fc: $0, 20, &$1) }), ("CIS-60", { ofdmWave(60, 44.444, 22.5, 5.625, every: 0, bits: 3, fc: $0, 20, &$1) }), ("CIS-93", { ofdmWave(93, 31.25, 32, 13, every: 0, bits: 2, fc: $0, 20, &$1) }),
         ("CIS-12", { ofdmWave(12, 200, 5, 1000 / 120 - 5, every: 0, bits: 2, fc: $0, 20, &$1) }),
         ("FreeDV 1600", { f, r in combWave((0..<17).map { f + Double($0 - 8) * 75 }, baud: 50, bits: 2, on: 1, 20, &r) }),
-        ("PACTOR-3", { f, r in combWave((0..<14).map { f + (Double($0) - 6.5) * 120 }, baud: 100, bits: 1, on: 0.77, 20, &r) }), ("PACTOR-2", { f, r in combWave([f - 100, f + 100], baud: 100, bits: 2, on: 0.77, 20, &r) })]
+        ("PACTOR-3", { f, r in combWave((0..<14).map { f + (Double($0) - 6.5) * 120 }, baud: 100, bits: 1, on: 0.77, 20, &r) })]
     let l = NSLock(); var res: [String: (Int, Int)] = [:]
     DispatchQueue.concurrentPerform(iterations: g.count * 3 * dbs.count * n) { q in
         let k = q % n, d = q / n % dbs.count, ch = q / n / dbs.count % 3, m = q / n / dbs.count / 3; var r = RNG(s: UInt64(q * 31 + 5)); _ = k

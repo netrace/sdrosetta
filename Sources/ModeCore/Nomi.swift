@@ -1,7 +1,7 @@
 import Foundation
 
 /// Modem che si sanno nominare ma non leggere. Un nome si dà solo quando tornano le durate esatte del suo segnale.
-/// Fuori perché senza parametri pubblicati da verificare: VARA HF; ARDOP e PACTOR-2 oltre il DQPSK non danno una misura abbastanza sicura.
+/// Fuori perché senza parametri pubblicati da verificare: VARA HF. Fuori perché la misura non basta: PACTOR-2 (due sole portanti: un radar ci somiglia) e ARDOP.
 enum Nomi {
     // MARK: ciò che si ripete dentro un simbolo o una trama
     /// Un tratto di `guardia` ms torna uguale dopo `dopo` ms, e questo succede ogni `giro` ms.
@@ -48,8 +48,6 @@ enum Nomi {
         Comb(mode: "PACTOR-3", baud: 100, window: 80, gap: 120, count: 6...18, sure: true, detail: "portanti ogni 120 Hz a 100 baud, contenuto non leggibile"),
         // sigidwiki.com, «CIS-12»: 12 portanti ogni 200 Hz, 120 baud
         Comb(mode: "CIS-12", baud: 120, window: 40, gap: 200, count: 9...12, sure: false, detail: "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile"),
-        // Wavecom, «PACTOR-2»: due portanti a 200 Hz, 100 baud
-        Comb(mode: "PACTOR-2", baud: 100, window: 80, gap: 200, count: 2...2, sure: false, detail: "due portanti DPSK a 200 Hz, 100 baud, contenuto non leggibile"),
     ]
     /// Per ogni frequenza ogni 10 Hz e ognuno degli 8 istanti di simbolo: quanto gli scatti di fase stanno su quattro punti. Le portanti ferme valgono zero.
     static func dpsk(_ x: [Float], _ m: Comb) -> [[Float]] {
@@ -75,11 +73,11 @@ enum Nomi {
     static func comb(_ x: [Float], _ m: Comb) -> (n: Int, lo: Double, hi: Double, q: Float)? {
         let v = dpsk(x, m); guard !v.isEmpty else { return nil }
         let at = { (f: Double, h: Int) -> Float in let k = Int(((f - 250) / 10).rounded()); return k >= 0 && k < v.count ? v[k][h] : 0 }
-        let lim: Float = m.count.upperBound == 2 ? 0.5 : 0.35; var best: (n: Int, lo: Double, hi: Double, q: Float)?
+        let lim: Float = 0.25; var best: (n: Int, lo: Double, hi: Double, q: Float)?
         for h in 0..<8 { for o in stride(from: 250.0, to: 250 + m.gap, by: 10) {
             let c = stride(from: o, to: 3200, by: m.gap).map { ($0, at($0, h), at($0, (h + 4) & 7), max(at($0 - m.gap / 2, h), at($0 + m.gap / 2, h))) }
             // la fase è pulita solo al centro del simbolo, e a metà strada fra due portanti non c'è niente
-            let on = c.map { $0.1 > lim && $0.1 > $0.2 + 0.1 }, n = on.filter { $0 }.count; guard m.count.contains(n) else { continue }
+            let on = c.map { $0.1 > lim && $0.1 > $0.2 + 0.08 }, n = on.filter { $0 }.count; guard m.count.contains(n) else { continue }
             let a = on.firstIndex(of: true)!, z = on.lastIndex(of: true)!; guard z - a + 1 <= m.count.upperBound, n * 4 >= (z - a + 1) * 3 else { continue }
             let mid = c[a...z].map(\.3).reduce(0, +) / Float(z - a + 1), q = (a...z).filter { on[$0] }.map { c[$0].1 }.reduce(0, +) / Float(n)
             guard mid < 0.6 * q else { continue }
@@ -90,8 +88,10 @@ enum Nomi {
 
     // MARK: ricerca
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
-        // larghezza occupata: dove lo spettro supera un ottavo della sua parte alta
-        let e = stride(from: 250.0, to: 3300, by: 50).map { ($0, psd.avg($0, $0 + 50)) }, lim = e.map(\.1).sorted(by: >).prefix(10).reduce(0, +) / 80
+        // larghezza occupata, tolto il fondo: dove lo spettro supera un ottavo della sua parte alta
+        var e = stride(from: 250.0, to: 3300, by: 50).map { ($0, psd.avg($0, $0 + 50)) }; let up = e.map(\.1).sorted(), base = up[up.count / 6]
+        if base * 2 < up[up.count - 6] { for i in e.indices { e[i].1 = max(0, e[i].1 - base) } }
+        let lim = e.map(\.1).sorted(by: >).prefix(10).reduce(0, +) / 80
         let on = e.filter { $0.1 > lim }.map(\.0); guard let a = on.first, let z = on.last else { return [] }
         let wide = z + 50 - a
         func hit(_ m: String, _ lo: Double, _ hi: Double, _ sure: Bool, _ q: Double, _ d: String) -> Hit {
@@ -113,7 +113,7 @@ enum Nomi {
             if let t = top { return [hit(t.m.mode, a, z + 50, t.m.sure, Double(min(1, t.q * 2)), t.m.detail)] }
         }
         let tail = Array(x.suffix(Int(6 * FS)))
-        for m in combs where m.count.upperBound == 2 || wide > m.gap * Double(m.count.lowerBound - 2) {
+        for m in combs where wide > m.gap * Double(m.count.lowerBound - 2) {
             if let c = comb(tail, m) { return [hit(m.mode, c.lo - m.gap / 2, c.hi + m.gap / 2, m.sure, Double(c.q), m.detail)] }
         }
         return []
