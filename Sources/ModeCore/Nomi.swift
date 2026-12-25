@@ -49,33 +49,32 @@ enum Nomi {
         // sigidwiki.com, «CIS-12»: 12 portanti ogni 200 Hz, 120 baud
         Comb(mode: "CIS-12", baud: 120, window: 40, gap: 200, count: 9...12, sure: false, detail: "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile"),
     ]
-    /// Per ogni frequenza ogni 10 Hz e ognuno degli 8 istanti di simbolo: quanto gli scatti di fase stanno su quattro punti. Le portanti ferme valgono zero.
-    static func dpsk(_ x: [Float], _ m: Comb) -> [[Float]] {
-        let T = FS / m.baud, S = Int(Double(x.count - m.window) / T) - 1; guard S > 60 else { return [] }
-        var out = [[Float]](repeating: [Float](repeating: 0, count: 8), count: 296); let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: 296) { q in
-            let w = -2 * Double.pi * Double(250 + 10 * q) / FS, d = C(re: Float(cos(w)), im: Float(sin(w))); var r = C(re: 1), z = C(), p = [C](repeating: C(), count: x.count + 1)
-            for i in x.indices { z.re += x[i] * r.re; z.im += x[i] * r.im; p[i + 1] = z; r = r * d; if i & 255 == 255 { r = r.unit } }
-            var o = [Float](repeating: 0, count: 8)
-            for h in 0..<8 {
+    /// Per ogni frequenza (sei per passo) e quattro istanti di simbolo: quanto gli scatti di fase stanno su quattro punti. Le portanti ferme valgono zero.
+    /// `x` in banda base intorno a 1725 Hz, 4000 campioni al secondo.
+    static func dpsk(_ x: [C], _ m: Comb) -> [[Float]] {
+        let T = 4000 / m.baud, W = m.window / 2, S = Int(Double(x.count - W) / T) - 1, n = Int(2950 / m.gap * 6); guard S > 60 else { return [] }
+        var out = [[Float]](repeating: [Float](repeating: 0, count: 4), count: n)
+        for q in 0..<n {
+            let w = -2 * Double.pi * (250 + m.gap / 6 * Double(q) - 1725) / 4000, d = C(re: Float(cos(w)), im: Float(sin(w))); var r = C(re: 1), z = C(), p = [C](repeating: C(), count: x.count + 1)
+            p.withUnsafeMutableBufferPointer { p in x.withUnsafeBufferPointer { x in for i in 0..<x.count { z = z + x[i] * r; p[i + 1] = z; r = r * d; if i & 255 == 255 { r = r.unit } } } }
+            for h in 0..<4 {
                 var last = C(), one = C(), four = C(), all: Float = 1e-20
                 for s in 0..<S {
-                    let a = Int((Double(s) + Double(h) / 8) * T), v = C(re: p[a + m.window].re - p[a].re, im: p[a + m.window].im - p[a].im)
-                    if s > 0 { let e = v * last.conj, g = e.mag, u = e.unit, k = u * u, w = g; four = four + C(re: (k * k).re * w, im: (k * k).im * w); one = one + C(re: u.re * w, im: u.im * w); all += w }
+                    let a = Int((Double(s) + Double(h) / 4) * T), v = C(re: p[a + W].re - p[a].re, im: p[a + W].im - p[a].im)
+                    if s > 0 { let e = v * last.conj, g = e.mag, u = e.unit, k = u * u, f = k * k; four = four + C(re: f.re * g, im: f.im * g); one = one + C(re: u.re * g, im: u.im * g); all += g }
                     last = v
                 }
-                o[h] = one.mag / all > 0.6 ? 0 : four.mag / all
+                out[q][h] = one.mag / all > 0.6 ? 0 : four.mag / all
             }
-            lock.lock(); out[q] = o; lock.unlock()
         }
         return out
     }
-    static func comb(_ x: [Float], _ m: Comb) -> (n: Int, lo: Double, hi: Double, q: Float)? {
+    static func comb(_ x: [C], _ m: Comb) -> (n: Int, lo: Double, hi: Double, q: Float)? {
         let v = dpsk(x, m); guard !v.isEmpty else { return nil }
-        let at = { (f: Double, h: Int) -> Float in let k = Int(((f - 250) / 10).rounded()); return k >= 0 && k < v.count ? v[k][h] : 0 }
+        let at = { (k: Int, h: Int) -> Float in k >= 0 && k < v.count ? v[k][h] : 0 }
         let lim: Float = 0.25; var best: (n: Int, lo: Double, hi: Double, q: Float)?
-        for h in 0..<8 { for o in stride(from: 250.0, to: 250 + m.gap, by: 10) {
-            let c = stride(from: o, to: 3200, by: m.gap).map { ($0, at($0, h), at($0, (h + 4) & 7), max(at($0 - m.gap / 2, h), at($0 + m.gap / 2, h))) }
+        for h in 0..<4 { for o in 0..<6 {
+            let c = stride(from: o, to: v.count, by: 6).map { (250 + m.gap / 6 * Double($0), at($0, h), at($0, (h + 2) & 3), max(at($0 - 3, h), at($0 + 3, h))) }
             // la fase è pulita solo al centro del simbolo, e a metà strada fra due portanti non c'è niente
             let on = c.map { $0.1 > lim && $0.1 > $0.2 + 0.08 }, n = on.filter { $0 }.count; guard m.count.contains(n) else { continue }
             let a = on.firstIndex(of: true)!, z = on.lastIndex(of: true)!; guard z - a + 1 <= m.count.upperBound, n * 4 >= (z - a + 1) * 3 else { continue }
@@ -112,7 +111,8 @@ enum Nomi {
             }
             if let t = top { return [hit(t.m.mode, a, z + 50, t.m.sure, Double(min(1, t.q * 2)), t.m.detail)] }
         }
-        let tail = Array(x.suffix(Int(6 * FS)))
+        var w = hann(4); let g = 1 / w.reduce(0, +); for i in w.indices { w[i] *= g }
+        let tail = baseband(Array(x.suffix(Int(6 * FS))), 1725, w, step: 2)
         for m in combs where wide > m.gap * Double(m.count.lowerBound - 2) {
             if let c = comb(tail, m) { return [hit(m.mode, c.lo - m.gap / 2, c.hi + m.gap / 2, m.sure, Double(c.q), m.detail)] }
         }
