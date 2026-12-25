@@ -6,6 +6,7 @@ import CWCore
 /// `--sens MODO [--da -34 --a -24 --passo 2 --prove 20]` misura quanti messaggi sintetici si leggono a ogni SNR.
 func readBench() {
     Tune.on = args.contains("--misure"); if let w = opt("--weak").flatMap(Float.init) { Fst4Decoder.weak = w }
+    forcedBench()                   // banda e modo scelti a mano, in GenForzato.swift
     utilityBench()                  // Packet, SELCAL e segnali orari, in GenUtility.swift
     if args.contains("--contenuto") {
         for p in args.dropFirst() where p.hasSuffix(".wav") {
@@ -204,9 +205,9 @@ func faxBench() {
     DispatchQueue.concurrentPerform(iterations: cases.count) { c in
         let k = cases[c], art = chart(W, H), line = 60 / Double(k.lpm) * (1 + k.ppm * 1e-6), d = FaxDecoder(), psdSpec = Spec(Psd.n)
         var r = RNG(s: UInt64(c + 5)), q: [(Double, Double)] = [], cpu: UInt64 = 0, last: RadioImage?, many = Set<Int>()
-        if k.head {
+        if k.head {              // come sulla carta vera di Northwood l'impulso di fase finisce dove comincia la riga
             for _ in 0..<1500 { q += [(1500, 1 / 600.0), (2300, 1 / 600.0)] }
-            for _ in 0..<Int(20 / line) { q += [(2300, 0.025 * line), (1500, 0.95 * line), (2300, 0.025 * line)] }
+            for _ in 0..<Int(20 / line) { q += [(1500, 0.95 * line), (2300, 0.05 * line)] }
         }
         for y in 0..<H { for x in 0..<W { q.append((art[y][x] ? 1500 : 2300, line / Double(W))) } }
         for _ in 0..<2250 { q += [(1500, 1 / 900.0), (2300, 1 / 900.0)] }

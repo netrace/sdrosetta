@@ -91,6 +91,9 @@ enum T: CaseIterable {
     case stationNote, rig, antenna, antennaHint, wellWritten, callEmpty, callPartial, callBad, gridEmpty, gridPartial, gridBad, gridGood
     case west, soundCard, saveClips, clipsMax, clipsNote, clipsNow, openFolder, spotOn, spotNote, spotMissing, spotNoSite, goStation, sites, pskNote
     case wsprNote, spotState, spotKiwi, spotNoDial, spotCount
+    // banda scelta a mano
+    case bandLabel, bandNone, bandHint, bandIdle, bandPicture, bandLooking, bandTrying, bandNoText, bandFound, bandNoReader, bandFrom
+    case bandTo, bandMode, bandAuto, bandStart, bandStop, bandOpen, bandClose, bandFrom1, bandFromHelp
     // frequenza della radio
     case dialTitle, dialEmpty, dialNote, dialBad, dialUse
 }

@@ -113,6 +113,9 @@ enum Nomi {
         }
         var w = hann(4); let g = 1 / w.reduce(0, +); for i in w.indices { w[i] *= g }
         let tail = baseband(Array(x.suffix(Int(6 * FS))), 1725, w, step: 2)
+        // i modem a più portanti trasmettono quasi di continuo: impulsi e spazzate brevi hanno anch'essi righe regolari, ma tacciono quasi sempre
+        let bits = stride(from: 0, to: tail.count - 199, by: 200).map { i in tail[i..<i + 200].reduce(Float(0)) { $0 + $1.mag2 } }, all = bits.reduce(0, +)
+        guard bits.sorted(by: >).prefix(bits.count / 5).reduce(0, +) < 0.55 * all else { return [] }
         for m in combs where wide > m.gap * Double(m.count.lowerBound - 2) {
             if let c = comb(tail, m) { return [hit(m.mode, c.lo - m.gap / 2, c.hi + m.gap / 2, m.sure, Double(c.q), m.detail)] }
         }

@@ -11,16 +11,16 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 
 | Gruppo | Modi |
 |---|---|
-| Telegrafia e tastiera | CW, RTTY, PSK31/63/125/250 e QPSK, Olivia, Contestia, Feld Hell |
-| Segnali deboli | FT8, FT4, JS8, WSPR, JT65, JT9 |
+| Telegrafia e tastiera | CW, RTTY, PSK31/63/125/250 e QPSK, Olivia, Contestia, MFSK, DominoEX, THOR, Feld Hell |
+| Segnali deboli | FT8, FT4, JS8, WSPR, JT65, JT9, JT4, FST4, FST4W, Q65 |
+| Pacchetto | Packet a 300 e 1200 baud, con APRS; PACTOR-1 |
 | Immagini | SSTV (Martin, Scottie, Robot, PD), meteofax |
-| Navi e aerei | NAVTEX/SITOR-B, DSC, HFDL |
-| Servizio e militari | ALE 2G (chiamate e messaggi), STANAG 4285 fino a 1200 bit/s se non cifrato |
+| Navi e aerei | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
+| Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
+| Ore e radiofari | CHU, catena IBP |
 | Voce | trascrizione dell'SSB, con i nominativi sentiti |
 
-Riconosce soltanto, senza leggerne il contenuto: MIL-STD-188-110A, radar, radiofari a lettera, FSK sincrona a 75 baud, radio AM.
-
-In lavorazione: MFSK, DominoEX, THOR, MT63, Throb, PSK con correzione, Packet/APRS, SELCAL, segnali orari, FST4, PACTOR-1.
+Riconosce soltanto, senza leggerne il contenuto: STANAG 4539 e 4529, PACTOR-3, CIS-12/45/60/93, FreeDV, «Slot machine» giapponese, UVB-76, radar, radiofari a lettera, WWV e RWM, FSK sincrona a 75 baud, radio AM.
 
 I segnali cifrati si riconoscono e basta: il programma non tenta di decifrarli.
 
@@ -28,6 +28,7 @@ I segnali cifrati si riconoscono e basta: il programma non tenta di decifrarli.
 
 - Elenco dei nominativi sentiti, utile per il log, ed esportazione.
 - Invio facoltativo a PSKReporter e WSPRnet: spento finché non lo si accende con nominativo e locatore validi. Ciò che arriva da un KiwiSDR non si invia mai.
+- Finestra delle frequenze note, dalle onde lunghe ai 30 MHz.
 - Registrazione di un segnale non riconosciuto, compresi i 30 secondi precedenti.
 
 ## Compilare

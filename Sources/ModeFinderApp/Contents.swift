@@ -51,8 +51,8 @@ final class TextBook: ObservableObject {
     static func streamed(_ mode: String) -> Bool { Streamed.has(mode) }
     /// Un testo che cresce: stesso `id`, più caratteri.
     func put(_ r: Reading, kHz: Double?, first: String) {
-        var q = Qso(); q.from = r.from
-        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].text = r.text; list[i].qso = q }
+        var q = Qso(); q.from = r.from; if r.forced { q = Qso.parse(String(r.text.suffix(260))) }
+        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].mode = r.mode; list[i].hz = r.freq; list[i].text = r.text; list[i].qso = q }
         else { list.append(TextEntry(id: r.id, mode: r.mode, hz: r.freq, kHz: kHz, first: first, last: r.start, text: r.text, qso: q, hell: nil, certain: r.checked)) }
     }
     func clear() { list = [] }
@@ -256,6 +256,7 @@ struct SignalPage: View {
         if let s = model.signals.first(where: { $0.id == id }) {
             VStack(spacing: 0) {
                 Header(title: core(s.hit.mode), note: model.names[s.id].map { tr(.yourName, $0) } ?? "") {
+                    Button(tr(.bandFrom1), systemImage: "arrow.left.and.right.square") { model.band.pick(s) }.help(tr(.bandFromHelp))
                     Button(tr(.nameSignal), systemImage: "tag") { model.newName = model.names[s.id] ?? ""; model.renaming = s }.help(tr(.nameHelp))
                 }
                 Divider()

@@ -15,6 +15,26 @@ func inglese(_ k: T) -> String {
     case .stations: "Callsigns"
     case .showStations: "Show Callsigns"
     case .hideStations: "Hide Callsigns"
+    case .bandLabel: "Hand-picked band"
+    case .bandNone: "none"
+    case .bandHint: "Drag the edges to adjust, then press Decode"
+    case .bandIdle: "Start listening to decode this band"
+    case .bandPicture: "Picture arriving"
+    case .bandLooking: "Looking for a mode in this band…"
+    case .bandTrying: "%@: no lock yet"
+    case .bandNoText: "%@: no text yet"
+    case .bandFound: "Recognised: %@"
+    case .bandNoReader: "Looks like %@, which is already read automatically or has no text"
+    case .bandFrom: "From (Hz)"
+    case .bandTo: "To (Hz)"
+    case .bandMode: "Mode"
+    case .bandAuto: "Find the mode"
+    case .bandStart: "Decode"
+    case .bandStop: "Stop"
+    case .bandOpen: "Show all"
+    case .bandClose: "Remove the band"
+    case .bandFrom1: "Adjust band and mode…"
+    case .bandFromHelp: "Starts from the band the program found: you can move its edges and force the mode"
     case .gripFall: "Waterfall height"
     case .gripSide: "Sidebar width"
     case .gripBook: "Callsign column width"
@@ -314,6 +334,9 @@ let ingleseMotore = CoreWords([
     "Macedonia del Nord": "North Macedonia", "Grecia": "Greece", "Turchia": "Turkey", "Ucraina": "Ukraine", "Bielorussia": "Belarus", "Lituania": "Lithuania", "Lettonia": "Latvia", "Finlandia": "Finland",
     "Svezia": "Sweden", "Norvegia": "Norway", "Danimarca": "Denmark", "Irlanda": "Ireland", "Islanda": "Iceland", "Vaticano": "Vatican", "Cipro": "Cyprus", "Israele": "Israel", "Giappone": "Japan",
     "Nuova Zelanda": "New Zealand", "Sudafrica": "South Africa", "Marocco": "Morocco", "Egitto": "Egypt",
+    // modi nuovi
+    "Telegrafia": "Morse", "Telescrivente": "Teleprinter", "codice di correzione riscontrato": "error-correcting code confirmed", "coppie di toni a tempo": "timed tone pairs",
+    "indirizzi letti": "addresses read", "testo letto": "text read", "Segnale orario": "Time signal", "FSK a metà": "Half-heard FSK", "Slot machine": "Slot machine", "OFDM a 17 portanti, voce digitale": "17-carrier OFDM, digital voice", "OFDM a 21 portanti, voce digitale": "21-carrier OFDM, digital voice", "OFDM a 31 portanti, voce digitale": "31-carrier OFDM, digital voice", "trama di 287 simboli a 2400 baud, contenuto non leggibile": "287-symbol frame at 2400 baud, content not readable", "trama di 213,3 ms a 1200 baud, contenuto non leggibile": "213.3 ms frame at 1200 baud, content not readable", "17 portanti a 50 baud, voce digitale": "17 carriers at 50 baud, digital voice", "portanti ogni 120 Hz a 100 baud, contenuto non leggibile": "carriers every 120 Hz at 100 baud, content not readable", "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile": "12 carriers every 200 Hz at 120 baud, usually encrypted: content not readable", "compressione sconosciuta": "unknown compression", "dati compressi o binari, CRC corretto": "compressed or binary data, CRC correct", "pacchetti letti, CRC corretto": "packets read, CRC correct", "blocchi da 3 caratteri ogni 450 ms": "3-character blocks every 450 ms", "8 fasi, codice non riconosciuto: contenuto non leggibile": "8 phases, code not recognised: content not readable", "segnale debole: contenuto non leggibile": "weak signal: content not readable", "ora campione dal Canada": "standard time from Canada", "CHU, codice orario letto": "CHU, time code read", "chiamata selettiva aeronautica": "aeronautical selective calling", "un impulso al secondo": "one tick per second", "un impulso al secondo, come WWV e BPM": "one tick per second, like WWV and BPM", "un impulso al secondo, come WWVH": "one tick per second, like WWVH", "un impulso al secondo, come CHU": "one tick per second, like CHU", "un impulso al secondo, come RWM": "one tick per second, like RWM", "chiamata selettiva": "selective call", "soccorso": "distress", "radiofaro IBP": "IBP beacon", "marina militare giapponese, cifrata": "Japanese Navy, encrypted", "ottetti ASCII": "ASCII octets", "segnale debole": "weak signal", "voce digitale: non leggibile": "digital voice: not readable", "2400 bit/s, voce digitale": "2400 bit/s, digital voice", "telescrivente a 5 bit": "5-bit teleprinter", "a riposo": "idle", "flusso senza caratteri riconoscibili, probabilmente cifrato": "no recognisable characters, probably encrypted",
 ], [
     ("larghezza circa (.+) Hz", "about $1 Hz wide"), ("(.+) righe al minuto", "$1 lines per minute"), ("scarto (\\d+) Hz, sincrona, probabilmente cifrata", "$1 Hz shift, synchronous, probably encrypted"), ("scarto (.+) Hz(.*)", "$1 Hz shift$2"), (", invertito", ", inverted"), (", forse PACTOR-1", ", maybe PACTOR-1"),
     (", (.+) baud, forse PACTOR-1", ", $1 baud, maybe PACTOR-1"), ("(\\d+) toni, (.+) baud", "$1 tones, $2 baud"), ("MFSK (.+) toni", "MFSK $1 tones"), ("(.+) baud, passo (.+) Hz", "$1 baud, $2 Hz spacing"),
@@ -341,4 +364,19 @@ let ingleseMotore = CoreWords([
     ("A tutti \\((\\d+)\\) da (\\d+), (.+)", "To all ($1) from $2, $3"), ("Al gruppo (\\d+) da (\\d+), (.+)", "To group $1 from $2, $3"), ("A (\\d+) da (\\d+), (.+)", "To $1 from $2, $3"),
     ("chiamata telefonica al numero (.+)", "telephone call to number $1"), ("messaggio: (.*)", "message: $1"), ("comando (\\d+) non noto", "unknown command $1"), ("EMERGENZA, (.+)", "EMERGENCY, $1"),
     ("posizione (.+) alle (.+), emisfero non indicato", "position $1 at $2, hemisphere not given"), ("posizione (\\d+)°(\\d+),(\\d+)′(.) (\\d+)°(\\d+),(\\d+)′(.)", "position $1°$2.$3′$4 $5°$6.$7′$8"),
+    ("OFDM a (\\d+) portanti, (.+) baud, di solito cifrato: contenuto non leggibile", "$1-carrier OFDM, $2 baud, usually encrypted: content not readable"),
+    ("The Buzzer: ronzio ogni (.+) s, stazione militare russa", "The Buzzer: a buzz every $1 s, Russian military station"),
+    ("(\\d+) baud, si sente un solo tono: sposta la sintonia di qualche centinaio di Hz", "$1 baud, only one tone is heard: move the tuning by a few hundred Hz"),
+    ("(\\d+) bit corretti", "$1 bits corrected"),
+    ("toni spostati di (.+) Hz", "tones off by $1 Hz"),
+    ("(.+), chiamata selettiva (.+)", "$1, selective call $2"),
+    ("chiamata selettiva (.+)", "selective call $1"),
+    ("(\\d+) baud, (CRC corretto|compressione sconosciuta|dati compressi o binari, CRC corretto)", "$1 baud, $2"),
+    ("(\\d+) bit/s senza correzione", "$1 bit/s, uncorrected"),
+    ("(\\d+) bit/s senza correzione, (.+)", "$1 bit/s, uncorrected, $2"),
+    ("(\\d+) bit/s, intercalatore lungo, (.+)", "$1 bit/s, long interleaving, $2"),
+    ("(\\d+) bit/s, intercalatore corto, (.+)", "$1 bit/s, short interleaving, $2"),
+    ("ASCII a (\\d) bit", "$1-bit ASCII"),
+    ("(.+), sentito a 100 W", "$1, heard at 100 W"),
+    ("(.+), sentito fino a (.+)", "$1, heard down to $2"),
 ])

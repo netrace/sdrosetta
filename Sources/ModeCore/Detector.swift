@@ -29,6 +29,8 @@ public final class ModeDetector {
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
+    public private(set) var forced: ForcedReader?       // banda scelta a mano
+    public var onForced: ((ForcedReader.State) -> Void)?
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
@@ -88,12 +90,24 @@ public final class ModeDetector {
         return history.suffix(need).flatMap { $0 }
     }
 
+    /// Legge una banda scelta a mano, da subito e anche nell'ultimo minuto già passato. `mode` nullo: si cerca lì dentro.
+    /// Con lo stesso `id` il testo nuovo prende il posto del vecchio.
+    public func force(id: Int, mode: String?, lo: Double, hi: Double) {
+        forced = ForcedReader(id: id, mode: mode, lo: max(100, min(lo, hi)), hi: min(3700, max(lo, hi)), audio: recent(seconds: mode?.hasPrefix("SSTV") == true || mode?.hasPrefix("Meteofax") == true ? 150 : 60).dropLast(since), now: Int((time * FS).rounded()) - since)          // il resto arriva con la prossima analisi
+        readForced([])
+    }
+    public func unforce() { forced = nil }
+    private func readForced(_ new: [Float]) {
+        guard let f = forced else { return }
+        let (r, g) = f.push(new); if let r { onRead?(r) }; for i in g { onImage?(i) }; onForced?(f.state)
+    }
+
     private func block(_ c: [Float]) {
         history.append(c); if history.count > 1200 { history.removeFirst(200) }     // da 125 a 150 s
         ring += c; time += Double(c.count) / FS; since += c.count
         let cap = Int(Self.window * FS)
         if ring.count > cap { ring.removeFirst(ring.count - cap) }
-        if since >= Int(Self.period * FS) { let n = since; since = 0; analyze(Array(ring.suffix(n))) }
+        if since >= Int(Self.period * FS) { let n = since; since = 0; let x = Array(ring.suffix(n)); analyze(x); readForced(x) }
     }
 
     private func analyze(_ new: [Float]) {

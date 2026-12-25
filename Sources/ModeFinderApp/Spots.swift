@@ -37,9 +37,10 @@ final class SpotLink: ObservableObject {
         } else if r.mode == "FT8" || r.mode == "FT4" {
             if let s = Spot.ft(mode: r.mode, text: r.text, from: c, grid: r.grid, hz: hz, snr: r.snr ?? 0, time: r.at, origin: o) { sender.hear(s) }
         } else {
-            let js8 = r.mode.hasPrefix("JS8")
-            guard js8 || r.mode == "JT65" || r.mode == "JT9" else { return }
-            sender.hear(Spot(call: c, grid: r.grid, hz: hz, mode: js8 ? "JS8" : r.mode, snr: r.snr, time: r.at, proof: coded ? .hashed : js8 ? .crc : .repeated(times), origin: o))
+            // FST4W è un radiofaro e a WSPRnet va in un altro formato: per ora non si invia
+            let crc = ["JS8", "FST4", "Q65"].first { r.mode == $0 || r.mode.hasPrefix($0 + "-") || r.mode.hasPrefix($0 + " ") }
+            guard crc != nil || ["JT65", "JT9", "JT4"].contains(r.mode) else { return }
+            sender.hear(Spot(call: c, grid: r.grid, hz: hz, mode: crc ?? r.mode, snr: r.snr, time: r.at, proof: coded ? .hashed : crc != nil ? .crc : .repeated(times), origin: o))
         }
     }
     /// CW, RTTY e PSK: nominativo ripetuto nel testo dello stesso segnale.
