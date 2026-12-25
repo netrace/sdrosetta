@@ -82,6 +82,9 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     let push: ([Float]) -> [Reading]
     switch mode {
     case "ORARI": return readTime(x).reads
+    case "EFR":
+        let d = EfrDecoder(), spec = Spec(Psd.n)
+        return stride(from: 20000, through: x.count, by: 20000).flatMap { i -> [Reading] in let y = Array(x[max(0, i - 80000)..<i]); return d.push(y, Psd(y, spec), now: Double(i) / fs).reads }
     case "JT65", "JT9": let d = JtDecoder(mode); push = { d.push($0).read }
     case "WSPR": let d = WsprDecoder(); push = { d.push($0).read }
     case let m where m.hasPrefix("JS8"): let d = FtDecoder(m), t = Js8(); push = { d.frames($0).compactMap { t.add($0) } }

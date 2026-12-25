@@ -26,7 +26,7 @@ struct TimeStation {
     var name: String, kind: Kind
     var low: Float                                         // ampiezza che resta nei tratti abbassati
     var sym: [[Range<Int>]]                                // per simbolo, i tratti abbassati (centesimi di secondo)
-    var summer = false, byDay = false                      // ha l'ora legale; la data è il giorno dell'anno
+    var summer = false, byDay = false, now = false                      // ha l'ora legale; la data è il giorno dell'anno; si nomina il minuto in corso
     var code: (_ t: Int, _ dst: Bool, _ strict: Bool) -> [UInt8]   // 60 maschere di simboli ammessi; 0 = qualsiasi cosa. `strict` falso: senza parità né dati ridondanti
     var zone: (Bool) -> String
 
@@ -64,7 +64,7 @@ struct TimeStation {
                 for (i, v) in [y, md, c.week % 7, hm].enumerated() { m[54 + i] = strict ? (odd(v) == 0 ? 8 : 2) : 10 }
                 m[58] = dst ? 8 : 2; return m
             }, zone: { $0 ? "BST" : "GMT" }),
-            TimeStation(name: "WWVB", kind: .ampl, low: 0.14, sym: [[0..<20], [0..<50], [0..<80]], byDay: true, code: { t, _, strict in
+            TimeStation(name: "WWVB", kind: .ampl, low: 0.14, sym: [[0..<20], [0..<50], [0..<80]], byDay: true, now: true, code: { t, _, strict in
                 let c = Civil(t); var m = [UInt8](repeating: 1, count: 60)
                 msb(&m, 1, 8, (c.mi / 10) << 5 | c.mi % 10); msb(&m, 12, 7, (c.h / 10) << 5 | c.h % 10)
                 let n = c.ofYear; msb(&m, 22, 12, (n / 100) << 10 | (n / 10 % 10) << 5 | n % 10)
@@ -73,7 +73,7 @@ struct TimeStation {
                 for i in [0, 9, 19, 29, 39, 49, 59] { m[i] = 4 }
                 return m
             }, zone: { _ in "UTC" }),
-            TimeStation(name: "JJY", kind: .ampl, low: 0.1, sym: [[80..<100], [50..<100], [20..<100]], byDay: true, code: { t, _, strict in
+            TimeStation(name: "JJY", kind: .ampl, low: 0.1, sym: [[80..<100], [50..<100], [20..<100]], byDay: true, now: true, code: { t, _, strict in
                 let c = Civil(t); var m = [UInt8](repeating: 1, count: 60); let n = c.ofYear
                 msb(&m, 1, 8, (c.mi / 10) << 5 | c.mi % 10); msb(&m, 12, 7, (c.h / 10) << 5 | c.h % 10)
                 msb(&m, 22, 12, (n / 100) << 10 | (n / 10 % 10) << 5 | n % 10)
@@ -87,7 +87,7 @@ struct TimeStation {
                 return m
             }, zone: { _ in "JST" }),
             // tre volte al minuto; due bit al secondo
-            TimeStation(name: "BPC", kind: .ampl, low: 0.32, sym: [[0..<10], [0..<20], [0..<30], [0..<40], []], code: { t, _, strict in
+            TimeStation(name: "BPC", kind: .ampl, low: 0.32, sym: [[0..<10], [0..<20], [0..<30], [0..<40], []], now: true, code: { t, _, strict in
                 let c = Civil(t); var m = [UInt8](repeating: 1, count: 60)
                 for f in 0..<3 {
                     let w = c.week, h = c.h % 12, y = c.y % 100
@@ -127,7 +127,7 @@ struct TimeStation {
 /// La frequenza non si conosce: si prova ogni portante ferma e decide la struttura del codice.
 /// Per ogni secondo si calcola quanto è verosimile ciascun simbolo; l'ora è quella che spiega meglio tutti i secondi in memoria.
 final class TimeCodes {
-    struct Found { var station: Int, f: Double, tick: Double, first: Int, fit: Double, ll: [[Float]] }   // `tick`: istante del secondo 0 di `ll`; `first`: posto nel minuto di quel secondo
+    struct Found { var sure = true; var station: Int, f: Double, tick: Double, first: Int, fit: Double, ll: [[Float]] }   // `tick`: istante del secondo 0 di `ll`; `first`: posto nel minuto di quel secondo
     struct Told { var t: Int, dst: Bool, margin: Float, notes: [String], at: Double }
     static let hop = 80
     private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], count = 0
@@ -139,7 +139,8 @@ final class TimeCodes {
         tried.removeAll { now - $0.at > (now < 90 ? 11 : 45) }; locks.removeAll { now - $0.last > 60 }
         var todo = locks.map(\.f), fresh = 0
         for k in (psd.bin(120)..<psd.bin(3500)).filter({ psd.p[$0] > 3.5 * psd.floor[$0] && psd.p[$0] >= psd.p[$0 - 1] && psd.p[$0] > psd.p[$0 + 1] }).sorted(by: { psd.p[$0] > psd.p[$1] }).prefix(24) where fresh < 2 {
-            let f = Double(k) * psd.hz; if todo.contains(where: { abs($0 - f) < 9 }) || tried.contains(where: { abs($0.f - f) < 5 }) { continue }
+            let f = Double(k) * psd.hz; if locks.contains(where: { abs($0.f - f) < 340 && TimeStation.all[$0.station].kind == .tones }) { continue }     // le note dell'RBU, ai lati della portante
+            if todo.contains(where: { abs($0 - f) < 9 }) || tried.contains(where: { abs($0.f - f) < 5 }) { continue }
             // intorno non ci devono essere note più forti della portante
             guard Double(psd.p[k]) > 2 * max(psd.avg(f - 40, f - 12), psd.avg(f + 12, f + 40)) else { continue }
             todo.append(f); tried.append((f, now)); fresh += 1
@@ -149,11 +150,13 @@ final class TimeCodes {
             let lock = locks.firstIndex { $0.f == f0 }
             guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }) else { continue }
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
+            var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: r.sure ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)
+            if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
+            guard r.sure else { continue }
             if let i = lock { locks[i].last = now; locks[i].f = r.f } else { locks.append((r.f, r.station, now, -1)) }
             let me = locks.firstIndex { $0.f == r.f }!
-            var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: .verified, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6); hits.append(h)
             // si legge quando un minuto si è appena chiuso
-            let close = r.ll.indices.last { (r.first + $0) % 60 == 59 }
+            let close = !r.sure ? nil : r.ll.indices.last { (r.first + $0) % 60 == 59 }
             guard let c = close, c >= 57 else { continue }
             let at = end + r.tick + Double(c + 1); guard at - locks[me].told > 30, let a = Self.time(r, upTo: c) else { continue }
             locks[me].told = at; count += 1
@@ -176,16 +179,15 @@ final class TimeCodes {
             let d = Double(atan2(z.im, z.re)) / Double(lag); f += d * 100 / (2 * .pi)
             for i in b.indices { let a = d * Double(i); b[i] = b[i] * C(re: Float(cos(a)), im: Float(-sin(a))) }
         }
-        var best: Found?, bestScore: Float = 0, second: Float = 0
-        for s in TimeStation.all.indices where only == nil || only == s {
-            guard let r = align(b, x, f, s, psd) else { continue }
-            if r.score > bestScore { second = bestScore; bestScore = r.score; best = r.found } else { second = max(second, r.score) }
-        }
-        guard let r = best, only != nil || bestScore > second + 12 else { return nil }
-        return r
+        let all = TimeStation.all, q = all.indices.compactMap { only == nil || only == $0 ? align(b, x, f, $0, psd) : nil }
+        // note e fase non si imitano per caso; i codici d'ampiezza invece si somigliano, e vince quello che spiega più energia
+        for k in [TimeStation.Kind.tones, .phase] { if let r = q.first(where: { all[$0.found.station].kind == k }) { return r.good ? r.found : nil } }
+        guard let r = q.max(by: { $0.energy < $1.energy }), r.good, let noise = q.map(\.noise).min(),
+              !q.contains(where: { $0.found.station != r.found.station && $0.energy > r.energy - 7 * noise }) else { return nil }
+        return r.found
     }
-    private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd) -> (found: Found, score: Float)? {
-        let s = TimeStation.all[si], n = b.count, late = 0
+    private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd) -> (found: Found, energy: Float, noise: Float, good: Bool)? {
+        let s = TimeStation.all[si], n = b.count
         var gain: (_ at: Int) -> [Float]                // energia spiegata da ogni simbolo in più della portante ferma
         var noise: Float = 1, width = 100
         let ns = s.sym.count
@@ -217,6 +219,7 @@ final class TimeCodes {
             }
         case .tones:
             // le note a 100 e 312,5 Hz devono emergere ai due lati della portante
+            if dbg { print("RBU?", f, [-312.5, -100, 100, 312.5].map { d in psd.avg(f + d - 8, f + d + 8) / Double(psd.floor[psd.bin(f + d)]) }) }
             guard f > 420, f < 3100, [100, 312.5].allSatisfy({ d in [f - d, f + d].allSatisfy { psd.avg($0 - 8, $0 + 8) > 2 * Double(psd.floor[psd.bin($0)]) } }) else { return nil }
             let w = [Float](repeating: 1 / 640, count: 640), t = [-312.5, 312.5, -100, 100].map { baseband(x, f + $0, w, step: hop).map(\.mag2) }, m = t[0].count
             let one = (0..<m).map { t[0][$0] + t[1][$0] }, zero = (0..<m).map { t[2][$0] + t[3][$0] }
@@ -238,31 +241,35 @@ final class TimeCodes {
         noise = max(top.r / Float(secs * width), 1e-20)
         // troppo poco guadagno: rumore, o una portante e basta
         let each = top.g / noise / Float(secs)
-        guard each > (s.kind == .tones ? 12 : 3.5) else { return nil }
+        if dbg { print(s.name, Int(f), "g", top.g, "r", top.r, "each", each, "p", top.p, secs) }
+        guard each > (s.kind == .tones ? 12 : 2.5) else { return nil }
         if s.kind == .tones { noise = max(top.r, 0.02 * top.g) / Float(secs * 10) }
         var start = (from + top.p) % 100; if start < 10 { start += 100 }
         var ll: [[Float]] = []
         for a in stride(from: start, through: n - 101, by: 100) { ll.append(gain(a)[0..<ns].map { $0 / noise }) }
         // se nell'audio c'è stato un buco, il ritmo di prima non torna: si tiene solo il tratto buono
-        let mean = each; var keep = ll.count
+        let mean = top.g / noise / Float(secs); var keep = ll.count
         while keep > 0 { let a = max(0, keep - 15), m = ll[a..<keep].reduce(Float(0)) { $0 + $1.max()! } / Float(keep - a); if m < 0.35 * mean, keep < ll.count { break }; keep = a }
         let cut = keep; if cut > 0 { ll.removeFirst(cut) }
         guard ll.count >= 20 else { return nil }
         // posto nel minuto
         let fix = TimeStation.fixed[si]; var rank: [(Float, Int)] = []
-        for m in 0..<60 { var t: Float = 0; for (i, l) in ll.enumerated() { t += pick(l, fix[(m + i) % 60]) }; rank.append((t, m)) }
+        // un codice che ammette più simboli segue meglio anche il rumore: ogni libertà si paga
+        let cost = (0...8).map { Float(log(Double(max(1, $0)))) }
+        for m in 0..<60 { var t: Float = 0; for (i, l) in ll.enumerated() { let q = fix[(m + i) % 60]; t += pick(l, q) - cost[q == 0 ? ns : q.nonzeroBitCount] }; rank.append((t, m)) }
         rank.sort { $0.0 > $1.0 }
-        let ideal = ll.reduce(Float(0)) { $0 + $1.max()! }, miss = ideal - rank[0].0
-        // quasi ogni secondo deve stare in ciò che il codice permette, e nessun altro posto deve andare altrettanto bene
-        guard miss < 0.04 * ideal + 0.3 * Float(ll.count), rank[0].0 > rank[1].0 + 6 else { return nil }
+        let ideal = ll.reduce(Float(0)) { $0 + $1.max()! }, miss = ideal - ll.enumerated().reduce(Float(0)) { $0 + pick($1.element, fix[(rank[0].1 + $1.offset) % 60]) }
+        // quasi ogni secondo deve stare in ciò che il codice permette
+        var good = each > 3.5 && miss < 0.04 * ideal + 0.3 * Float(ll.count)
         let hard = ll.enumerated().filter { i, l in let q = fix[(rank[0].1 + i) % 60]; return q == 0 || q >> UInt8(l.indices.max { l[$0] < l[$1] }!) & 1 == 1 }.count
-        guard Double(hard) > 0.8 * Double(ll.count) else { return nil }
+        if Double(hard) < 0.8 * Double(ll.count) { good = false }
         // devono comparire simboli diversi: un impulso uguale ogni secondo non è un codice
         var seen = [Int](repeating: 0, count: ns); for l in ll { seen[l.indices.max { l[$0] < l[$1] }!] += 1 }
-        guard seen.filter({ $0 > ll.count / 12 }).count >= 2 else { return nil }
-        // e la forma del secondo dev'essere quella: più secondi netti che incerti
-        let tick = (Double(start + 100 * cut) * Double(hop) + Double(hop) + Double(late)) / FS
-        return (Found(station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0)
+        if s.kind == .tones ? seen[1...].reduce(0, +) < 4 : seen.filter({ $0 > ll.count / 12 }).count < 2 { good = false }
+        if dbg { print(s.name, "miss", miss / ideal, miss / Float(ll.count), "hard", hard, ll.count, seen, "margine", rank[0].0 - rank[1].0, good, "posto", rank[0].1, "energia/rumore", rank[0].0) }
+        let tick = (Double(start + 100 * cut) * Double(hop) + Double(hop)) / FS
+        // se più posti nel minuto vanno ugualmente bene si sa la stazione ma non ancora l'ora
+        return (Found(sure: rank[0].0 > rank[1].0 + 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
     }
     /// Il migliore fra i simboli ammessi. Dove il codice non dice nulla non c'è né premio né castigo.
     @inline(__always) private static func pick(_ l: [Float], _ m: UInt8) -> Float {
@@ -292,11 +299,15 @@ final class TimeCodes {
             var a: [(Int, Move)] = [(60, { var u = v; u.mi = $0; return u }), (24, { var u = v; u.h = $0; return u })]
             if s.byDay { a.append((366, { let y = Civil.day(v.y, 1, 1) + $0, u = Civil(y * 1440 + v.h * 60 + v.mi); return u.y == v.y ? u : nil })) }
             else { a.append((31, { var u = v; u.d = $0 + 1; return u })); a.append((12, { var u = v; u.mo = $0 + 1; return u })) }
-            a.append((100, { var u = v; u.y = 2000 + $0; return u }))
+            a.append((100, { i in
+                if s.byDay { let u = Civil((Civil.day(2000 + i, 1, 1) + v.ofYear - 1) * 1440 + v.h * 60 + v.mi); return u.y == 2000 + i ? u : nil }
+                var u = v; u.y = 2000 + i; return u
+            }))
             return a
         }
-        // `t` è il minuto del secondo `c`; la ricerca lavora sul minuto annunciato, che comincia dopo
-        func value(_ u: Civil, _ d: Bool, _ strict: Bool) -> Float { score(u.t - 1, d, strict) }
+        // la ricerca lavora sul minuto che il codice nomina: quello in corso o quello che viene
+        let lead = s.now ? 0 : 1
+        func value(_ u: Civil, _ d: Bool, _ strict: Bool) -> Float { score(u.t - lead, d, strict) }
         // giorni che non esistono (31 aprile) scivolano al mese dopo: per la ricerca sciolta si parte da un mese lungo
         var tops: [[Int]] = []
         for round in 0..<3 {
@@ -304,7 +315,7 @@ final class TimeCodes {
             for k in 0..<moves(v).count {
                 let (n, f) = moves(v)[k]; var q: [(Float, Int)] = []
                 for i in 0..<n { if let u = f(i) { q.append((value(u, dst, false), i)) } }
-                q.sort { $0.0 > $1.0 }; v = f(q[0].1)!; tops.append(q.prefix(3).map(\.1))
+                q.sort { $0.0 > $1.0 }; v = f(q[0].1)!; tops.append(q.enumerated().filter { $0.offset < 3 || $0.offset < 30 && $0.element.0 > q[0].0 - 12 }.map { $0.element.1 })
             }
             if s.summer { dst = value(v, true, false) > value(v, false, false) }
             if round > 0, !s.byDay, v.d > Civil.month(v.y, v.mo) { v.d = 28 }
@@ -334,9 +345,11 @@ final class TimeCodes {
         case "WWVB":
             let a = on(57, 2, 1), b = on(58, 2, 1); notes.append(a && b ? "ora legale negli USA" : a ? "oggi negli USA comincia l'ora legale" : b ? "oggi negli USA finisce l'ora legale" : "ora solare negli USA")
             if on(56, 2, 1) { notes.append("secondo intercalare a fine mese") }
-        case "JJY": if Civil(best.1 - 1).mi % 30 != 15, on(53, 2, 1) { notes.append("secondo intercalare a fine mese") }
+        case "JJY": if Civil(best.1).mi % 30 != 15, on(53, 2, 1) { notes.append("secondo intercalare a fine mese") }
         default: break
         }
-        return Told(t: best.1, dst: best.2, margin: margin, notes: notes, at: 0)
+        return Told(t: best.1 + 1 - lead, dst: best.2, margin: margin, notes: notes, at: 0)
     }
 }
+
+let dbg = ProcessInfo.processInfo.environment["LF"] != nil
