@@ -35,6 +35,7 @@ public final class ModeDetector {
     private var live: [LiveText] = [], liveCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder()
+    private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), ticks = TickFinder()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -136,6 +137,15 @@ public final class ModeDetector {
             var h = Hit(mode: "ALE 2G", lo: r[0].freq - 1000, hi: r[0].freq + 1000, certainty: .verified, score: 2, detail: "indirizzi letti"); h.snr = psd.snr(h.lo, h.hi)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
+        // Packet, SELCAL e CHU: chi legge dà anche il nome, certo
+        let named = { (r: [Reading], w: (Reading) -> (String, Double, Double, String)) in
+            for m in r { let (n, lo, hi, d) = w(m); var h = Hit(mode: n, lo: lo, hi: hi, certainty: .verified, score: 2, detail: d); h.snr = psd.snr(lo, hi); add([h]) }
+            lock.lock(); reads += r; lock.unlock()
+        }
+        jobs.append { named(self.packet.push(new, now: self.time)) { r in let w = r.mode == "Packet 300" ? 250.0 : 700; return (r.mode, r.freq - w, r.freq + w, "CRC corretto") } }
+        jobs.append { named(self.selcal.push(new, now: self.time)) { r in ("SELCAL", 300, 1600, "chiamata selettiva aeronautica") } }
+        jobs.append { named(self.chu.push(new, now: self.time)) { r in ("Segnale orario", r.freq - 150, r.freq + 150, "CHU, codice orario letto") } }
+        jobs.append { add(self.ticks.push(new)) }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
