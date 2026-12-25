@@ -18,6 +18,7 @@ func readBench() {
         }
         exit(0)
     }
+    modemBench()                    // MIL-110, STANAG 8 fasi, PACTOR, SITOR-A: in GenModem.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
     if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }

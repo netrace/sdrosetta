@@ -90,37 +90,46 @@ final class HalfSymbols {
     }
 }
 
+/// Trama per l'equalizzatore: `known` = valore del simbolo dove è noto; `rot` = rimescolamento da togliere ai dati.
+struct SymbolFrame {
+    let known: [C?], rot: [C]
+    static let stanag = SymbolFrame(known: (0..<256).map { m in m < 80 ? C(re: Stanag.sync[m]) : Stanag.isKnown(m) ? Stanag.turn(Stanag.scramble[m - 80]) : nil },
+                                    rot: (0..<256).map { $0 < 80 ? C(re: 1) : Stanag.turn(Stanag.scramble[$0 - 80]) })
+}
 /// Equalizzatore a decisione retroazionata (RLS), addestrato dai simboli noti di ogni trama.
 final class StanagDemod {
-    private static let F = 21, D = 4, N = 25, lam: Float = 0.997
-    private let M: Int
-    private var r: [C], n = 0, scale: Float
+    private static let F = 21, D = 4, N = 25
+    private let M: Int, lam: Float
+    private let frame: (Int) -> SymbolFrame
+    private var r: [C], n = 0, turn = 0, scale: Float
     private var h = [C](repeating: C(), count: N), P = [C](repeating: C(), count: N * N), u = [C](repeating: C(), count: N), k = [C](repeating: C(), count: N), past = [C](repeating: C(), count: D)
     private var phase: Float = 0, dphase: Float = 0, seed: UInt32 = 1
     private(set) var noise: Float = 0.5
     /// `r` comincia a inizio trama. `M` = fasi usate per le decisioni; 0 = si impara solo dai simboli noti.
-    init(_ r: [C], _ M: Int) {
-        self.M = M; self.r = [C](repeating: C(), count: Self.F / 2 + 2) + r
+    init(_ r: [C], _ M: Int, lam: Float = 0.997, frame: @escaping (Int) -> SymbolFrame = { _ in .stanag }) {
+        self.M = M; self.frame = frame; self.lam = lam; self.r = [C](repeating: C(), count: Self.F / 2 + 2) + r
         scale = 1 / max(r.map { $0.mag2 }.reduce(0, +) / Float(max(1, r.count)), 1e-20).squareRoot()
         loosen()
     }
     private func loosen() { for i in P.indices { P[i] = C() }; for i in 0..<Self.N { P[i * Self.N + i].re = 10 } }
     private func dither() -> Float { seed = seed &* 1664525 &+ 1013904223; return (Float(seed >> 8) / Float(1 << 24) - 0.5) * 0.3 }
 
-    /// Simboli dei dati senza rimescolamento, 128 per trama, solo trame intere.
+    /// Simboli dei dati senza rimescolamento (128 per trama nel 4285), solo trame intere.
     func push(_ new: [C]) -> [(z: C, noise: Float)] {
         r += new
-        let F = Self.F, D = Self.D, N = Self.N, lam = Self.lam
+        let F = Self.F, D = Self.D, N = Self.N, lam = self.lam
         var out: [(z: C, noise: Float)] = [], o = 2
-        while o + 2 * 256 + F + 2 <= r.count {
-            let pw = r[o..<o + 512].reduce(Float(0)) { $0 + $1.mag2 } / 512; scale = 0.8 * scale + 0.2 / max(pw, 1e-20).squareRoot()
-            for m in 0..<256 {
-                let rot = m < 80 ? C(re: 1) : Stanag.turn(Stanag.scramble[m - 80]), c = cos(phase) * scale, s = -sin(phase) * scale
+        while true {
+            let f = frame(turn), len = f.rot.count; guard o + 2 * len + F + 2 <= r.count else { break }
+            turn += 1
+            let pw = r[o..<o + 2 * len].reduce(Float(0)) { $0 + $1.mag2 } / Float(2 * len); scale = turn == 1 ? 1 / max(pw, 1e-20).squareRoot() : 0.8 * scale + 0.2 / max(pw, 1e-20).squareRoot()
+            for m in 0..<len {
+                let rot = f.rot[m], c = cos(phase) * scale, s = -sin(phase) * scale
                 for i in 0..<F { u[i] = r[o + 2 * m + i] * C(re: c, im: s) + C(re: dither(), im: dither()) }
                 for i in 0..<D { u[F + i] = past[i] }
                 var z = C(); for i in 0..<N { z = z + h[i].conj * u[i] }
                 var d: C, learn = true
-                if Stanag.isKnown(m) { d = m < 80 ? C(re: Stanag.sync[m]) : rot }
+                if let k = f.known[m] { d = k }
                 else {
                     let y = z * rot.conj; out.append((y, noise)); learn = M > 0
                     if learn { let q = Float(M), a = (atan2(y.im, y.re) / (2 * .pi) * q).rounded() / q * 2 * .pi; d = C(re: cos(a), im: sin(a)) * rot } else { d = z }
@@ -141,7 +150,7 @@ final class StanagDemod {
                     for j in i..<N { let v = ki * k[j].conj, c = C(re: (P[i * N + j].re - v.re) * il, im: i == j ? 0 : (P[i * N + j].im - v.im) * il); P[i * N + j] = c; P[j * N + i] = c.conj }
                 }
             }
-            o += 512
+            o += 2 * len
             // gli orologi non sono uguali: quando il segnale scivola nel filtro si sposta la lettura di mezzo simbolo
             var g: Float = 0, w: Float = 0; for i in 0..<F { let v = h[i].mag2; g += v * Float(i - F / 2); w += v }
             if n > 2560, w > 0, abs(g / w) > 3 {
@@ -156,10 +165,16 @@ final class StanagDemod {
 
 /// Legge di continuo uno STANAG 4285: trova da solo velocità e intercalatore, poi mostra il testo o dice che cosa passa.
 final class StanagReader {
-    struct Plan { let bits: Int, step: Int, rep: Int, rate: Int, long: Bool }
-    /// 8 fasi (2400 e 3600 bit/s) non si leggono ancora.
+    /// `step` 0 = senza correzione né intercalatore; `cut` = un bit su quattro non è trasmesso (codice 2/3).
+    struct Plan { let bits: Int, step: Int, rep: Int, rate: Int, long: Bool; var cut = false; var raw: Bool { step == 0 } }
+    /// 2400 bit/s: la soppressione del secondo T2 avviene all'uscita dell'intercalatore, come in MIL-STD-188-110, 5.3.2.3.3 a.
     static let plans: [Plan] = [(1, 12, 1, 600, true), (1, 1, 1, 600, false), (1, 12, 2, 300, true), (1, 1, 2, 300, false), (1, 12, 4, 150, true), (1, 1, 4, 150, false), (1, 12, 8, 75, true), (1, 1, 8, 75, false), (2, 24, 1, 1200, true), (2, 2, 1, 1200, false)]
-        .map { Plan(bits: $0.0, step: $0.1, rep: $0.2, rate: $0.3, long: $0.4) }
+        .map { Plan(bits: $0.0, step: $0.1, rep: $0.2, rate: $0.3, long: $0.4) } + [Plan(bits: 3, step: 48, rep: 1, rate: 2400, long: true, cut: true), Plan(bits: 3, step: 4, rep: 1, rate: 2400, long: false, cut: true)]
+        + (1...3).map { Plan(bits: $0, step: 0, rep: 1, rate: 1200 * $0, long: false) }
+    /// Tre bit → ottavi di giro: 001 000 010 011 111 110 100 101 in giro dal simbolo 0.
+    static let tribit = [1, 0, 2, 3, 6, 7, 5, 4]
+    /// Rimette uno zero al posto dei bit soppressi.
+    static func patch(_ s: [Float], _ p: Plan) -> [Float] { p.cut ? stride(from: 0, through: s.count - 3, by: 3).flatMap { [s[$0], s[$0 + 1], s[$0 + 2], 0] } : s }
     let id: Int
     private(set) var hz = 0.0, plan: Plan?, over = false, detail = "modem PSK 2400 baud, trama riscontrata", text = ""
     private var half: HalfSymbols, wait: [C] = [], demod: StanagDemod?, tryAt = 0, soft: [Float] = [], coded: [Float] = [], bits: [UInt8] = [], badFor = 0
@@ -191,12 +206,15 @@ final class StanagReader {
 
     static func bitsOf(_ z: C, _ noise: Float, _ n: Int) -> [Float] {
         let w = 1 / max(noise, 0.03)
+        if n == 3 { return Mil110.soft(z, noise, 3, tribit) }
         // 00 → 0°, 01 → 90°, 11 → 180°, 10 → 270°
         return n == 1 ? [-z.re * w] : [-(z.re + z.im) * w, (z.im - z.re) * w]
     }
     private func take(_ s: [(z: C, noise: Float)]) {
         guard let p = plan else { return }
-        for v in s { soft += Self.bitsOf(v.z, v.noise, p.bits) }
+        let n = s.flatMap { Self.bitsOf($0.z, $0.noise, p.bits) }
+        if p.raw { bits += n.map { $0 > 0 ? 1 : 0 }; return }
+        soft += Self.patch(n, p)
         let u = Stanag.unweave(soft, step: p.step); guard !u.isEmpty else { return }
         soft.removeFirst(u.count); coded += Self.fold(u, p.rep)
     }
@@ -211,27 +229,34 @@ final class StanagReader {
         let see = StanagDemod(wait, 0).push([]).dropFirst(128 * 8).map { $0.z.unit }; guard see.count > 128 * 20 else { return }
         func moment(_ p: Int) -> Float { var s = C(); for v in see { var w = v; for _ in 1..<p { w = w * v }; s = s + w }; return s.mag / Float(see.count) }
         let n = moment(2) > 0.25 ? 1 : moment(4) > 0.2 ? 2 : 3
-        guard n < 3 else { if see.count > 128 * 90 { detail = "8 fasi o segnale debole: contenuto non leggibile" }; return }
-        let d = StanagDemod(wait, 2 * n), z = d.push([]), s = z.flatMap { Self.bitsOf($0.z, $0.noise, n) }
+        if n == 3, see.count > 128 * 90 { detail = moment(8) > 0.12 ? "8 fasi, codice non riconosciuto: contenuto non leggibile" : "segnale debole: contenuto non leggibile" }
+        let d = StanagDemod(wait, 1 << n), z = d.push([]), s = z.flatMap { Self.bitsOf($0.z, $0.noise, n) }
         var best: (fit: Float, plan: Plan)?, second: Float = 0
-        for p in Self.plans where p.bits == n {
+        for p in Self.plans where p.bits == n && !p.raw {
             // la partenza dell'equalizzatore non conta
-            let c = Self.fold(Stanag.unweave(Array(s.dropFirst(256)), step: p.step), p.rep); guard c.count > 600 else { continue }
+            let c = Self.fold(Stanag.unweave(Self.patch(Array(s.dropFirst(n == 3 ? 768 : 256)), p), step: p.step), p.rep); guard c.count > 600 else { continue }
             let v = Stanag.viterbi(Array(c.suffix(4000))), ones = v.bits.reduce(0) { $0 + Int($1) }
             // tutti uguali: è a riposo, e così ogni velocità va bene
             guard ones > v.bits.count / 50, ones < v.bits.count * 49 / 50 else { continue }
             if v.fit > best?.fit ?? 0 { second = best?.fit ?? 0; best = (v.fit, p) } else { second = max(second, v.fit) }
         }
-        guard let b = best, b.fit > 0.94, b.fit - second > 0.02 else { return }
+        guard let b = best, b.fit > 0.94, b.fit - second > 0.02 else {
+            // senza correzione non c'è codice da controllare: vale solo se i bit, così come sono, danno caratteri o il sincronismo di una cifra
+            guard let p = Self.plans.first(where: { $0.bits == n && $0.raw }), s.count > 6000 else { return }
+            let (what, _) = StanagText.read(s.dropFirst(256 * n).map { $0 > 0 ? 1 : 0 }); guard ["telescrivente", "ASCII", "cifrato"].contains(where: { what.hasPrefix($0) }) else { return }
+            plan = p; demod = d; wait = []; take(z); read(); return
+        }
         plan = b.plan; demod = d; wait = []; take(z); read()
     }
     private func read() {
-        guard let p = plan, coded.count > 400 else { return }
+        guard let p = plan else { return }
+        defer { if bits.count > 40_000 { bits.removeFirst(bits.count - 30_000) } }
+        if p.raw { let (what, t) = StanagText.read(bits); text = String(t.suffix(4000)); detail = "\(p.rate) bit/s senza correzione" + (what.isEmpty ? "" : ", " + what); return }
+        guard coded.count > 400 else { return }
         // si decodifica con un po' di passato e si tengono i bit lontani dalla fine
         let v = Stanag.viterbi(coded), from = bits.isEmpty ? 0 : 100, to = v.bits.count - 60
         guard to > from else { return }
         bits += v.bits[from..<to]; coded.removeFirst(2 * (to - 100))
-        if bits.count > 40_000 { bits.removeFirst(bits.count - 30_000) }
         let (what, t) = StanagText.read(bits)
         text = String(t.suffix(4000)); detail = "\(p.rate) bit/s, intercalatore \(p.long ? "lungo" : "corto")" + (what.isEmpty ? "" : ", " + what)
     }
@@ -282,6 +307,8 @@ enum StanagText {
     static func keyed(_ b: [UInt8]) -> Int? {
         for p in [7, 8] { for o in 0..<p {
             let s = stride(from: o, to: b.count, by: p).map { b[$0] }; guard s.count > 100 else { continue }
+            // bit quasi tutti uguali seguono qualunque registro: il KW-46 è equilibrato
+            let ones = s.reduce(0) { $0 + Int($1) }; guard ones * 10 > s.count * 3, ones * 10 < s.count * 7 else { continue }
             for lag in [3, 28] { let n = s.count - 31, hit = (31..<s.count).filter { s[$0] == s[$0 - lag] ^ s[$0 - 31] }.count; if Double(hit) > 0.85 * Double(n) { return p } }
         } }
         return nil
@@ -292,12 +319,14 @@ public enum StanagProbe {
     public static func make(_ bits: [UInt8], plan k: Int, fc: Double) -> [Float] {
         let p = StanagReader.plans[k]; var reg = 0, c: [UInt8] = []
         for b in bits { reg = (reg << 1 | Int(b)) & 127; let q = [UInt8((reg & 0x6d).nonzeroBitCount & 1), UInt8((reg & 0x4f).nonzeroBitCount & 1)]; for _ in 0..<p.rep { c += q } }
+        if p.raw { c = bits }
         let rounds = c.count / 32; var o = [UInt8](repeating: 0, count: (rounds + 31 * p.step) * 32)
         for t in 0..<rounds { for j in 0..<32 { let row = 9 * j % 32; o[(t + row * p.step) * 32 + row] = c[t * 32 + j] } }
+        if p.raw { o = c }; if p.cut { o = o.indices.filter { $0 % 4 != 3 }.map { o[$0] } }
         var sym: [C] = [], i = 0
         while i + 128 * p.bits <= o.count { for m in 0..<256 {
             if m < 80 { sym.append(C(re: Stanag.sync[m])); continue }
-            var d = 0; if !Stanag.isKnown(m) { d = p.bits == 1 ? Int(o[i]) * 4 : [0, 2, 6, 4][Int(o[i]) * 2 + Int(o[i + 1])]; i += p.bits }
+            var d = 0; if !Stanag.isKnown(m) { d = p.bits == 3 ? StanagReader.tribit[Int(o[i]) * 4 + Int(o[i + 1]) * 2 + Int(o[i + 2])] : p.bits == 1 ? Int(o[i]) * 4 : [0, 2, 6, 4][Int(o[i]) * 2 + Int(o[i + 1])]; i += p.bits }
             sym.append(Stanag.turn(d + Stanag.scramble[m - 80]))
         } }
         return (0..<sym.count * 10 / 3).map { n in
@@ -311,13 +340,14 @@ public enum StanagProbe {
         let msg = "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG ", l = Array("\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0")
         var rng: UInt64 = 7; func u() -> Double { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (Double(rng >> 11) + 1) / 9007199254740994 }
         func noise() -> Float { Float((-2 * log(u())).squareRoot() * cos(2 * .pi * u())) }
-        for (k, p) in StanagReader.plans.enumerated() {
+        let only = CommandLine.arguments.firstIndex(of: "--fasi").flatMap { Int(CommandLine.arguments[$0 + 1]) }
+        for (k, p) in StanagReader.plans.enumerated() where only == nil || p.bits == only {
             let chars = p.rate * 60 / 7
             var b = [UInt8](repeating: 1, count: 20); for i in 0..<chars { let v = l.firstIndex(of: Array(msg)[i % msg.count])!; b.append(0); for j in 0..<5 { b.append(UInt8(v >> j & 1)) }; b.append(1) }
             let clean = make(b, plan: k, fc: 1735)
             // rumore misurato in 2500 Hz: potenza del segnale 0,02
-            var row = "\(p.rate) \(p.long ? "lungo" : "corto"):"
-            for snr in [20.0, 8, 4, 1, -2] {
+            var row = "\(p.rate) \(p.raw ? "nudo" : p.long ? "lungo" : "corto"):"
+            for snr in (p.bits == 3 ? [20.0, 15, 12, 10, 8] : [20.0, 8, 4, 1, -2]) {
                 let sg = Float((0.02 * 4000 / 2500 / pow(10, snr / 10)).squareRoot())
                 let x = clean.indices.map { i in clean[i] + (i > 12 ? 0.35 * clean[i - 12] : 0) + sg * noise() }
                 var t = ""; if let r = StanagReader(id: 0, audio: Array(x.prefix(80_000))) { for i in stride(from: 80_000, to: x.count, by: 20_000) { r.push(Array(x[i..<min(x.count, i + 20_000)])) }; t = r.text }
