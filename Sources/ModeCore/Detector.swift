@@ -32,7 +32,7 @@ public final class ModeDetector {
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
-    private var live: [LiveText] = [], liveCount = 0
+    private var live: [LiveText] = [], liveCount = 0, ended: [(Double, Double, Int)] = []
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder()
     private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
@@ -187,11 +187,15 @@ public final class ModeDetector {
                 let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia")
                 guard walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil else { continue }
                 let audio = recent(seconds: walsh ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
-                guard let o: LiveText = walsh ? OliviaReader(h, id: id, audio: audio, now: now) : ToneReader(h, id: id, audio: audio, now: now) else { continue }
+                guard let o: LiveText = walsh ? OliviaReader(h, id: id, audio: audio, now: now) : ToneReader.open(h, id: id, audio: ended.filter { $0.0 < h.hi && $0.1 > h.lo }.map { min(audio.count, max(0, now - $0.2)) }.min().map { Array(audio.suffix($0)) } ?? audio, now: now) else { continue }
                 live.append(o); liveCount += 1; if let r = o.push([]) { reads.append(r) }
             }
             // il lettore sa il nome esatto meglio del riconoscitore
             for i in hits.indices { if let o = live.first(where: { $0.mode != hits[i].mode && ToneReader.plan(hits[i].mode) != nil && $0.band.0 < hits[i].hi && $0.band.1 > hits[i].lo }) { hits[i].mode = o.mode; hits[i].certainty = .verified; hits[i].detail = "testo letto" } else if live.contains(where: { $0.mode == hits[i].mode }), ToneReader.plan(hits[i].mode) != nil { hits[i].certainty = .verified; hits[i].detail = "testo letto" } }
+            // i toni lenti di DominoEX e THOR ingannano JT9 e JT65, che non hanno un controllo d'errore
+            let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended
+            reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && slow.contains { $0.0 < r.freq + 20 && $0.1 > r.freq - 20 && Double($0.2) / FS > r.start + 8 } }
+            ended += live.compactMap { r in (r as? ToneReader).flatMap { $0.over ? ($0.band.0, $0.band.1, $0.end) : nil } }; if ended.count > 20 { ended.removeFirst(ended.count - 20) }
             live.removeAll { $0.over }
         }
         if onImage != nil {
@@ -357,7 +361,7 @@ public final class ModeDetector {
             if !signals[i].others.contains(where: { abs($0 - h.lo) < 10 }) { signals[i].others.append(h.lo) }
             signals[i].others.sort()
             let o = signals[i].hit
-            if h.snr > o.snr { signals[i].hit = h }
+            if !(h.snr <= o.snr) { signals[i].hit = h }
             let best = h.certainty > o.certainty ? h : o        // la certezza raggiunta non si perde
             signals[i].hit.certainty = best.certainty; signals[i].hit.detail = h.score == 2 ? h.detail : best.detail
         } else {

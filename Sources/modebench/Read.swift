@@ -21,6 +21,7 @@ func readBench() {
     lfBench()                       // sotto i 500 kHz, in GenLf.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
+    if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
     if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
     if let m = opt("--sens") { sensitivity(m); exit(0) }
