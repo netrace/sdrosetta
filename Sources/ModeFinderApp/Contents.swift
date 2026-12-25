@@ -250,7 +250,7 @@ struct SignalPage: View {
     var id: Int
     /// Modi che danno un messaggio per riga, nella pagina Messaggi.
     static func asMessages(_ m: String) -> Bool {
-        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
+        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
@@ -275,11 +275,18 @@ struct SignalPage: View {
                 if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
                 fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
             }
+            if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
             if Self.asMessages(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
         }
+    }
+    /// Che cosa trasmette di solito qui, se il KiwiSDR è vicino a una frequenza nota.
+    private func usually(_ h: Hit) -> String? {
+        guard model.onKiwi, let t = model.tuned else { return nil }
+        let l = KnownFrequency.near(t.radio(h.center) ?? t.kHz)
+        return l.isEmpty ? nil : l.map { core($0.name) }.joined(separator: " · ")
     }
     private func fact(_ k: String, _ v: String) -> some View { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
 }

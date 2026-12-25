@@ -132,7 +132,7 @@ final class SelcallHf {
         guard k == 2 || k == 3 else { return nil }
         var c = Call(from: digits(rest[0..<k]), to: to), d = Array(rest[k...])
         // un indirizzo tutto a zeri nella parte finale vale per molti
-        let whom = to.hasSuffix(n == 3 ? "000" : "000") ? "A tutti (\(to))" : to.hasSuffix("00") ? "Al gruppo \(to)" : "A \(to)"
+        let whom = to.hasSuffix("000") ? "A tutti (\(to))" : to.hasSuffix("00") ? "Al gruppo \(to)" : "A \(to)"
         var what: String
         switch d.first {
         case nil where end == 119: what = "EMERGENZA"

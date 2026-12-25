@@ -7,6 +7,8 @@ struct FtRow: Identifiable {
     var from: String?, grid: String?, checked = true
     var power: Int?, dt = 0.0            // solo WSPR: potenza dichiarata, anticipo o ritardo sul turno
     var cq: Bool { text.hasPrefix("CQ") || (mode.hasPrefix("JS8") && text.contains(": CQ")) }
+    /// Modi in cui il testo è una frase del motore, da tradurre.
+    static let written: Set<String> = ["Selcall HF", "IBP"]
     /// Il testo contiene il nominativo dell'utente.
     func calls(_ me: String?) -> Bool { me.map { m in text.split(whereSeparator: { $0 == " " || $0 == "<" || $0 == ">" }).contains { $0 == m } } ?? false }
 }
@@ -67,7 +69,7 @@ struct FtPanel: View {
         let me = r.calls(prefs.goodCall), land = r.from.flatMap(SpokenCalls.country).map(core)
         return HStack(spacing: 0) {
             Group { cells(r.when, r.snr.map { String(format: "%+d", $0) } ?? "", String(format: "%.0f", r.freq)) }.foregroundStyle(.secondary)
-            Text(r.text).foregroundStyle(r.cq ? Color.good : r.checked ? .primary : .secondary).fontWeight(r.cq || me ? .semibold : .regular).lineLimit(1).textSelection(.enabled)
+            Text(FtRow.written.contains(r.mode) ? core(r.text) : r.text).foregroundStyle(r.cq ? Color.good : r.checked ? .primary : .secondary).fontWeight(r.cq || me ? .semibold : .regular).lineLimit(1).textSelection(.enabled)
             if !r.checked { Text(tr(.uncertain)).font(.caption).foregroundStyle(Color.warn).padding(.leading, 8) }
             Spacer(minLength: 8)
             if let l = land { Text(l).font(.caption).foregroundStyle(.secondary).lineLimit(1) }

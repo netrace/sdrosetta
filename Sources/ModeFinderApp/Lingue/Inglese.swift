@@ -100,7 +100,7 @@ func inglese(_ k: T) -> String {
     case .message: "Message"
     case .uncertain: "uncertain"
     case .noMessages: "No messages"
-    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages appear here as they are read."
+    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages, selective calls and IBP beacons appear here as they are read."
     // testi
     case .textsNote: "received from digital modes and CW"
     case .receiving: "receiving"
@@ -166,7 +166,6 @@ func inglese(_ k: T) -> String {
     case .stepDown: "One Step Down"
     case .stepUp: "One Step Up"
     case .stepHelp: "Tuning step of the − and + buttons"
-    case .presets: "Presets"
     case .mode: "Mode"
     case .filter: "Filter"
     case .cwFilter: "800 Hz around the 700 Hz tone"
@@ -192,9 +191,21 @@ func inglese(_ k: T) -> String {
     case .badAnswer: "invalid answer"
     case .nowSilent: "not answering now"
     case .nowFull: "full now"
-    case .browserOnly: "accepts browsers only, not programs"
+    case .browserOnly: "this receiver accepts browsers only: choose another"
     case .nowFree: "%@ of %@ slots free now"
     case .maxApps: "(at most %@ for programs)"
+    // frequenze note
+    case .known: "Known Frequencies"
+    case .knownOpen: "Known Frequencies…"
+    case .knownSearch: "Search name, mode or kHz"
+    case .knownGroup: "Group"
+    case .knownAll: "All groups"
+    case .knownNote: "One click tunes the KiwiSDR to the right frequency and mode and starts listening. These are published frequencies: many stations transmit only at certain hours."
+    case .knownNone: "No frequencies"
+    case .knownNoneText: "Try other words or choose all groups."
+    case .knownTune: "Tune to %@ kHz %@"
+    case .usually: "Usually here: %@"
+    case .usuallyHelp: "A hint from the list of known frequencies, not an identification of the signal"
     // messaggi di errore
     case .audioError: "Audio error"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
@@ -273,15 +284,30 @@ let ingleseMotore = CoreWords([
     "Disco quasi pieno: non salvo altri spezzoni": "Disk almost full: no more clips are being saved", "Archivio pieno di spezzoni con nome tuo: non salvo altro": "The archive is full of clips you named: nothing else is being saved",
     "Indirizzo del KiwiSDR non valido": "Invalid KiwiSDR address", "non risponde": "no answer", "al rientro i posti sono occupati": "all slots were taken on reconnecting",
     "Questo KiwiSDR ha tutti i posti occupati: scegline un altro o riprova più tardi": "All slots on this KiwiSDR are taken: choose another or try again later",
+    "Questo KiwiSDR accetta solo il browser, non i programmi: è una scelta del gestore. Scegline un altro": "This KiwiSDR accepts browsers only, not programs: its owner chose so. Choose another",
     "Questo KiwiSDR chiede una password": "This KiwiSDR asks for a password", "Questo KiwiSDR rifiuta il collegamento: forse ne hai già uno aperto": "This KiwiSDR refuses the connection: you may already have one open",
     "Questo KiwiSDR è spento per manutenzione": "This KiwiSDR is down for maintenance", "Hai raggiunto il limite di tempo giornaliero di questo KiwiSDR": "You have reached this KiwiSDR's daily time limit",
     "Il KiwiSDR ha chiuso il collegamento per limite di tempo: premi Ascolta per riprendere": "The KiwiSDR closed the connection because of its time limit: press Listen to resume",
     "Questo KiwiSDR rimanda a un altro indirizzo non valido": "This KiwiSDR redirects to an invalid address", "Questo KiwiSDR rimanda di continuo ad altri indirizzi": "This KiwiSDR keeps redirecting to other addresses",
     // lingue del parlato
     "Italiano": "Italian", "Inglese": "English", "Francese": "French", "Spagnolo": "Spanish", "Tedesco": "German",
-    // frequenze preferite
-    "Packet e PACTOR": "Packet and PACTOR", "PACTOR e VARA": "PACTOR and VARA", "Aeronautica": "Aviation", "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET, voce": "VOLMET, voice", "Militari e tempo": "Military and time signals",
-    "RWM, segnale orario": "RWM, time signal", "Navali": "Maritime", "NAVTEX nazionale": "NAVTEX national", "Meteo": "Weather", "Fax DWD": "DWD fax", "RTTY DWD": "DWD RTTY",
+    // gruppi e nomi delle frequenze note
+    "Radioamatori": "Amateur radio", "Radiofari": "Beacons", "Segnali orari": "Time signals", "Onde lunghe": "Long wave", "Navi": "Maritime", "Aerei": "Aviation", "Meteo": "Weather", "Militari": "Military",
+    "SSTV e immagini": "SSTV and images", "Telegrafia a bassa potenza": "Low-power Morse", "Telegrafia lenta": "Slow Morse", "Voce a bassa potenza": "Low-power voice", "Emergenza radioamatori": "Amateur emergency traffic",
+    "Radiofari IBP": "IBP beacons", "DK0WCY, avvisi di aurora": "DK0WCY, aurora alerts", "Radiofari russi a una lettera": "Russian letter beacons",
+    "DCF77, Germania": "DCF77, Germany", "MSF, Regno Unito": "MSF, United Kingdom", "TDF, Francia": "TDF, France", "WWV, Stati Uniti": "WWV, United States",
+    "SAQ Grimeton, poche volte l'anno": "SAQ Grimeton, a few times a year", "Marina norvegese JXN": "Norwegian Navy JXN", "Marina francese HWU": "French Navy HWU", "Marina britannica": "Royal Navy", "Marina italiana ICV, Tavolara": "Italian Navy ICV, Tavolara",
+    "Marina tedesca DHO38": "German Navy DHO38", "Marina degli Stati Uniti, Islanda": "US Navy, Iceland", "Marina degli Stati Uniti, Niscemi": "US Navy, Niscemi", "Comandi alle reti elettriche (EFR)": "Power grid control (EFR)",
+    "Polskie Radio, Polonia": "Polskie Radio, Poland", "Radio Algerina, Chaîne 3": "Radio Algeria, Chaîne 3",
+    "NAVTEX internazionale": "NAVTEX international", "NAVTEX nazionale": "NAVTEX national", "NAVTEX in onde corte": "NAVTEX on short wave", "DSC, chiamate di soccorso": "DSC, distress calls", "Soccorso in mare, voce": "Distress at sea, voice", "Avvisi ai naviganti in SITOR": "SITOR maritime safety information",
+    "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET Shannon, voce": "VOLMET Shannon, voice", "VOLMET RAF, voce": "VOLMET RAF, voice", "VOLMET Russia, voce": "VOLMET Russia, voice", "Rotte atlantiche, voce": "North Atlantic routes, voice", "Ricerca e soccorso, voce": "Search and rescue, voice",
+    "Fax DWD, Amburgo": "DWD fax, Hamburg", "Fax Northwood, Regno Unito": "Northwood fax, United Kingdom", "Fax Atene": "Athens fax", "Fax Boston": "Boston fax", "RTTY DWD, Amburgo": "DWD RTTY, Hamburg",
+    "ALE radioamatori": "ALE amateur radio", "ALE aeronautica USA": "ALE US Air Force", "Aeronautica USA (HFGCS), voce": "US Air Force (HFGCS), voice", "UVB-76, il ronzio russo": "UVB-76, the Russian Buzzer", "STANAG 4285, marina francese": "STANAG 4285, French Navy", "RTTY, marina olandese": "RTTY, Dutch Navy",
+    // Selcall HF e radiofari IBP
+    "chiamata selettiva letta": "selective call read", "catena di radiofari, passo di dieci secondi riscontrato": "beacon chain, ten-second steps confirmed",
+    "chiamata": "call", "prova di canale": "channel test", "fine collegamento": "end of contact", "chiede la posizione": "asks for position", "chiede lo stato della radio": "asks for radio status", "comando di blocco della radio": "radio lock command",
+    "chiamata telefonica": "telephone call", "messaggio in codice": "coded message", "posizione in codice": "coded position", "posizione non disponibile": "position not available", "EMERGENZA": "EMERGENCY",
+    "Nazioni Unite, New York": "United Nations, New York", "Madera": "Madeira", "Perù": "Peru", "0,1": "0.1",
     // paesi
     "Italia": "Italy", "Francia": "France", "Regno Unito": "United Kingdom", "Germania": "Germany", "Spagna": "Spain", "Stati Uniti": "United States", "Brasile": "Brazil", "Portogallo": "Portugal", "Svizzera": "Switzerland",
     "Belgio": "Belgium", "Paesi Bassi": "Netherlands", "Lussemburgo": "Luxembourg", "Cechia": "Czechia", "Slovacchia": "Slovakia", "Polonia": "Poland", "Ungheria": "Hungary", "Croazia": "Croatia",
@@ -310,4 +336,9 @@ let ingleseMotore = CoreWords([
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),
     ("Non riesco a salvare lo spezzone: (.+)", "Cannot save the clip: $1"),
+    // Selcall HF e radiofari IBP
+    ("([A-Z0-9]+) (.+), sentito a 100 W", "$1 $2, heard at 100 W"), ("([A-Z0-9]+) (.+), sentito fino a (.+) W", "$1 $2, heard down to $3 W"),
+    ("A tutti \\((\\d+)\\) da (\\d+), (.+)", "To all ($1) from $2, $3"), ("Al gruppo (\\d+) da (\\d+), (.+)", "To group $1 from $2, $3"), ("A (\\d+) da (\\d+), (.+)", "To $1 from $2, $3"),
+    ("chiamata telefonica al numero (.+)", "telephone call to number $1"), ("messaggio: (.*)", "message: $1"), ("comando (\\d+) non noto", "unknown command $1"), ("EMERGENZA, (.+)", "EMERGENCY, $1"),
+    ("posizione (.+) alle (.+), emisfero non indicato", "position $1 at $2, hemisphere not given"), ("posizione (\\d+)°(\\d+),(\\d+)′(.) (\\d+)°(\\d+),(\\d+)′(.)", "position $1°$2.$3′$4 $5°$6.$7′$8"),
 ])

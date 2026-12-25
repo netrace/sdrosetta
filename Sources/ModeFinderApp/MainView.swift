@@ -212,7 +212,7 @@ struct AirPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Header(title: tr(.planes), note: tr(.planesNote)) { Button(tr(.clearPlanes)) { model.clearAir() }.disabled(air.log.isEmpty) }
-            AirPanel(air: air, tuned: model.tuned?.kHz, tune: model.onKiwi ? { k in model.kiwi.apply(KiwiModel.Preset(name: "HFDL", kHz: k)); if !model.listening { model.listen() } } : nil)
+            AirPanel(air: air, tuned: model.tuned?.kHz, tune: model.onKiwi ? { k in model.kiwi.apply(k, .usb); if !model.listening { model.listen() } } : nil)
         }
     }
 }

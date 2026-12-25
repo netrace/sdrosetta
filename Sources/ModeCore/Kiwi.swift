@@ -60,7 +60,7 @@ public final class KiwiSource {
     }
 
     // da chiamare su `queue`
-    public func start(_ t: KiwiTune) { stop(); tune = t; tries = 0; heard = false; connect() }
+    public func start(_ t: KiwiTune) { stop(); tune = t; tries = 0; heard = false; ask() }
     public func stop() { close(); state = .off }
     /// Cambia frequenza, modo o filtro senza ricollegarsi.
     public func retune(_ t: KiwiTune) {
@@ -80,6 +80,16 @@ public final class KiwiSource {
     private func close() {
         gen += 1; timer?.cancel(); timer = nil; ready = false
         task?.cancel(with: .goingAway, reason: nil); task = nil
+    }
+    /// Prima di collegarsi si chiede al ricevitore se accetta programmi: chi vuole solo il browser spesso non risponde affatto, e si resterebbe in attesa.
+    private func ask() {
+        guard let b = Self.base(tune.url) else { connect(); return }
+        state = .connecting; let g = gen
+        session.dataTask(with: URLRequest(url: b.appendingPathComponent("status"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)) { [weak self] d, _, _ in
+            guard let self, g == gen else { return }
+            if let s = d.flatMap(KiwiServer.status), s.apps == 0 { return fail("Questo KiwiSDR accetta solo il browser, non i programmi: è una scelta del gestore. Scegline un altro") }
+            connect()
+        }.resume()
     }
     private func connect() {
         guard let b = Self.base(tune.url), var c = URLComponents(url: b, resolvingAgainstBaseURL: false) else { state = .failed("Indirizzo del KiwiSDR non valido"); return }

@@ -6,6 +6,7 @@ import ModeCore
     @StateObject var prefs = Prefs.shared
     @StateObject var model = Model()
     @StateObject var desk = Desk()
+    @StateObject var known = KnownModel()
     var body: some Scene {
         // cambiando lingua si ridisegna tutto: lo stato sta fuori dalle viste e non si perde
         Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language) }
@@ -33,11 +34,14 @@ import ModeCore
                     Button(tr(.menuClear)) { model.reset() }.keyboardShortcut("k", modifiers: [.command, .shift])
                     Divider()
                     Button(tr(.menuTune)) { model.showKiwi() }.keyboardShortcut("k")
+                    KnownButton().keyboardShortcut("f", modifiers: [.command, .shift])
                     Button(tr(.stepUp)) { model.kiwi.move(model.kiwi.step) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
                     Button(tr(.stepDown)) { model.kiwi.move(-model.kiwi.step) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
                     Toggle(tr(.monitor), isOn: $model.monitorOn).keyboardShortcut("m", modifiers: [.command, .shift])
                 }
             }
+        Window(tr(.known), id: KnownWindow.id) { KnownWindow(known: known, model: model, kiwi: model.kiwi).id(prefs.language) }
+            .defaultSize(width: 500, height: 620)
         Settings { SettingsView(model: model, prefs: prefs, desk: desk, kiwi: model.kiwi).id(prefs.language) }
     }
 }
