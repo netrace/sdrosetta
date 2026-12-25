@@ -137,7 +137,7 @@ final class TimeCodes {
         guard now >= 24 else { return ([], []) }
         var hits: [Hit] = [], out: [Reading] = [], x: [Float] = []
         tried.removeAll { now - $0.at > (now < 90 ? 11 : 45) }; locks.removeAll { now - $0.last > 60 }
-        var todo = locks.map(\.f), fresh = 0
+        var todo = locks.map(\.f), fresh = 0; let before = maybe
         todo += maybe.filter { m in !todo.contains { abs($0 - m) < 9 } }; maybe = []
         for k in (psd.bin(120)..<psd.bin(3500)).filter({ psd.p[$0] > 3.5 * psd.floor[$0] && psd.p[$0] >= psd.p[$0 - 1] && psd.p[$0] > psd.p[$0 + 1] }).sorted(by: { psd.p[$0] > psd.p[$1] }).prefix(24) where fresh < 2 {
             let f = Double(k) * psd.hz; if locks.contains(where: { abs($0.f - f) < 340 && TimeStation.all[$0.station].kind == .tones }) { continue }     // le note dell'RBU, ai lati della portante
@@ -149,12 +149,13 @@ final class TimeCodes {
         for f0 in todo {
             if x.isEmpty { x = history(150) }
             let lock = locks.firstIndex { $0.f == f0 }
-            guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }) else { continue }
+            guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }, again: before.contains(f0)) else { continue }
             // le note dell'RBU, a 100 e 312,5 Hz da una portante più forte, si accendono e si spengono a tempo di secondo
             func line(_ f: Double) -> Float { let i = psd.bin(f); return f < 150 || f > 3500 ? 0 : max(psd.p[i - 1], psd.p[i], psd.p[i + 1]) }
             if TimeStation.all[r.station].kind == .ampl, [-312.5, -100, 100, 312.5].contains(where: { line(r.f + $0) > 2 * line(r.f) }) || Self.shifted(x, r.f, psd) { continue }
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
-            var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: r.sure ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)
+            var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: lock.map { locks[$0].told > 0 } == true ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)      // certo quando se n'è letta l'ora
+            guard h.snr > -27 else { continue }
             if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
             guard r.sure else { if lock == nil { maybe.append(r.f) }; continue }
             if let i = lock { locks[i].last = now; locks[i].f = r.f } else { locks.append((r.f, r.station, now, -1)) }
@@ -173,7 +174,7 @@ final class TimeCodes {
 
     // MARK: Verosimiglianze
     /// Una riga di `ll` per secondo: per ogni simbolo, quanti nat meglio della portante non modulata.
-    static func find(_ x: [Float], _ f0: Double, _ psd: Psd, only: Int?) -> Found? {
+    static func find(_ x: [Float], _ f0: Double, _ psd: Psd, only: Int?, again: Bool = false) -> Found? {
         let w = hann(2 * hop), g = 1 / w.reduce(0, +)
         var b = baseband(x, f0, w.map { $0 * g }, step: hop); guard b.count > 2300 else { return nil }
         // scarto di frequenza: la fase su un quarto di secondo non risente della modulazione
@@ -183,7 +184,7 @@ final class TimeCodes {
             let d = Double(atan2(z.im, z.re)) / Double(lag); f += d * 100 / (2 * .pi)
             for i in b.indices { let a = d * Double(i); b[i] = b[i] * C(re: Float(cos(a)), im: Float(-sin(a))) }
         }
-        let all = TimeStation.all, q = all.indices.compactMap { only == nil || only == $0 ? align(b, x, f, $0, psd) : nil }
+        let all = TimeStation.all, q = all.indices.compactMap { only == nil || only == $0 ? align(b, x, f, $0, psd, again) : nil }
         // note e fase non si imitano per caso; i codici d'ampiezza invece si somigliano, e vince quello che spiega più energia
         for k in [TimeStation.Kind.tones, .phase] { if let r = q.first(where: { all[$0.found.station].kind == k }) { return r.good ? r.found : nil } }
         guard let r = q.max(by: { $0.energy < $1.energy }), r.good, let noise = q.map(\.noise).min(),
@@ -203,7 +204,7 @@ final class TimeCodes {
         }
         return false
     }
-    private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd) -> (found: Found, energy: Float, noise: Float, good: Bool)? {
+    private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd, _ again: Bool) -> (found: Found, energy: Float, noise: Float, good: Bool)? {
         let s = TimeStation.all[si], n = b.count
         var gain: (_ at: Int) -> [Float]                // energia spiegata da ogni simbolo in più della portante ferma
         var noise: Float = 1, width = 100
@@ -286,7 +287,8 @@ final class TimeCodes {
         let hard = ll.enumerated().filter { i, l in let q = fix[(rank[0].1 + i) % 60]; return q == 0 || q >> UInt8(l.indices.max { l[$0] < l[$1] }!) & 1 == 1 }.count
         if Double(hard) < 0.8 * Double(ll.count) { good = false }
         // ciò che il codice non spiega dev'essere il rumore che c'è attorno: in UVB-76, scambiato per WWVB, era tre volte tanto
-        let loose = Double(hard) < 0.9 * Double(ll.count)
+        let loose = Double(hard) < (again ? 0.85 : 0.9) *      // il secondo riscontro sullo stesso posto può essere un po' peggiore
+            Double(ll.count)
         if s.kind == .ampl, loose {
             let last = b.suffix(6000), power = last.reduce(Float(0)) { $0 + $1.mag2 } / Float(last.count), k = psd.bin(f)
             if top.r / Float(secs * 100) > (0.2 + 1.2 * psd.floor[k] / max(psd.p[k], 1e-20) * Float(50 / psd.hz)) * power { good = false }

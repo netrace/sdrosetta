@@ -4,7 +4,7 @@ austria-wspr80.wav: [CERTO] CW @289 Hz q=0.73 snr=-7 x1 9 WPM «IRBEACON 1QI »;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;
 cw-DK0WCY.wav: [CERTO] CW @1097 Hz q=0.40 snr=-6 x1 16 WPM «NT C DKN »;
-dcf77-falso-hell.wav: 
+dcf77-falso-hell.wav: [prob] DCF77 @1000 Hz q=2.00 snr=-6 x1 codice orario;
 dsc-2187.wav: [CERTO] CW @496 Hz q=0.40 snr=-10 x1 19 WPM «SRV TN5 »;[CERTO] DSC @1486 Hz q=0.92 snr=-7 x1 chiamata selettiva navale;
 fsk50-un-tono-6368.wav: [prob] FSK a metà @726 Hz q=0.86 snr=16 x1 50 baud, si sente un solo tono: sposta la sint;
 fsk75-850-7456.wav: [prob] FSK 75 @2291 Hz q=0.84 snr=12 x1 scarto 850 Hz, sincrona, probabilmente cifrata;
