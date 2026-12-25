@@ -179,7 +179,7 @@ final class Fst4Decoder {
 
     init(_ secs: [Int] = turns.map(\.secs)) {
         let t = Self.turns.filter { secs.contains($0.secs) }
-        nextID = 7_000_001 + 100_000 * (Self.turns.firstIndex { $0.secs == secs.first } ?? 0); searches = t.map(Search.init); keep = Int(162 * t.map(\.sym).max()! + 3 * FS)
+        nextID = 7_000_001 + 100_000 * (Self.turns.firstIndex { $0.secs == secs.first } ?? 0); searches = t.map(Search.init); keep = Int(162 * t.map(\.sym).max()! + 3 * FS); buf.reserveCapacity(keep + 40000)
     }
 
     func push(_ x: [Float]) -> [Reading] {

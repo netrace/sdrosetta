@@ -93,7 +93,7 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
-    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)].merging(Wsjt.ranges) { a, _ in a }
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()

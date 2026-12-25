@@ -21,7 +21,7 @@ final class Jt4Decoder {
     private var acc: [[Float]] = wide.map { [Float](repeating: 0, count: Jt4Decoder.span * (Jt4Decoder.cols - 6 * $0)) }
     private var buf: [Float] = [], base = 0, row = 0, told: [(String, Double)] = [], seen: [(f: Double, at: Double)] = [], nextID = 8_000_001
     private let keep = Int(208 * Jt4Decoder.sym + 3 * FS)
-    init() { let hz = spec.hz; idx = (0..<Self.cols).map { Int(((Self.lo + Double($0) * Self.half) / hz).rounded()) } }
+    init() { buf.reserveCapacity(keep + 40000); let hz = spec.hz; idx = (0..<Self.cols).map { Int(((Self.lo + Double($0) * Self.half) / hz).rounded()) } }
 
     func push(_ x: [Float]) -> [Reading] {
         buf += x
@@ -102,7 +102,7 @@ final class Jt4Decoder {
         // la fase d'avvio di ogni tono dipende da dove comincia il messaggio
         let from = lead + Double(best.1 * step), turn = (0..<4).map { t -> C in let q = 2 * Double.pi * Double(t) * space * from / FS; return C(re: Float(cos(q)), im: Float(sin(q))) }
         let s = symbols(best.1, best.2, best.3).map { v in (0..<4).map { v[$0] * turn[$0] } }
-        for g in 1...3 {
+        for g in 1...(p.sub < 2 ? 3 : 1) {
             var soft = [Float](repeating: 0, count: 206), k = 0
             while k < 206 {
                 let n = min(g, 206 - k); var one = [Float](repeating: 0, count: n), nul = one
@@ -116,7 +116,11 @@ final class Jt4Decoder {
             guard let d = Conv.decode(Self.order.map { soft[$0] }, bits: 72) else { continue }
             let tn = Self.tones(d.bits, flip: flip == 1); var sg: Float = 0, no: Float = 1e-20
             for i in 0..<206 { sg += s[i][tn[i]].mag2; no += s[i][tn[i] ^ 2].mag2 }
-            let line = (0..<206).map { s[$0][tn[$0]] }, c = Slow.coherence(line, 7) + Slow.coherence(line, 3), share = sg / (sg + no)
+            // con toni lontani basta un millisecondo d'errore sull'inizio per girare la fase da un tono all'altro: si prova ogni giro possibile
+            let c = (0..<(p.sub == 0 ? 1 : 16)).map { h -> Float in
+                let u = (0..<4).map { t -> C in let q = 2 * Double.pi * Double(h * t) / 16; return C(re: Float(cos(q)), im: Float(sin(q))) }, line = (0..<206).map { s[$0][tn[$0]] * u[tn[$0]] }
+                return Slow.coherence(line, 7) + Slow.coherence(line, 3)
+            }.max()!, share = sg / (sg + no)
             // il sincronismo misura la forza per conto suo: i dati non possono sembrare molto più netti
             let force = max(0, 2 * share - 1) / max(1 - share, 1e-6), even = best.0 > 0.72 * force / (force + 4), m = JtText.parse(d.bits)
             if Tune.on { Tune.note(String(format: "JT4%@ %d sinc %.2f fit %.2f coer %.2f quota %.2f %@ %@", String(UnicodeScalar(UInt8(65 + p.sub))), g, best.0, d.fit, c, share, even ? "pari" : "-", m?.text ?? "?")) }

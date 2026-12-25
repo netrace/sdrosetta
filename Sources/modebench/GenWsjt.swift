@@ -3,6 +3,8 @@ import Foundation
 
 /// Segnali di prova di FST4, FST4W e degli altri modi lenti della stessa famiglia.
 enum Wsjt {
+    static let ranges = ["FST4-15": (-25, -17), "FST4-30": (-28, -20), "FST4-60": (-31, -23), "FST4-120": (-35, -27), "FST4-300": (-39, -31), "FST4W-120": (-36, -28), "FST4W-300": (-40, -32),
+                         "JT4A": (-29, -21), "Q65-15A": (-26, -18), "Q65-30A": (-28, -20), "Q65-60A": (-31, -23), "Q65-120A": (-34, -26)]
     static func bits(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(v >> (n - 1 - $0) & 1) } }
     static func square(_ g: String) -> Int { let c = Array(g.utf8).map(Int.init); return ((c[0] - 65) * 18 + c[1] - 65) * 100 + (c[2] - 48) * 10 + c[3] - 48 }
     /// Nominativo, locatore e potenza di FST4W (primo tipo).

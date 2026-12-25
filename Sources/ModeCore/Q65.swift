@@ -87,11 +87,11 @@ final class Q65Decoder {
     }
 
     private let turn: Turn, space: Double, text = FtText(), spec: Spec, cols: Int, keep: Int
-    private static let div = 4, span = 84 * div + 1, side = 16
+    private static let div = 2, span = 84 * div + 1, side = 16
     private var acc: [Float], row = 0, buf: [Float] = [], base = 0, seen: [(f: Double, at: Double)] = [], told: [(String, Double)] = [], nextID: Int
     init(_ t: Turn) {
         turn = t; space = FS / t.sym; spec = Spec.fitting(Int(t.sym), pad: 2); cols = Int(2900 / (space / 2)); keep = Int(87 * t.sym + 3 * FS)
-        acc = [Float](repeating: 0, count: Self.span * cols); nextID = 9_000_001 + 100_000 * (Self.turns.firstIndex { $0.secs == t.secs } ?? 0)
+        buf.reserveCapacity(keep + 40000); acc = [Float](repeating: 0, count: Self.span * cols); nextID = 9_000_001 + 100_000 * (Self.turns.firstIndex { $0.secs == t.secs } ?? 0)
     }
 
     func push(_ x: [Float]) -> [Reading] {
@@ -153,7 +153,7 @@ final class Q65Decoder {
         }
         var best: (e: Float, d: Int, f: Double, r: Double) = (-1, 0, 0, 0)
         func go(_ ds: [Int], _ fs: [Double], _ rs: [Double]) { for r in rs { for d in ds { for f in fs { let e = Q65Code.sync.reduce(Float(0)) { $0 + energy($1, d, f, r) }; if e > best.e { best = (e, d, f, r) } } } } }
-        go([-6, -3, 0, 3, 6], [-0.4, -0.2, 0, 0.2, 0.4].map { $0 * space }, [0])
+        go([-9, -6, -3, 0, 3, 6, 9], [-0.4, -0.2, 0, 0.2, 0.4].map { $0 * space }, [0])
         go([-1, 0, 1].map { best.d + $0 }, [-0.1, 0, 0.1].map { best.f + $0 * space }, [-0.6, -0.3, 0, 0.3, 0.6].map { $0 * space })
         // quando passano i dati il tono più basso tace: lì si misura il rumore
         let rest = Q65Code.data.map { energy($0, best.d, best.f, best.r) }, noise = max(rest.reduce(0, +) / 63, 1e-20), force = best.e / 22 / noise - 1
