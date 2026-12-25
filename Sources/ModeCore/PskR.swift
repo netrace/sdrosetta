@@ -1,12 +1,12 @@
 import Foundation
 
 /// PSK a due fasi con codice K=7 a metà velocità e alfabeto MFSK. Dei due bit di ogni coppia il primo viaggia `depth` coppie più tardi.
-/// PSK63F non ha intercalatore; il PSK63R a portante singola non è nel riferimento: lo si chiama così se l'intercalatore c'è.
+/// PSK63F non ha intercalatore; il PSK63R a portante singola non è nel riferimento: senza una prova certa resta fuori.
 enum PskR {
     struct Plan { var R: Double, depths: [Int] }
-    static let plans: [(String, Plan)] = [("PSK63F", Plan(R: 62.5, depths: [0, 20, 40, 80])), ("PSK125R", Plan(R: 125, depths: [40])), ("PSK250R", Plan(R: 250, depths: [80])), ("PSK500R", Plan(R: 500, depths: [160]))]
-    static func plan(_ m: String) -> Plan? { plans.first { $0.0 == (m == "PSK63R" ? "PSK63F" : m) }?.1 }
-    static func name(_ R: Double, _ depth: Int) -> String { R < 100 ? (depth == 0 ? "PSK63F" : "PSK63R") : "PSK\(Int(R))R" }
+    static let plans: [(String, Plan)] = [("PSK63F", Plan(R: 62.5, depths: [0])), ("PSK125R", Plan(R: 125, depths: [40])), ("PSK250R", Plan(R: 250, depths: [80])), ("PSK500R", Plan(R: 500, depths: [160]))]
+    static func plan(_ m: String) -> Plan? { plans.first { $0.0 == m }?.1 }
+    static func name(_ R: Double, _ depth: Int) -> String { R < 100 ? "PSK63F" : "PSK\(Int(R))R" }
 
     /// Come rimettere in fila i bit: quale dei due viene prima, intercalatore.
     struct Order { var odd = 0, depth = 0, flip = false, fit: Float = 0 }
@@ -72,6 +72,8 @@ enum PskR {
         // testo rovesciato: il centro vero è mezzo baud a lato, dalla parte più forte
         if o.flip {
             let k = near.firstIndex { $0.0 == c }!, up = k < 4 ? near[k + 1].1 : 0, down = k > 0 ? near[k - 1].1 : 0
+            // se il centro spicca davvero, è il testo a ingannare: si aspetta la prossima finestra
+            guard max(up, down) > 0.85 * near[k].1 else { return nil }
             guard let v = sense(x, t.f + (up > down ? 0.5 : -0.5) * p.R, p.R), let q = order(v.soft, p), !q.flip else { return nil }
             t = v; o = q
         }
