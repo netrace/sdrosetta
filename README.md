@@ -11,13 +11,13 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 
 | Gruppo | Modi |
 |---|---|
-| Telegrafia e tastiera | CW, RTTY, PSK31/63/125/250 e QPSK, Olivia, Contestia, MFSK, DominoEX, THOR, Feld Hell |
+| Telegrafia e tastiera | CW, RTTY, PSK31/63/125/250 e QPSK, PSK con correzione (63F, 125R, 250R, 500R), Olivia, Contestia, MFSK, DominoEX, THOR, MT63, Throb, Feld Hell |
 | Segnali deboli | FT8, FT4, JS8, WSPR, JT65, JT9, JT4, FST4, FST4W, Q65 |
 | Pacchetto | Packet a 300 e 1200 baud, con APRS; PACTOR-1 |
 | Immagini | SSTV (Martin, Scottie, Robot, PD), meteofax |
 | Navi e aerei | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
 | Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
-| Ore e radiofari | CHU, catena IBP |
+| Ore e radiofari | catena IBP, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
 | Voce | trascrizione dell'SSB, con i nominativi sentiti |
 
 Riconosce soltanto, senza leggerne il contenuto: STANAG 4539 e 4529, PACTOR-3, CIS-12/45/60/93, FreeDV, «Slot machine» giapponese, UVB-76, radar, radiofari a lettera, WWV e RWM, FSK sincrona a 75 baud, radio AM.
@@ -26,6 +26,7 @@ I segnali cifrati si riconoscono e basta: il programma non tenta di decifrarli.
 
 ## Altre funzioni
 
+- **Banda scelta a mano**: si trascina sulla cascata per tracciare una banda, se ne spostano i bordi, oppure si parte da un segnale già trovato con un doppio clic. Poi si impone il modo, o si lascia che lo trovi il programma, e la lettura riparte su quella banda soltanto.
 - Elenco dei nominativi sentiti, utile per il log, ed esportazione.
 - Invio facoltativo a PSKReporter e WSPRnet: spento finché non lo si accende con nominativo e locatore validi. Ciò che arriva da un KiwiSDR non si invia mai.
 - Finestra delle frequenze note, dalle onde lunghe ai 30 MHz.

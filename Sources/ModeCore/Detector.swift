@@ -203,6 +203,7 @@ public final class ModeDetector {
             jobs.append { add(Strani.buzzer(whole, raw) + Strani.slot(self.recent(seconds: 40), raw) + Strani.oneTone(whole, raw)) }
             jobs.append { add(Serial.find(x, psd)) }
             jobs.append { add(Nomi.find(x, psd)) }
+            jobs.append { add(Multi.find(x, psd) { self.recent(seconds: $0) }) }      // MT63, PSK con correzione, Throb
             jobs.append {
                 var h = Hfdl.find(x, psd)
                 // le finestre si accavallano: la stessa trama passa più volte
@@ -223,17 +224,22 @@ public final class ModeDetector {
             let l = NSLock(), n = live.count
             DispatchQueue.concurrentPerform(iterations: n) { i in if let r = self.live[i].push(new) { l.lock(); reads.append(r); l.unlock() } }
             for h in hits where h.certainty >= .probable && live.count < 5 && !live.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }) {
-                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia")
-                guard walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil else { continue }
-                let audio = recent(seconds: walsh ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
-                guard let o: LiveText = walsh ? OliviaReader(h, id: id, audio: audio, now: now) : ToneReader.open(h, id: id, audio: ended.filter { $0.0 < h.hi && $0.1 > h.lo }.map { min(audio.count, max(0, now - $0.2)) }.min().map { Array(audio.suffix($0)) } ?? audio, now: now) else { continue }
+                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia"), multi = Multi.handles(h.mode)
+                guard multi || (walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil) else { continue }
+                let audio = recent(seconds: walsh || multi ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
+                let fresh = ended.filter { $0.0 < h.hi && $0.1 > h.lo }.map { min(audio.count, max(0, now - $0.2)) }.min().map { Array(audio.suffix($0)) } ?? audio
+                let o: LiveText?
+                if multi { o = Multi.reader(h, id: id, audio: fresh, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader.open(h, id: id, audio: fresh, now: now) }
+                guard let o else { continue }
                 live.append(o); liveCount += 1; if let r = o.push([]) { reads.append(r) }
             }
             // il lettore sa il nome esatto meglio del riconoscitore
             for i in hits.indices { if let o = live.first(where: { $0.mode != hits[i].mode && ToneReader.plan(hits[i].mode) != nil && $0.band.0 < hits[i].hi && $0.band.1 > hits[i].lo }) { hits[i].mode = o.mode; hits[i].certainty = .verified; hits[i].detail = "testo letto" } else if live.contains(where: { $0.mode == hits[i].mode }), ToneReader.plan(hits[i].mode) != nil { hits[i].certainty = .verified; hits[i].detail = "testo letto" } }
-            // i toni lenti di DominoEX e THOR ingannano JT9 e JT65, che non hanno un controllo d'errore
-            let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended
+            Multi.settle(&hits, live)
+            // i toni lenti di DominoEX, THOR e Throb ingannano JT9 e JT65, che non hanno un controllo d'errore
+            let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended + live.filter { Throb.plan($0.mode) != nil }.map { ($0.band.0, $0.band.1, Int.max) }
             reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && slow.contains { $0.0 < r.freq + 20 && $0.1 > r.freq - 20 && Double($0.2) / FS > r.start + 8 } }
+            ended += live.filter { $0.over && Multi.handles($0.mode) }.map { ($0.band.0, $0.band.1, Int((time * FS).rounded())) }
             ended += live.compactMap { r in (r as? ToneReader).flatMap { $0.over ? ($0.band.0, $0.band.1, $0.end) : nil } }; if ended.count > 20 { ended.removeFirst(ended.count - 20) }
             live.removeAll { $0.over }
         }

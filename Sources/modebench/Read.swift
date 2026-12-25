@@ -25,6 +25,7 @@ func readBench() {
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--chiamate") { callBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
+    if opt("--sens") == "MULTI" { if args.contains("--fondo") { multiFloor() } else if let m = opt("--dentro") { multiProbe(m, Double(opt("--da") ?? "0")!) } else { multiBench() }; exit(0) }
     if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
     if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
