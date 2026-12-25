@@ -35,6 +35,7 @@ public final class ModeDetector {
     private var live: [LiveText] = [], liveCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder()
+    private let mil = MilReader(), arq = ArqReaders()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -136,6 +137,7 @@ public final class ModeDetector {
             var h = Hit(mode: "ALE 2G", lo: r[0].freq - 1000, hi: r[0].freq + 1000, certainty: .verified, score: 2, detail: "indirizzi letti"); h.snr = psd.snr(h.lo, h.hi)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
+        for m in [self.mil.push, self.arq.push] { jobs.append { let r = m(new, self.time); add(r.hits.map { var h = $0; h.snr = psd.snr(h.lo, h.hi); return h }); lock.lock(); reads += r.reads; lock.unlock() } }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
@@ -157,6 +159,7 @@ public final class ModeDetector {
             let whole = ring
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
             jobs.append { add(Serial.find(x, psd)) }
+            jobs.append { add(Nomi.find(x, psd)) }
             jobs.append {
                 var h = Hfdl.find(x, psd)
                 // le finestre si accavallano: la stessa trama passa più volte
@@ -231,6 +234,7 @@ public final class ModeDetector {
         }
         for h in hits { track(h) }
         readCw(new); readStanag(new)
+        if signals.contains(where: { $0.hit.mode == MilReader.mode && time - $0.last < 1 }) { mil.late(recent(seconds: 40), now: time) }      // preambolo già passato
         for m in read where !m.isEmpty { onText?(m) }
         for r in reads.sorted(by: { $0.start < $1.start }) { onRead?(r) }
         for i in images { onImage?(i) }
