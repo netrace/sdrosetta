@@ -17,17 +17,20 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 | Immagini | SSTV (Martin, Scottie, Robot, PD), meteofax |
 | Navi e aerei | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
 | Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
-| Ore e radiofari | catena IBP, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
+| Ore e radiofari | catena IBP, radiofari a lettera, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
 | Onde lunghe | codici orari DCF77, MSF, TDF, WWVB, JJY, RBU e BPC; telecomandi di rete EFR (129,1, 135,6 e 139 kHz); radiofari NDB; correzioni DGPS; RTTY a 85 Hz (DDH47) |
 | Voce | trascrizione dell'SSB, con i nominativi sentiti |
 
-Riconosce soltanto, senza leggerne il contenuto: STANAG 4539 e 4529, PACTOR-3, CIS-12/45/60/93, FreeDV, «Slot machine» giapponese, UVB-76, radar, radiofari a lettera, WWV e RWM, MSK navale in VLF, FSK sincrona a 75 baud, radio AM.
+Altri modi li riconosce e basta:
 
-I segnali cifrati si riconoscono e basta: il programma non tenta di decifrarli.
+- **Di solito cifrati**, quindi illeggibili anche con un decodificatore: CIS-12/45/60/93, «Slot machine» giapponese, MSK navale in VLF, FSK sincrona a 75 baud. Il programma non tenta di decifrare nulla.
+- **Leggibili in teoria, decodificatore non ancora scritto**: PACTOR-3, FreeDV (voce digitale), STANAG 4539 e 4529 quando non sono cifrati, il codice orario di WWV.
+- **Senza un contenuto da leggere**: radar, il ronzio di UVB-76, gli impulsi di RWM. Le stazioni in AM si ascoltano.
 
 ## Altre funzioni
 
 - **Banda scelta a mano**: si trascina sulla cascata per tracciare una banda, se ne spostano i bordi, oppure si parte da un segnale già trovato con un doppio clic. Poi si impone il modo, o si lascia che lo trovi il programma, e la lettura riparte su quella banda soltanto.
+- **Modi plausibili**: accanto a ogni segnale ci sono gli altri modi che potrebbero spiegarlo; un clic prova a leggerlo così. Stella piena: trovato lì da un riconoscitore; vuota: ha solo la larghezza giusta.
 - Elenco dei nominativi sentiti, utile per il log, ed esportazione.
 - Invio facoltativo a PSKReporter e WSPRnet: spento finché non lo si accende con nominativo e locatore validi. Ciò che arriva da un KiwiSDR non si invia mai.
 - Finestra delle frequenze note, dalle onde lunghe ai 30 MHz.

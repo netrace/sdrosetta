@@ -11,6 +11,7 @@ public struct Signal: Identifiable, Sendable {
     public var log = ""                         // testo di tutte le finestre, unito
     public var hell: HellImage?                 // testo disegnato, solo Feld Hell
     public var qso = Qso()                      // dati letti dal testo
+    var rivals: [String: Int] = [:]             // modi scartati visti qui, con quante volte
     public var others: [Double] = []            // altre stazioni dello stesso modo (FT8, …)
     public var count: Int { max(1, others.count) }
     mutating func replace(_ t: String) { log = t; qso = Qso.parse(String(log.suffix(260))) }
@@ -253,6 +254,8 @@ public final class ModeDetector {
         do {
             for (i, f) in flat {
                 let m = searches[i].m
+                // col sincronismo debole JT65 e JT9 veri si dichiarano da sé quando se ne legge il messaggio; un WSPR o dei toni ripetuti somigliano
+                if m.name == "JT65" || m.name == "JT9", f.score < m.threshold + 0.06 { continue }
                 if flat.contains(where: { $0.0 != i && searches[$0.0].m.sym == m.sym && abs($0.1.f - f.f) < m.width && $0.1.score > f.score }) { continue }
                 var h = Hit(mode: m.name, lo: f.f - m.spacing / 2, hi: f.f + m.width - m.spacing / 2, certainty: f.score < m.threshold + 0.06 ? .probable : .verified, score: Double(f.score) + 0.5, detail: f.score < m.threshold + 0.06 ? "sincronismo debole" : "sincronismo riscontrato")
                 if m.name == "JT65" { h.lo = f.f + 3 * m.spacing; h.hi = h.lo + 178 }
@@ -282,6 +285,7 @@ public final class ModeDetector {
             signals.removeAll { $0.hit.mode == generic && abs($0.hit.center - h.freq) < 40 && time - $0.first < 60 }
         }
         if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // è lo sbordo della stessa nota
+        let rivals = hits.filter { $0.certainty >= .probable }
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
@@ -293,6 +297,10 @@ public final class ModeDetector {
             hits += unknown(psd, hits, x)
         }
         for h in hits { track(h) }
+        for i in signals.indices where time - signals[i].last < 1 && !Self.slotted(signals[i].hit.mode) {
+            for r in rivals where r.overlaps(signals[i].hit) { signals[i].rival(r) }
+            signals[i].rivals = signals[i].rivals.filter { $0.key != ForcedReader.offer(signals[i].hit.mode) }
+        }
         readCw(new); readStanag(new)
         if signals.contains(where: { $0.hit.mode == MilReader.mode && time - $0.last < 1 }) { mil.late(recent(seconds: 40), now: time) }      // preambolo già passato
         for m in read where !m.isEmpty { onText?(m) }
@@ -422,6 +430,7 @@ public final class ModeDetector {
         }
     }
 
+    private var doubts: [(mode: String, f: Double, at: Double)] = []
     private func track(_ h: Hit) {
         let now = time
         // la voce si prende tutta la banda: i suoi pezzi non sono segnali a sé
@@ -430,6 +439,11 @@ public final class ModeDetector {
         // i puntini delle lettere disegnate sembrano CW: vicino a un Feld Hell quel CW appena uscito si ritira
         if h.mode == "Feld Hell" { signals.removeAll { $0.hit.mode == "CW" && abs($0.hit.center - h.center) < 200 && now - $0.first < 20 } }
         if h.mode == "CW", signals.contains(where: { $0.hit.mode == "Feld Hell" && now - $0.last < 12 && abs($0.hit.center - h.center) < 200 }) { return }
+        // questi si imitano per caso in una finestra sola: prima di dirli si aspetta che la seguente li confermi
+        if h.certainty == .probable, h.mode == "Slot machine" || h.mode == "MFSK8" || h.mode.hasPrefix("SSTV") || h.mode == "Feld Hell" && h.snr < 3, !signals.contains(where: { $0.hit.mode == h.mode && now - $0.last < 60 && $0.hit.overlaps(h) }) {
+            doubts.removeAll { now - $0.at > 6 }
+            guard doubts.contains(where: { $0.mode == h.mode && abs($0.f - h.center) < 40 && $0.at < now }) else { doubts.append((h.mode, h.center, now)); return }
+        }
         let near = signals.indices.filter { now - signals[$0].last < 12 && !Self.slotted(signals[$0].hit.mode) && signals[$0].hit.overlaps(h) }
         // dopo una pausa (fra un cambio e l'altro) lo stesso modo nello stesso posto è lo stesso segnale
         let back = h.certainty == .verified ? signals.indices.first { signals[$0].hit.mode == h.mode && signals[$0].hit.certainty == .verified && now - signals[$0].last < 90 && abs(signals[$0].hit.center - h.center) < 15 } : nil
@@ -450,8 +464,10 @@ public final class ModeDetector {
         // sotto una folla di FT8 e simili le coincidenze sono frequenti: ne servono quattro
         let times = (pendingHits.filter { $0.0.mode == h.mode && $0.0.overlaps(h) && $0.1 < now }.map(\.2).max() ?? 0) + 1
         if times < (underCrowd(h) ? 4 : h.certainty < .verified || h.mode == "CW" ? 2 : 1) { pendingHits.append((h, now, times)); return }
+        let before = h.certainty > .described ? signals.filter { $0.hit.certainty < h.certainty && $0.hit.overlaps(h) && now - $0.last < 12 && !Self.slotted($0.hit.mode) } : []
         if h.certainty > .described { signals.removeAll { ($0.hit.certainty < h.certainty || ($0.hit.mode == "CW" && h.mode != "CW" && h.certainty == .verified)) && $0.hit.overlaps(h) && now - $0.last < 12 && !Self.slotted($0.hit.mode) } }
         var s = Signal(id: nextID, hit: h, first: now, last: now); s.read(h.text)
+        for o in before { s.rivals.merge(o.rivals, uniquingKeysWith: +); s.rival(o.hit) }
         nextID += 1; signals.append(s); onNew?(s)
     }
     public static func isActive(_ s: Signal, at t: Double) -> Bool { t - s.last < (slotted(s.hit.mode) ? 20 : 6) }

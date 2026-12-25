@@ -2,7 +2,7 @@
 # Compila "SDRosetta.app" in questa cartella. Bastano i Command Line Tools di Apple.
 set -e
 cd "${0:A:h}"
-swift build -c release --product ModeFinderApp
+nice swift build -j 4 -c release --product ModeFinderApp
 BIN=$(swift build -c release --show-bin-path)
 APP="SDRosetta.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.0.2</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>2.1</string>
+<key>CFBundleVersion</key><string>9</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

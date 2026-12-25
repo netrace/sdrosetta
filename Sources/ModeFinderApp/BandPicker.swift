@@ -22,6 +22,16 @@ final class BandModel: ObservableObject {
     /// Una banda nuova è un lavoro nuovo: il testo di quella di prima resta fra i testi.
     func pick(_ b: Band, mode m: String?) { halt(); band = clip(b); mode = m }
     func pick(_ s: Signal) { let h = s.hit, m = max(8, 0.06 * (h.hi - h.lo)); pick(Band(lo: h.lo - m, hi: h.hi + m), mode: ForcedReader.offer(h.mode)) }
+    /// Un clic su un modo plausibile: banda del segnale, quel modo, e si legge subito.
+    func attempt(_ s: Signal, _ m: String) { let b = Plausibili.band(s.hit, m); pick(Band(lo: b.lo, hi: b.hi), mode: m); go() }
+    /// I modi plausibili per ciò che sta nella banda; se lì non c'è un segnale riconosciuto decide la larghezza.
+    func likely(_ signals: [Signal]) -> [Likely] {
+        guard let b = band else { return [] }
+        func shared(_ s: Signal) -> Double { max(0, min(b.hi, s.hit.hi) - max(b.lo, s.hit.lo)) / max(b.width, s.hit.hi - s.hit.lo) }
+        guard let s = signals.filter({ shared($0) > 0.3 }).max(by: { shared($0) < shared($1) }) else { return Plausibili.list(mode: nil, width: b.width, heard: []) }
+        let own = ForcedReader.offer(s.hit.mode).map { [Likely(mode: $0, heard: true)] } ?? []
+        return own + s.likely
+    }
     func go() { guard let b = band else { return }; if !on { id += 1 }; on = true; text = ""; picture = false; state = .searching; start?(id, mode, b.lo, b.hi) }
     func halt() { if on { on = false; stop?() }; text = ""; picture = false }
     func close() { halt(); band = nil }
@@ -99,6 +109,7 @@ struct BandLayer: View {
 struct BandBar: View {
     @ObservedObject var pick: BandModel
     var active: Bool
+    var signals: [Signal]
     var open: () -> Void          // dove si vede tutto il testo o l'immagine
     private var note: String {
         guard pick.on else { return active ? tr(.bandHint) : tr(.bandIdle) }
@@ -122,7 +133,9 @@ struct BandBar: View {
                     edge(\.lo, tr(.bandFrom)); Text(verbatim: "–"); edge(\.hi, tr(.bandTo)); Text(verbatim: "Hz (\(num(b.width)))").foregroundStyle(.secondary).monospacedDigit().fixedSize()
                     Picker(tr(.bandMode), selection: Binding(get: { pick.mode ?? "" }, set: { pick.mode = $0.isEmpty ? nil : $0; pick.changed() })) {
                         Text(tr(.bandAuto)).tag("")
-                        ForEach(ForcedReader.modes, id: \.group) { g in Section(core(g.group)) { ForEach(g.names, id: \.self) { Text(core($0)).tag($0) } } }
+                        let l = pick.likely(signals)
+                        if !l.isEmpty { Section(tr(.likelyGroup)) { ForEach(l) { Label(core($0.mode), systemImage: $0.heard ? "star.fill" : "star").tag($0.mode) } } }
+                        ForEach(ForcedReader.modes, id: \.group) { g in Section(core(g.group)) { ForEach(g.names.filter { n in !l.contains { $0.mode == n } }, id: \.self) { Text(core($0)).tag($0) } } }
                     }.labelsHidden().frame(maxWidth: 210)
                     if pick.on { Button(tr(.bandStop), systemImage: "stop.fill") { pick.halt() } }
                     else { Button(tr(.bandStart), systemImage: "play.fill") { pick.go() }.disabled(!active).keyboardShortcut(.return, modifiers: .command) }
@@ -136,5 +149,37 @@ struct BandBar: View {
                 }
             }.controlSize(.small).padding(.horizontal, 12).padding(.vertical, 7).background(Color(nsColor: .windowBackgroundColor))
         }
+    }
+}
+
+/// I modi plausibili di un segnale, da provare con un clic. Stella piena: un riconoscitore l'ha trovato lì; vuota: ha la larghezza giusta.
+struct LikelyChips: View {
+    @ObservedObject var pick: BandModel
+    var signal: Signal, active: Bool
+    var body: some View {
+        let l = signal.likely
+        if !l.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr(.likelyTitle)).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 210), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                    ForEach(l) { m in
+                        let on = pick.on && pick.mode == m.mode
+                        Button { on ? pick.halt() : pick.attempt(signal, m.mode) } label: {
+                            Label(core(m.mode), systemImage: on ? "stop.fill" : m.heard ? "star.fill" : "star").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(.bordered).tint(on ? .accentColor : nil).disabled(!active).help(m.heard ? tr(.likelyHeard) : tr(.likelyWidth))
+                            .accessibilityHint(m.heard ? tr(.likelyHeard) : tr(.likelyWidth))
+                    }
+                }.controlSize(.small)
+                Text(tr(.likelyNote)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: 560, alignment: .leading)
+        }
+    }
+}
+/// Le stesse scelte nel menu del tasto destro.
+struct LikelyMenu: View {
+    var pick: BandModel, signal: Signal, active: Bool
+    var body: some View {
+        let l = signal.likely
+        if !l.isEmpty { Menu(tr(.likelyMenu)) { ForEach(l) { m in Button { pick.attempt(signal, m.mode) } label: { Label(core(m.mode), systemImage: m.heard ? "star.fill" : "star") } } }.disabled(!active) }
     }
 }

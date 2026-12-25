@@ -31,7 +31,17 @@ enum Psk {
                 if let h = test(x, f0, R, psd) { out.append(h) }
             }
         }
-        return out
+        return out.filter { h in
+            if h.certainty == .verified { return true }
+            let w = h.hi - h.lo, q = h.mode.hasPrefix("Q")
+            return !out.contains { o in
+                guard o.mode.hasPrefix("Q") == q, abs((o.hi - o.lo) - w) > 1, abs(o.center - h.center) < 0.6 * max(w, o.hi - o.lo) else { return false }
+                // il riposo del PSK31 evanescente, alternanza pura, passa anche per un PSK63 senza testo, lì o su una delle sue due righe
+                if !q { return o.hi - o.lo < w }
+                // un QPSK veloce dà un'ombra più lenta e più confusa
+                return o.score > h.score
+            }
+        }
     }
 
     static func test(_ x: [Float], _ f0: Double, _ R: Double, _ psd: Psd) -> Hit? {
@@ -316,6 +326,9 @@ enum Fsk {
             texts.append((same, t))
         }
         let top = texts.max { $0.0 < $1.0 }!
+        // un radar o un ronzio può dare sempre le stesse tre o quattro lettere in giro («EPGEPGEPG»)
+        let many = Dictionary(top.1.map { ($0, 1) }, uniquingKeysWith: +).values.sorted(by: >)
+        if top.1.count >= 24, many.count >= 3, Double(many.prefix(4).reduce(0, +)) > 0.9 * Double(top.1.count) { return nil }
         if best.0 <= 0.72 {
             // con pochi codici validi decide la ripetizione: a caso due posti coincidono 1 volta su 128
             guard codes.count >= 100, Double(top.0) > 0.12 * Double(codes.count / 2), Set(codes.filter { $0.nonzeroBitCount == 4 }).count >= 8 else { return nil }

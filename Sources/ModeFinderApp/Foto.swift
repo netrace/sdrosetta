@@ -4,7 +4,7 @@ import ModeCore
 /// Solo nelle copie di prova: `--foto CARTELLA --tratto 1300,1450 [--modo CW]` prova da sé il selettore di banda.
 /// L'app manda alla propria finestra gli eventi del mouse e ne salva il disegno, senza toccare lo schermo né altri programmi.
 enum Foto {
-    static func start(_ model: Model) {
+    static func start(_ model: Model, _ desk: Desk) {
         let a = CommandLine.arguments
         func arg(_ n: String) -> String? { a.firstIndex(of: n).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
         guard Bundle.main.bundleIdentifier != "local.modefinder", let dir = arg("--foto") else { return }
@@ -28,6 +28,13 @@ enum Foto {
                 }
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
+        }
+        // `--plausibili`: apre il primo segnale, mostra i modi proposti e ne prova uno
+        if a.contains("--plausibili") {
+            var got: Signal?
+            for (t, f) in [(20.0, { got = model.visible.first { !$0.likely.isEmpty }; if let s = got { desk.sel = .signal(s.id); print(s.hit.mode, s.likely.map { $0.mode + ($0.heard ? "*" : "") }) } else { print("nessuno", model.visible.map(\.hit.mode)) } }),
+                           (22, { shot("7-plausibili"); if let s = got { model.band.attempt(s, arg("--modo") ?? s.likely[0].mode) } }), (31, { shot("8-tentativo"); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            return
         }
         let steps: [(Double, () -> Void)] = [(14, { shot("1-prima"); drag(band[0], band[1]) }), (16, { shot("2-tracciata"); model.band.mode = mode; model.band.go() }), (24, { shot("3-lettura"); drag(band[1], band[1] + 60) }),
             (27, { shot("4-bordo"); drag((band[0] + band[1]) / 2, (band[0] + band[1]) / 2 - 80) }), (30, { shot("5-spostata"); if let s = model.visible.first { model.band.pick(s) } }), (32, { shot("6-dal-segnale"); NSApp.terminate(nil) })]

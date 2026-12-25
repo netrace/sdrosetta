@@ -253,7 +253,8 @@ final class Fst4Decoder {
         if Tune.on { Tune.note(String(format: "prova %d s %.1f Hz forza %.2f giusti %d", s.t.secs, f0 + best.f, force, right)) }
         guard force > 7, right >= 16 else { return nil }
         let all = Self.metrics(cs)
-        for deep in [false, true] { for m in all { for wspr in [true, false] where wspr ? s.t.wspr : s.t.plain {
+        // la ricerca a fondo trova sempre qualcosa: vale solo su un sincronismo netto (veri da 10,9 e 20 in su, un falso a 8,1 e 16)
+        for deep in force > 9.5 && right >= 18 ? [false, true] : [false] { for m in all { for wspr in [true, false] where wspr ? s.t.wspr : s.t.plain {
             let code = wspr ? Fst4Code.short : Fst4Code.long; var soft = m, bits: [UInt8]?
             if !deep { bits = code.ldpc.decode(m) } else {
                 bits = code.search(m)

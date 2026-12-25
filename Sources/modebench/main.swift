@@ -4,6 +4,18 @@ import AVFoundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
+// Ogni banco occupa fino a 1,5 GB: tredici insieme hanno bloccato e riavviato un Mac da 16 GB (25/12/2026).
+// Ne girano al massimo tre alla volta, in tutto il Mac e a bassa priorità; gli altri aspettano il loro turno.
+setpriority(PRIO_PROCESS, 0, 10)
+var turn: Int32 = -1
+while turn < 0 {
+    for k in 0..<3 where turn < 0 {
+        let f = open("/tmp/sdrosetta-banco-\(getuid())-\(k).lock", O_CREAT | O_RDWR, 0o600)
+        if f < 0 { continue }
+        if flock(f, LOCK_EX | LOCK_NB) == 0 { turn = f } else { close(f) }      // si libera da sé quando il processo finisce
+    }
+    if turn < 0 { usleep(200_000) }
+}
 func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 func load(_ p: String) -> ([Float], Double)? {
     guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: p)), let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)), (try? f.read(into: b)) != nil, let c = b.floatChannelData else { return nil }
@@ -20,7 +32,7 @@ func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
 }
 func show(_ s: Signal) -> String {
     let h = s.hit
-    return "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
+    return (args.contains("--plausibili") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
 }
 if args.contains("--trascrivi") {   // voce → testo, come nell'app: --trascrivi file… [--lingue it_IT,en_GB]
     let langs = (opt("--lingue") ?? "it_IT,en_GB").split(separator: ",").map(String.init)
@@ -296,7 +308,7 @@ DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
     let names = sig.filter { $0.hit.certainty > .described }
     let ok = names.contains { c.want.contains(where: $0.hit.mode.hasPrefix) }
     if ok { good[j.c * 100 + j.k, default: 0] += 1; first.append(names.first { c.want.contains(where: $0.hit.mode.hasPrefix) }!.first) }
-    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) && !(j.trap && c.name.hasPrefix("radar") && n.hit.mode == "Radar") { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 }
+    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) && !(j.trap && c.name.hasPrefix("radar") && n.hit.mode == "Radar") { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 ; if args.contains("--falsi") { print("FALSO \(c.name) | condizione \(j.k) seme \(j.s + seedBase) | \(show(n))"); fflush(stdout) } }
     if verbose { notes.append("\(c.name) | \(j.trap ? "trappola \(j.k)" : conds[j.k].0) #\(j.s) \(ok ? "ok" : "--")\n" + sig.map { "      " + show($0) }.joined(separator: "\n")) }
 }
 notes.sorted().forEach { print($0) }

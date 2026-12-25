@@ -313,6 +313,11 @@ final class TimeCodes {
         let lead = rank[0].0 - rank[1].0
         // in mezzo minuto anche il Morse di un radiofaro può somigliare a un codice
         if ll.count < 45, loose { good = false }
+        // la portante c'è per buona parte di ogni secondo; toni a caso danno solo impulsi, e la quota ferma è quasi nulla
+        if s.kind == .ampl {
+            let last = b.suffix(6000), power = max(1e-20, last.reduce(Float(0)) { $0 + $1.mag2 } / Float(last.count)), rest = top.r / Float(secs * 100) / power, mod = each * rest / 100
+            if 1 - rest - mod < 0.6 * mod { good = false }
+        }
         return (Found(sure: lead > 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
     }
     /// Il migliore fra i simboli ammessi. Dove il codice non dice nulla non c'è né premio né castigo.

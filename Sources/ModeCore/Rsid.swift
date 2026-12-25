@@ -62,9 +62,13 @@ enum Rsid {
                 if g < 6 { continue }
                 for (code, s) in codes {
                     var bad = 0, i = 0
-                    while i < 15, bad <= 5 { if Int(win[t0 + 4 * i][c]) != s[i] { bad += 1 }; i += 1 }
-                    if bad <= 5 {   // distanza minima 13: con 10 simboli giusti su 15 non c'è ambiguità
+                    while i < 15, bad <= 3 { if Int(win[t0 + 4 * i][c]) != s[i] { bad += 1 }; i += 1 }
+                    if bad <= 3 {   // con 5 sbagli una folla di toni ne imita uno ogni pochi minuti; con 3, ogni molte ore
                         let f = lo + Double(c) * half + 7 * spacing, q = Double(15 - bad) / 15
+                        if Tune.on {
+                            var ex: Float = 0, mis: Float = 0; for i in 0..<15 { let r = rows[t0 + 4 * i]; var s0: Float = 1e-20; for t in 0..<16 { s0 += r[c + 2 * t] }; ex += r[c + 2 * s[i]] / s0; if Int(win[t0 + 4 * i][c]) != s[i] { mis += wt[t0 + 4 * i][c] } }
+                            Tune.note(String(format: "RSID %@ %.0f sbagli %d attesi %.2f altri %.2f", table[code]!, f, bad, ex / 15, mis / Float(max(1, bad))))
+                        }
                         if let k = out.firstIndex(where: { abs($0.1 - f) < 60 }) { if q > out[k].2 { out[k] = (table[code]!, f, q) } }
                         else { out.append((table[code]!, f, q)) }
                     }

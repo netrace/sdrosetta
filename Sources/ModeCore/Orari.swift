@@ -113,6 +113,10 @@ final class TickFinder {
         // il passo è di un secondo esatto: la prima e la seconda metà cadono nello stesso punto
         let e = Array(env[i].suffix(secs * Self.per)), h = secs / 2 * Self.per, u = Self.fold(e[0..<h]), v = Self.fold(e[(e.count - h)...])
         guard far(u.firstIndex(of: u.max()!)!, k) <= 1 + a + b, far(v.firstIndex(of: v.max()!)!, k) <= 1 + a + b, Self.shift(u, v) <= 1 else { return [] }
+        // quante volte l'impulso c'è davvero, secondo per secondo
+        let e2 = Array(env[i].suffix(secs * Self.per)), seen = (0..<secs).filter { q in let r = e2[(q * Self.per)..<((q + 1) * Self.per)], fl = Array(r).median; return (-1...1).contains { d in let z = q * Self.per + k + d; return e2.indices.contains(z) && e2[z] > 3 * fl } }.count
+        // i veri ci sono almeno tre volte su quattro, e se ne mancano è perché l'evanescenza tocca un segnale fortissimo; toni a caso non passano il 70%
+        guard Double(seen) >= (p > 100 ? 0.65 : 0.78) * Double(secs) else { return [] }
         let f = bands[i], short = ms <= 10
         let who = short ? (abs(f - 1000) <= 100 ? ", come WWV e BPM" : f == 1200 ? ", come WWVH" : "") : ms > 280 ? ", come CHU" : ", come RWM"
         var o = Hit(mode: "Segnale orario", lo: f - 60, hi: f + 60, certainty: p > 8 ? .verified : .probable, score: 1.5, detail: "un impulso al secondo" + who)

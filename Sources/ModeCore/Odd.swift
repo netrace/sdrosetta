@@ -53,6 +53,10 @@ enum Odd {
         // voce e musica occupano molte frequenze; un tono o una cadenza fissa poche
         let side = (psd.bin(f + 80)..<psd.bin(f + width)).map { psd.p[$0] + psd.p[2 * k - $0] }.sorted(by: >)
         guard side.prefix(side.count / 25).reduce(0, +) < 0.85 * side.reduce(0, +) else { return [] }
+        // le due bande dicono la stessa cosa: dove una è forte lo è anche l'altra. Nel fruscio non c'è legame
+        let pair = (psd.bin(f + 80)..<psd.bin(f + width)).map { (log(psd.p[$0] + 1e-20), log(psd.p[2 * k - $0] + 1e-20)) }, ma = pair.map(\.0).mean, mb = pair.map(\.1).mean
+        let ab = pair.map { ($0.0 - ma) * ($0.1 - mb) }.mean, aa = pair.map { ($0.0 - ma) * ($0.0 - ma) }.mean, bb = pair.map { ($0.1 - mb) * ($0.1 - mb) }.mean, twin = ab / max(1e-9, (aa * bb).squareRoot())
+        guard twin > 0.5 else { return [] }      // una stazione vera 0,96; un segnale stretto nel fruscio al più 0,15
         var h = Hit(mode: "Radio AM", lo: max(150, f - 1500), hi: min(3350, f + 1500), certainty: .probable, score: min(1, Double(re / im) / 10), detail: "portante a \(Int(f)) Hz con bande speculari: si ascolta in AM")
         h.snr = psd.snr(f - 40, f + 40); return [h]
     }

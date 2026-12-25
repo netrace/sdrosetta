@@ -61,8 +61,13 @@ enum Picture {
             for a in all where a.1 < best.1 { let k = best.1 / a.1; if abs(k - k.rounded()) < 0.012, a.2 > 0.7 * best.2 { best = a; break } }
             // il sincronismo arriva una volta per riga: ciò che torna ogni pochi centesimi è un radar o una telescrivente
             let fast = (12...70).map { autocorr(z, Double($0)) }.max()!
-            if best.2 > 0.27, fast < 0.8 * best.2 {
-                var h = Hit(mode: "SSTV " + best.0, lo: 1200, hi: 2300, certainty: .verified, score: min(1, best.2 * 1.5), detail: "periodo di riga riscontrato")
+            // larghezza dell'impulso, ripiegando le righe una sull'altra
+            let L = best.1 / 2, per = Int(L); var fold = [Float](repeating: 0, count: per); let turns = Int(Double(z.count - 1) / L)
+            for t in 0..<turns { for i in 0..<per { let j = Int(Double(t) * L) + i; if j < sm.count { fold[i] += sm[j] / Float(turns) } } }
+            let low = fold.median, top = fold.max() ?? 0, thick = Double(fold.filter { $0 > (low + top) / 2 }.count) * 2
+            // il più lungo dura 20 ms; un segnale orario a 1200 Hz ne dura 100 e ha il passo del PD240
+            if best.2 > 0.27, fast < 0.8 * best.2, thick < 40 {
+                var h = Hit(mode: "SSTV " + best.0, lo: 1200, hi: 2300, certainty: best.2 > 0.36 ? .verified : .probable, score: min(1, best.2 * 1.5), detail: "periodo di riga riscontrato")
                 h.snr = psd.snr(1100, 2350); out.append(h)
             }
         }
