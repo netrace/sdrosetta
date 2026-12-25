@@ -35,6 +35,7 @@ roma-psk31.wav: [CERTO] Olivia 8/250 @1488 Hz q=2.00 snr=nan x1 identificativo R
 roma-rtty10.wav: [CERTO] RTTY 50 @1507 Hz q=0.97 snr=7 x1 scarto 450 Hz, invertito «YRYRY¶TRYYRYRYRYVYRYR;
 roma-sstv-martin-m2.wav: [CERTO] SSTV Martin M2 @1750 Hz q=1.00 snr=-8 x1 periodo di riga riscontrato;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-1 x1 periodo di riga riscontrato;
 roma-sstv-scottie-s2.wav: [CERTO] CW @996 Hz q=0.73 snr=-8 x1 31 WPM «OCALLTOCALL »;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-0 x1 periodo di riga riscontrato;
+rwm-4996.wav: [CERTO] Segnale orario @1000 Hz q=1.50 snr=19 x1 un impulso al secondo, come RWM;
 slot-machine-8313.wav: [prob] Slot machine @1160 Hz q=1.00 snr=2 x1 marina militare giapponese, cifrata;
 stanag4285-1200-8549.wav: [CERTO] STANAG 4285 @2100 Hz q=0.96 snr=-4 x1 1200 bit/s, intercalatore lungo, flusso senz;
 stanag4285-8123.wav: [CERTO] STANAG 4285 @1450 Hz q=1.00 snr=-2 x1 600 bit/s, intercalatore lungo, telescrivent;
@@ -46,3 +47,4 @@ voce-prova-nominativi.wav: [descr] Voce @1500 Hz q=0.00 snr=10 x1 parlato in SSB
 voce-ssb-3630.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;
 voce-ssb-3730-straniera.wav: [descr] Voce @1500 Hz q=0.00 snr=1 x1 parlato in SSB o AM;
 voce-volmet5450.wav: [descr] Voce @1500 Hz q=0.00 snr=3 x1 parlato in SSB o AM;
+wwv-5000.wav: [CERTO] Segnale orario @1000 Hz q=1.50 snr=11 x1 un impulso al secondo, come WWV e BPM;

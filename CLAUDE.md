@@ -30,7 +30,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - KiwiSDR: una connessione per ricevitore, brevi, mai aggirare i limiti dei proprietari.
 - Non toccare `/Applications/SDRosetta.app` né `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
 - Non inventare: ciò che è incerto si mostra come incerto; con CRC si mostra come sicuro. Meglio nessun testo che testo falso.
-- Punti deboli noti: Packet 300 con rumore, SSTV Martin M1 a 0 dB.
+- Punti deboli noti: Packet 300 con evanescenza forte, SSTV Martin M1 a 0 dB.
 
 ## Lavoro in parallelo
 Ogni sessione lavora nel suo worktree, con commit piccoli sul suo ramo, e non unisce né tocca `main`. L'unione si fa nella sessione principale.
@@ -43,3 +43,4 @@ Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca
 - Lettori di testo continuo (`LiveText` in `Chat.swift`): si creano in `Detector.analyze` quando il riconoscitore dà un nome al segnale, recuperano il passato da `recent(seconds:)`, danno `Reading` con lo stesso `id` che cresce. `Streamed.families` elenca i modi che finiscono fra i testi e non fra i messaggi. `ConvStream` e `MfskText` servono a tutti i modi con codice K=7 e alfabeto MFSK.
 - `Ale.swift` ascolta sempre, senza aspettare il riconoscitore. Una parola isolata non vale: ne servono due in fila.
 - Nomi rimasti apposta: identificativo `local.modefinder`, cartella dati `Mode Finder` e target `ModeFinderApp`. Cambiarli farebbe perdere all'utente impostazioni, nominativi e permesso del microfono.
+- `Packet.swift` (AX.25 e APRS), `Selcal.swift` e `Orari.swift` (CHU, battiti al secondo) ascoltano sempre, come `Ale.swift`. `FskBank` è il demodulatore FSK comune. Una trama Packet corretta a mano (`checked=false`) vale solo se due letture diverse danno gli stessi byte. CHU ha chiuso il 22 giugno 2026: serve solo per le registrazioni. Banco: `modebench --utility`, `--rumore SECONDI`, `--sens "Packet 300"|"Packet 1200"|SELCAL|CHU`.
