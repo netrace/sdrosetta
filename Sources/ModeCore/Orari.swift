@@ -46,7 +46,7 @@ final class ChuDecoder {
         }
         guard miss <= 6 else { return nil }
         func n(_ r: ClosedRange<Int>) -> Int? { r.allSatisfy { d[$0] < 10 } ? r.reduce(0) { $0 * 10 + d[$1] } : nil }
-        if isB { guard d[0].nonzeroBitCount & 1 == 0, d[1] < 10, let y = n(2...5), y >= 2000, y < 2100, let t = n(6...7), t >= 30, t < 60, n(8...9) != nil else { return nil } }
+        if isB { guard d[0].nonzeroBitCount & 1 == 0, d[1] < 10, let y = n(2...5), y >= 1990, y < 2100, let t = n(6...7), t >= 30, t < 60, n(8...9) != nil else { return nil } }
         else { guard d[0] == 6, let g = n(1...3), g >= 1, g <= 366, let h = n(4...5), h < 24, let m = n(6...7), m < 60, let s = n(8...9), s >= 31, s <= 39 else { return nil } }
         return Frame(digits: d, b: isB, errors: bad + miss, start: 0, freq: 0, quality: q / 30)
     }
@@ -98,8 +98,8 @@ final class TickFinder {
         let folds = env.map { Self.fold($0.suffix(secs * Self.per)) }
         guard let i = folds.indices.max(by: { folds[$0].max()! < folds[$1].max()! }) else { return [] }
         let g = folds[i], p = g.max()!, k = g.firstIndex(of: p)!
-        // nel rumore la mediana di 15-30 secondi resta sotto 2,5 volte il fondo
-        guard p > 5 else { return [] }
+        // probabilità che il rumore ci arrivi, su tutti gli istanti e le bande: 5 su centomila a 15 s, 2 su diecimila a 25 s
+        guard p > (secs >= 25 ? 3.5 : 5) else { return [] }
         func far(_ a: Int, _ b: Int) -> Int { let d = abs(a - b); return min(d, Self.per - d) }
         var a = 0, b = 0; while a < 150, g[(k - a - 1 + Self.per) % Self.per] > p / 4 { a += 1 }; while b < 150, g[(k + b + 1) % Self.per] > p / 4 { b += 1 }
         let ms = Double(a + b + 1) * 2.5 - 5                                      // tolto l'allargamento della finestra

@@ -128,7 +128,7 @@ final class PacketDecoder {
                     for f in s.flags where e - f >= 144 {
                         // fra f ed e: i bit dei dati vanno da f+1 a e-8; serve anche il livello prima
                         let d = UnsafeBufferPointer(rebasing: v[(f - first)...(e - 8 - first)])
-                        guard let (by, q0, fixed) = Self.frame(d, last: f == s.flags.last) else { continue }
+                        guard let (by, q0, fixed) = Self.frame(d, last: f == s.flags.last, gate: bank.gains[g] == 0 ? 0.46 : 0.25) else { continue }
                         var h = Hasher(); for x in d { h.combine(x > 0) }
                         out.append(Frame(bytes: by, start: (origin ?? 0) + bank.at(p, f - 7) / bank.rate, end: (origin ?? 0) + bank.at(p, e + 1) / bank.rate, freq: bank.centers[c], quality: q0, fixed: fixed, raw: h.finalize()))
                     }
@@ -144,7 +144,7 @@ final class PacketDecoder {
     }
 
     /// Dai livelli ai byte; se il CRC non torna si ribaltano uno o due bit fra i meno sicuri.
-    private static func frame(_ v: UnsafeBufferPointer<Float>, last: Bool) -> ([UInt8], Float, Int)? {
+    private static func frame(_ v: UnsafeBufferPointer<Float>, last: Bool, gate: Float) -> ([UInt8], Float, Int)? {
         var by = [UInt8](); by.reserveCapacity(v.count / 8)
         /// nil se la trama non è intera; il CRC si guarda dopo
         func read(_ a: Int, _ b: Int) -> Bool {
@@ -164,7 +164,8 @@ final class PacketDecoder {
         }
         var q: Float = 0; for x in v { q += abs(x) }; q /= Float(v.count)
         if last, read(-1, -1) { return (by, q, 0) }
-        guard q > 0.12 else { return nil }
+        // il rumore sta in media a 0,15 (0,36 a bit singoli), una trama a -2 dB sopra 0,38 (0,5): sul rumore non si perde tempo
+        guard q > gate else { return nil }
         let weak = v.indices.sorted { abs(v[$0]) < abs(v[$1]) }.prefix(12)
         for a in weak where read(a, -1) && Ax25.sure(by) { return (by, q, 1) }
         for (i, a) in weak.enumerated() { for b in weak.prefix(i) where read(a, b) && Ax25.sure(by) { return (by, q, 2) } }

@@ -104,14 +104,21 @@ func utilityBench() {
         eq("!4903.50N/07201.75W_220/004g005t077r000p000P000h50b.....wRSW", "49.0583°N 72.0292°W · vento 220° 6 km/h, raffiche 8 · 25 °C · umidità 50% · wRSW | FN39xb | -")
         eq("=/5L!!<*e7_7P[g005t077r000p000P000h50b09900wRSW", "49.5000°N 72.7500°W · vento 88° 67 km/h, raffiche 8 · 25 °C · umidità 50% · 990.0 hPa · wRSW | FN39om | -")
         eq(";LEADER   *092345z4903.50N/07201.75W>088/036", "[LEADER] 49.0583°N 72.0292°W · 67 km/h 88° | - | -")
+        // raffiche vere pubblicate nella guida del ricevitore CHU di NTP (driver 7), byte come arrivano dalla linea
+        for (raw, b, w) in [("06851292930685129293", false, [6, 0, 5, 8, 2, 1, 2, 9, 3, 9]), ("1091891300ef6e76ecff", true, [0, 1, 1, 9, 9, 8, 3, 1, 0, 0])] {
+            let h = Array(raw), by = stride(from: 0, to: 20, by: 2).map { Int(String(h[$0...$0 + 1]), radix: 16)! }
+            let v: [Float] = by.flatMap { x -> [Float] in [-1] + (0..<8).map { x >> $0 & 1 == 1 ? 1 : -1 } + [1, 1] }
+            let g = v.withUnsafeBufferPointer { ChuDecoder.frame($0, 0) }
+            ok("CHU " + raw, g?.digits == w && g?.b == b && g?.errors == 0, g?.digits ?? [])
+        }
         for (f, ms, h) in [(1000.0, 5.0, 600.0), (1200, 5, 0), (1000, 10, 0), (800, 100, 0), (1000, 300, 0)] {
             var t = "battiti \(Int(f)) Hz \(Int(ms)) ms:"
             for db in [0, -5, -10, -15, -20] {
                 var good = 0
                 for k in 0..<5 {
-                    var r = RNG(s: UInt64(k * 31 + 7)); let clean = ticksWave(f, ms, 30, hum: h), peak = ticksWave(f, ms, 30, hum: 0)
+                    var r = RNG(s: UInt64(k * 31 + 7)); let clean = ticksWave(f, ms, 30, hum: h)
                     // SNR del tono mentre è acceso, in 2,5 kHz
-                    let sg = (0.5 / pow(10, Double(db) / 10) * 4000 / 2500).squareRoot(); _ = peak
+                    let sg = (0.5 / pow(10, Double(db) / 10) * 4000 / 2500).squareRoot()
                     let x = clean.map { $0 + Float(sg * r.g()) }, d = TickFinder(); var hit = false
                     for i in stride(from: 0, to: x.count, by: 20000) { if d.push(Array(x[i..<min(x.count, i + 20000)])).contains(where: { abs($0.center - f) <= 100 }) { hit = true } }
                     if hit { good += 1 }
@@ -135,4 +142,29 @@ func utilityBench() {
         }
         print("rumore \(Int(s) * n) s; calcolo per secondo di audio:", zip(["Packet", "SELCAL", "CHU", "battiti"], t).map { String(format: "%@ %.1f ms", $0, $1 / s / Double(n) * 1000) }.joined(separator: ", ")); exit(0)
     }
+}
+
+/// Casi e trappole per la tabella generale.
+func utilityCases() -> [Case] {
+    var o: [Case] = []
+    o.append(Case(name: "Packet 1200", want: ["Packet 1200"], len: 8) { r in utilitySample("Packet 1200", 0, &r)!.x })
+    o.append(Case(name: "SELCAL", want: ["SELCAL"], len: 9) { r in utilitySample("SELCAL", 0, &r)!.x })
+    o.append(Case(name: "CHU", want: ["Segnale orario"], len: 20) { r in utilitySample("CHU", 0, &r)!.x })
+    o.append(Case(name: "WWV", want: ["Segnale orario"], len: 40) { r in ticksWave(1000, 5, 40, hum: 600) })
+    o.append(Case(name: "RWM", want: ["Segnale orario"], len: 40) { r in ticksWave(600 + 100 * Double(r.i(12)), 100, 40, hum: 0) })
+    return o
+}
+func utilityTraps() -> [Case] {
+    var o: [Case] = []
+    func add(_ n: String, _ f: @escaping (inout RNG) -> [Float]) { o.append(Case(name: n, want: [], len: 60, make: f)) }
+    func two(_ a: Double, _ b: Double, _ n: Int) -> [Float] { (0..<n).map { k -> Float in let t = 2 * Double.pi * Double(k) / fs; return Float(sin(a * t) + sin(b * t)) } }
+    // coppie di toni della durata giusta ma fuori tabella o fuori tempo
+    add("coppie fuori tempo") { r in var x: [Float] = []; while x.count < 440000 { let t = (0..<2).map { _ in SelcalDecoder.tones[r.i(32)].hz }; x += two(t[0], t[1] + 0.1, [2400, 4000, 14000, 20000][r.i(4)]) + [Float](repeating: 0, count: [400, 1600, 6000][r.i(3)]) }; return x }
+    add("toni DTMF") { r in let a = [697.0, 770, 852, 941], b = [1209.0, 1336, 1477]; var x: [Float] = []; while x.count < 440000 { x += two(a[r.i(4)], b[r.i(3)], 8000) + [Float](repeating: 0, count: 1600) }; return x }
+    add("fischio") { r in var p = 0.0, f = 900.0; return (0..<480000).map { k -> Float in if k % 80 == 0 { f = min(1500, max(400, f + 4 * r.g())) }; p += 2 * Double.pi * f / fs; return Float(sin(p)) } }
+    add("spazzata 1/s") { r in let f0 = 300 + 200 * r.u(); return (0..<480000).map { k -> Float in let t = Double(k % 8000) / fs; return t < 0.1 ? Float(sin(2 * Double.pi * (f0 * t + 12000 * t * t))) : 0 } }
+    add("scariche 1/s") { r in (0..<480000).map { $0 % 8000 < 40 ? Float(4 * r.g()) : 0 } }
+    add("impulsi ogni 1,01 s") { r in (0..<480000).map { k -> Float in k % 8080 < 40 ? Float(sin(2 * Double.pi * 1000 * Double(k) / fs)) : 0 } }
+    add("impulsi 2/s") { r in (0..<480000).map { k -> Float in k % 4000 < 40 ? Float(sin(2 * Double.pi * 1000 * Double(k) / fs)) : 0 } }
+    return o
 }
