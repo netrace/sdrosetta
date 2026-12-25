@@ -1,4 +1,4 @@
-# Mode Finder
+# SDRosetta (fino alla 1.5 si chiamava Mode Finder)
 
 App macOS che ascolta la radio (scheda audio o KiwiSDR via Internet), riconosce da sola il modo e ne mostra il contenuto.
 L'utente è un radioamatore italiano: rispondergli sempre in italiano. Commenti nel codice in italiano.
@@ -15,7 +15,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `Sources/modebench`: banco di prova (`Gen.swift` genera i segnali). `prove/`: script. `registrazioni-vere/`: audio reale.
 
 ## Comandi
-- `./mb.sh` compila il banco; stampa solo gli errori. `./build.sh` compila `Mode Finder.app` nella cartella.
+- `./mb.sh` compila il banco; stampa solo gli errori. `./build.sh` compila `SDRosetta.app` nella cartella.
 - `prove/tutto.sh`: tutte le prove (2-3 minuti, usa tutti i core: lanciarla in background e solo a lavoro finito). `--accetta` aggiorna `prove/atteso.txt`: solo dopo aver capito ogni differenza.
 - `.build/release/modebench FILE.wav` riconosce; `--ft`, `--hfdl`, `--trascrivi`, `--voce` FILE leggono il contenuto; `--only NOME --seeds 5` un modo solo; `--traps` i falsi allarmi; `--ftsens` sensibilità FT8/FT4.
 - `modebench --contenuto FILE… [--immagini CARTELLA] [--solo MODO]` stampa ciò che si legge e salva le immagini; `--sens MODO [--da --a --passo --prove]` sensibilità (WSPR, JT65, JT9, DSC, "JS8 normale", SSTV, METEOFAX, OLIVIA); `--codici` confronta JT65/JT9 con gli esempi pubblicati.
@@ -28,7 +28,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `ls` nella shell dell'utente è un alias che aggiunge virgolette ai nomi: usare i glob o `/bin/ls`.
 - `Station` si salva in JSON: i campi nuovi devono essere facoltativi, o l'elenco dell'utente non si rilegge più.
 - KiwiSDR: una connessione per ricevitore, brevi, mai aggirare i limiti dei proprietari.
-- Non toccare `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
+- Non toccare `/Applications/SDRosetta.app` né `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
 - Non inventare: ciò che è incerto si mostra come incerto; con CRC si mostra come sicuro. Meglio nessun testo che testo falso.
 - Punti deboli noti: Packet 300 con rumore, SSTV Martin M1 a 0 dB.
 
@@ -42,3 +42,4 @@ Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca
 - Per cercare segnali nuovi: `prove/kiwiscan.py` dà la mappa di un tratto di banda, `prove/kiwirec.py` registra, `modebench FILE` li legge, `prove/sp.py` ne fa il disegno.
 - Lettori di testo continuo (`LiveText` in `Chat.swift`): si creano in `Detector.analyze` quando il riconoscitore dà un nome al segnale, recuperano il passato da `recent(seconds:)`, danno `Reading` con lo stesso `id` che cresce. `Streamed.families` elenca i modi che finiscono fra i testi e non fra i messaggi. `ConvStream` e `MfskText` servono a tutti i modi con codice K=7 e alfabeto MFSK.
 - `Ale.swift` ascolta sempre, senza aspettare il riconoscitore. Una parola isolata non vale: ne servono due in fila.
+- Nomi rimasti apposta: identificativo `local.modefinder`, cartella dati `Mode Finder` e target `ModeFinderApp`. Cambiarli farebbe perdere all'utente impostazioni, nominativi e permesso del microfono.

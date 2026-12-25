@@ -156,6 +156,7 @@ public final class ModeDetector {
             }
             let whole = ring
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // la portante serve: si guarda l'audio intatto
+            jobs.append { add(Strani.buzzer(whole, raw) + Strani.slot(self.recent(seconds: 40), raw) + Strani.oneTone(whole, raw)) }
             jobs.append { add(Serial.find(x, psd)) }
             jobs.append { add(Multi.find(x, psd) { self.recent(seconds: $0) }) }      // MT63, PSK con correzione, Throb
             jobs.append {
@@ -223,6 +224,7 @@ public final class ModeDetector {
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
             var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
         }
+        if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // è lo sbordo della stessa nota
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
