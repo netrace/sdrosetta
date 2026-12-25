@@ -14,6 +14,7 @@ enum Mfsk {
         Hyp(baud: 11025 / 2048.0, spacing: 11025 / 1024.0, sizes: [18]), Hyp(baud: 3.90625, spacing: 7.8125, sizes: [18]),
         Hyp(baud: 125, spacing: 250, sizes: [8]),
     ]
+    static let speeds: [(Double, Double, String)] = [(3.90625, 7.8125, "4"), (11025 / 2048.0, 11025 / 1024.0, "5"), (7.8125, 15.625, "8"), (11025 / 1024.0, 11025 / 1024.0, "11"), (15.625, 15.625, "16"), (11025 / 512.0, 11025 / 512.0, "22")]
     /// massimo atteso su N toni di solo rumore (media degli esponenziali)
     static func expected(_ n: Int) -> Float { (1...n).reduce(Float(0)) { $0 + 1 / Float($1) } / Float(n) }
 
@@ -134,14 +135,13 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
             switch tones[i].0 - tones[i - 1].0 { case 0: zero += 1; case 1, -17: plus += 1; case -1, 17: minus += 1; default: break }
         }
         let domino = n >= 20 && Double(zero + min(plus, minus)) / Double(n) < 0.035
-        let speed: [(Double, Double, String)] = [(3.90625, 7.8125, "4"), (11025 / 2048.0, 11025 / 1024.0, "5"), (7.8125, 15.625, "8"), (11025 / 1024.0, 11025 / 1024.0, "11"), (15.625, 15.625, "16"), (11025 / 512.0, 11025 / 512.0, "22")]
-        if let s = speed.first(where: { $0.0 == b.h.baud && $0.1 == b.h.spacing }), domino, b.n >= 16, b.n <= 18 {
+        if let s = speeds.first(where: { $0.0 == b.h.baud && $0.1 == b.h.spacing }), domino, b.n >= 16, b.n <= 18 {
             h.mode = "DominoEX / THOR " + s.2; h.detail = "salti di tono tipici della famiglia"
             return h
         }
         if b.n == 18 && b.h.spacing != 15.625 { return nil }
-        let known: [String: String] = ["7.8125/32": "MFSK8", "15.625/16": "MFSK16", "15.625/18": "MFSK16", "31.25/16": "MFSK32", "62.5/16": "MFSK64"]
-        if b.h.baud == b.h.spacing, let k = known["\(b.h.baud)/\(b.n)"] { h.mode = k; h.detail = "16 toni, \(b.h.baud) baud"; if k == "MFSK8" { h.detail = "32 toni, 7,8 baud" }; return h }
+        let known: [String: String] = ["7.8125/32": "MFSK8", "15.625/16": "MFSK16", "15.625/18": "MFSK16", "31.25/8": "MFSK31", "125.0/16": "MFSK128", "31.25/16": "MFSK32", "62.5/16": "MFSK64"]
+        if b.h.baud == b.h.spacing, let k = known["\(b.h.baud)/\(b.n)"] { h.mode = k; h.detail = "\(k == "MFSK31" ? 8 : 16) toni, \(b.h.baud) baud"; if k == "MFSK8" { h.detail = "32 toni, 7,8 baud" }; return h }
         h.mode = "MFSK \(b.n) toni"; h.certainty = .described
         h.detail = String(format: "%.1f baud, passo %.1f Hz", b.h.baud, b.h.spacing)
         return h

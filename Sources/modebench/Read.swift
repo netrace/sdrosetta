@@ -61,6 +61,12 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
         guard let b72 = Js8.encode(from: a, to: b, command: 18, text: "").first else { return nil }
         let one = Array(b72[0..<72]) + [0, 1, 1]
         return (FtDecoder.wave(Js8.tones(Js8Code.encode(one), m), sym: Int(sym * fs), f: f, space: 1 / sym, bt: 6).cos, "\(a): \(b) FB", f)
+    case "ALE 2G":
+        let a = ["ABC", "IK4MRT", "HQ1", "RAV3N"][r.i(4)], b = ["XYZ", "BASE22", "K1ABC", "NZ"][r.i(4)]
+        func addr(_ k: Int, _ s: String) -> [(Int, String)] { let c = Array(s + "@@").prefix((s.count + 2) / 3 * 3); return stride(from: 0, to: c.count, by: 3).map { ($0 == 0 ? k : ($0 / 3) % 2 == 1 ? 0 : 7, String(c[$0..<$0 + 3])) } }
+        let kind = r.i(3), w = kind == 0 ? (0..<4).flatMap { _ in addr(5, a) } : addr(2, b) + addr(2, b) + (kind == 1 ? [] : [(6, "CIA"), (0, "O A"), (7, " TE")]) + addr(5, a)
+        let t = kind == 0 ? "SOUNDING \(a)" : "TO \(b) DE \(a)" + (kind == 1 ? "" : " · AMD: CIAO A TE")
+        return (tones(AleBench.make(w), 1 / 125.0, 250, 750 + Double(r.i(60)) - 30), t, 1625)
     case "DSC":
         func pairs(_ s: String) -> [Int] { let a = Array(s); return stride(from: 0, to: a.count, by: 2).map { Int(String(a[$0...$0 + 1]))! } }
         let a = ["247123450", "211334560", "636015870"][r.i(3)], b = ["002470001", "002241022"][r.i(2)]
@@ -81,12 +87,13 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
         let d = ModeDetector(sampleRate: fs); var o: [Reading] = []; d.onRead = { o.append($0) }
         for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])) }
         return o
+    case "ALE 2G": let d = AleDecoder(); var t = 0.0; push = { t += Double($0.count) / fs; return d.push($0, now: t).filter { $0.done } }
     default: return []
     }
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
-    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)]
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
