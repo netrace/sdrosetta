@@ -125,6 +125,8 @@ final class Jt4Decoder {
             let force = max(0, 2 * share - 1) / max(1 - share, 1e-6), even = best.0 > 0.72 * force / (force + 4), m = JtText.parse(d.bits)
             if Tune.on { Tune.note(String(format: "JT4%@ %d sinc %.2f fit %.2f coer %.2f quota %.2f %@ %@", String(UnicodeScalar(UInt8(65 + p.sub))), g, best.0, d.fit, c, share, even ? "pari" : "-", m?.text ?? "?")) }
             guard even, c > 0.95, d.fit > 0.85 || (d.fit > 0.80 && c > 1.1), let m, !m.free || d.fit > 0.9 && (p.sub < 2 || c > 1.4) else { continue }      // nei sottomodi larghi un testo libero a caso arriva a 1,2
+            // un segnale così netto non sbaglia simboli: i veri danno 0,98 o più, due toni qualunque mai oltre 0,96
+            guard share < 0.85 || d.fit > 0.97 else { continue }
             let snr = Int((10 * log10(max(Double(sg / no) - 1, 0.01)) - 10 * log10(2500 / 4.375)).rounded())
             defer { nextID += 1 }
             var r = Reading(id: nextID, mode: "JT4", start: (p.at + Double(best.1 * step)) / FS, freq: p.f + best.2, snr: snr, text: m.text, from: m.from, to: m.to, grid: m.grid)

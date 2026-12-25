@@ -72,6 +72,13 @@ enum Mt63 {
         let last = (K + 7 - best.1) / 8 * 8 + best.1
         return Found(width: w, f0: Double(best.2) * hz + off, at: last * step, q: best.0)
     }
+    /// L'MT63 trasmette senza pause. Un treno di impulsi al passo dei simboli ha le fasi in ordine, ma la potenza sta in pochi istanti:
+    /// secondo per secondo, quanta ne tiene il quinto più forte dei tratti di 10 ms (circa un terzo per l'MT63, tutta per gli impulsi).
+    static func steady(_ x: [Float]) -> Bool {
+        let e = stride(from: 0, to: x.count - 80, by: 80).map { i -> Float in var s: Float = 0; for v in x[i..<i + 80] { s += v * v }; return s }
+        let share = stride(from: 0, to: e.count - 99, by: 100).map { i -> Float in let v = e[i..<i + 100].sorted(by: >), all = v.reduce(0, +); return all > 0 ? v.prefix(20).reduce(0, +) / all : 0 }
+        return share.isEmpty || share.sorted()[share.count / 2] < 0.6
+    }
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         var best: Found?
         for w in widths { if let f = search(x, w), f.q > (best?.q ?? 0) { best = f } }
@@ -81,6 +88,7 @@ enum Mt63 {
         // le portanti sono tutte ugualmente forti: se la potenza sta in un quarto della banda è altro (un PSK veloce, per esempio)
         let W = h.hi - h.lo, part = (0...6).map { k in psd.avg(h.lo + Double(k) * W / 8, h.lo + Double(k + 2) * W / 8) }
         guard part.max()! < 3.4 * psd.avg(h.lo, h.hi) else { return [] }
+        guard steady(x) else { return [] }
         h.snr = psd.snr(h.lo, h.hi)
         return [h]
     }
