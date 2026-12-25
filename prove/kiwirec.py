@@ -1,7 +1,7 @@
 # registra da un KiwiSDR: [MODO=lsb] python3 prove/kiwirec.py host porta cartella secondi 1 nome=kHz [nome=kHz …]
 # una connessione per volta e solo il tempo che serve: rispettare i limiti dei proprietari
 import socket,os,struct,sys,time,base64,wave
-MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODO')=='lsb' else 'usb low_cut=100 high_cut=3400'
+MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODO')=='lsb' else f"usb low_cut={os.environ.get('BASSO','100')} high_cut=3400"
 from concurrent.futures import ThreadPoolExecutor
 H,P=sys.argv[1],int(sys.argv[2]);OUT=sys.argv[3];SEC=float(sys.argv[4]);W=int(sys.argv[5])
 def rec(job):

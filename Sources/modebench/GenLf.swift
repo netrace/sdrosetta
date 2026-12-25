@@ -25,6 +25,21 @@ func timeCode(_ name: String, _ t: Int, dst: Bool, seconds: Int, skip: Int, _ f:
     }
     return o
 }
+/// WWV intera: battiti, nota di 500 o 600 Hz e codice a 100 Hz. Con `f` a zero la radio è sulla portante, altrimenti la portante sta a `f`.
+func wwvWave(_ t: Int, seconds: Int, skip: Int, _ f: Double, hawaii: Bool = false) -> [Float] {
+    let s = TimeStation.all[TimeStation.wwv]; var o = [Float](); o.reserveCapacity(seconds * 8000)
+    for q in skip..<skip + seconds {
+        let m = s.code(t + q / 60, false, true)[q % 60], j = m == 0 ? -1 : m == 3 ? 0 : Int(log2(Double(m))), hum = (t + q / 60) % 2 == 0 ? 500.0 : 600
+        for i in 0..<8000 {
+            let u = Double(q - skip) + Double(i) / 8000, ms = Double(i) / 8; var v = 0.0
+            if ms < 5, q % 60 != 29, q % 60 != 59 { v = sin(2 * .pi * (hawaii ? 1200 : 1000) * ms / 1000) }
+            if ms > 30, ms < 990, q % 60 < 45, q % 60 > 0 { v += 0.5 * sin(2 * .pi * hum * u) }
+            if j >= 0, ms >= 30 { v += (ms < [200, 500, 800][j] ? 0.18 : 0.032) * sin(2 * .pi * 100 * u) }
+            o.append(Float(f == 0 ? v : (1 + v) * sin(2 * .pi * f * u)))
+        }
+    }
+    return o
+}
 /// Solo il lettore dei codici orari, come nel riconoscitore: ogni 2,5 s.
 func readTime(_ x: [Float]) -> (hits: Set<String>, reads: [Reading]) {
     let d = TimeCodes(), spec = Spec(Psd.n); var h = Set<String>(), o: [Reading] = []
@@ -47,9 +62,11 @@ func timeBench(_ names: [String]) {
         let l = NSLock(); var ok = [Int: Int](), name = ok, wrong = 0, cpu: UInt64 = 0
         DispatchQueue.concurrentPerform(iterations: dbs.count * n) { i in
             let db = dbs[i / n]; var r = RNG(s: UInt64(i * 7919 + 13)); let t = 10_000_000 + r.i(20_000_000), skip = r.i(60)
-            let x = channel(timeCode(m, t, dst: r.i(2) == 1, seconds: 175, skip: skip, 500 + 2000 * r.u(), &r), pre: r.u(), total: 176, Chan(snr: Double(db), fade: false, filter: nil), &r)
+            let w = m == "WWV" ? wwvWave(t, seconds: 175, skip: skip, i % 2 == 0 ? 0 : 800 + 1200 * r.u(), hawaii: args.contains("--hawaii")) : timeCode(m, t, dst: r.i(2) == 1, seconds: 175, skip: skip, 500 + 2000 * r.u(), &r)
+            let x = channel(w, pre: r.u(), total: 176, Chan(snr: Double(db), fade: false, filter: nil), &r)
             let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), g = readTime(x), c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             l.lock(); cpu += c1 - c0
+            let m = args.contains("--hawaii") ? "WWVH" : m
             if g.hits.contains(m) { name[db, default: 0] += 1 }
             var good = false
             for a in g.reads {

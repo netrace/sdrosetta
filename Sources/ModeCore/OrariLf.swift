@@ -86,6 +86,17 @@ struct TimeStation {
                 for i in [0, 9, 19, 29, 39, 49, 59] { m[i] = 4 }
                 return m
             }, zone: { _ in "JST" }),
+            // WWV e WWVH, onde corte: il codice è sulla nota a 100 Hz, non sulla portante. Bit dal meno pesante; al secondo 0 la nota manca
+            // (Wikipedia, «WWV», tabella del codice; stessi posti nel decodificatore 36 di NTP)
+            TimeStation(name: "WWV", kind: .ampl, low: 0.178, sym: [[0..<3, 20..<100], [0..<3, 50..<100], [0..<3, 80..<100]], byDay: true, now: true, code: { t, _, _ in
+                let c = Civil(t), n = c.ofYear; var m = [UInt8](repeating: 1, count: 60)
+                func lsb(_ at: Int, _ n: Int, _ v: Int) { for i in 0..<n { m[at + i] = v >> i & 1 == 1 ? 2 : 1 } }
+                lsb(4, 4, c.y % 10); lsb(10, 4, c.mi % 10); lsb(15, 3, c.mi / 10); lsb(20, 4, c.h % 10); lsb(25, 2, c.h / 10)
+                lsb(30, 4, n % 10); lsb(35, 4, n / 10 % 10); lsb(40, 2, n / 100); lsb(51, 4, c.y / 10 % 10)
+                for i in [2, 3, 50, 55, 56, 57, 58] { m[i] = 3 }          // ora legale, secondo intercalare, DUT1
+                for i in [9, 19, 29, 39, 49, 59] { m[i] = 4 }; m[0] = 0
+                return m
+            }, zone: { _ in "UTC" }),
             // tre volte al minuto; due bit al secondo
             TimeStation(name: "BPC", kind: .ampl, low: 0.32, sym: [[0..<10], [0..<20], [0..<30], [0..<40], []], now: true, code: { t, _, strict in
                 let c = Civil(t); var m = [UInt8](repeating: 1, count: 60)
@@ -114,6 +125,8 @@ struct TimeStation {
                 return (0..<60).map { i in var m: UInt8 = 0; for s in 0..<4 where (a[i] == 2 || a[i] == s & 1) && (b[i] == 2 || b[i] == s >> 1) { m |= 1 << UInt8(s) }; return i == 59 ? m << 4 : m }
             }, zone: { _ in "MSK (UTC+3)" })]
     }()
+    /// WWV si cerca solo dove può stare la sua nota: altrove si confonderebbe con JJY, che ha impulsi quasi uguali.
+    static let wwv = all.firstIndex { $0.name == "WWV" }!
     /// Ciò che non dipende dall'ora: serve a trovare l'inizio del minuto e a riconoscere la stazione.
     static let fixed: [[UInt8]] = all.map { s in
         var m = [UInt8](repeating: 0, count: 60), free = [Bool](repeating: false, count: 60)
@@ -130,7 +143,7 @@ final class TimeCodes {
     struct Found { var sure = true; var station: Int, f: Double, tick: Double, first: Int, fit: Double, ll: [[Float]] }   // `tick`: istante del secondo 0 di `ll`; `first`: posto nel minuto di quel secondo
     struct Told { var t: Int, dst: Bool, margin: Float, notes: [String], at: Double }
     static let hop = 80
-    private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], maybe: [Double] = [], count = 0
+    private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], maybe: [Double] = [], count = 0, sidebands: [Double] = []
 
     /// `now`: istante in cui finisce `history`. Costa qualche centesimo di secondo solo se c'è una portante da provare.
     func push(_ psd: Psd, now: Double, history: (Double) -> [Float]) -> (hits: [Hit], reads: [Reading]) {
@@ -146,16 +159,39 @@ final class TimeCodes {
             guard Double(psd.p[k]) > 2 * max(psd.avg(f - 40, f - 12), psd.avg(f + 12, f + 40)) else { continue }
             todo.append(f); tried.append((f, now)); fresh += 1
         }
+        // La nota di WWV: a 100 Hz se la radio è sulla portante, altrimenti ai due lati della portante, che è molto più forte
+        func top(_ f: Double) -> Float { let i = psd.bin(f); return i < 1 || i + 1 >= psd.p.count ? 0 : max(psd.p[i - 1], psd.p[i], psd.p[i + 1]) }
+        func alone(_ f: Double) -> Bool { Double(top(f)) > 4 * max(psd.avg(f - 45, f - 20), psd.avg(f + 20, f + 45)) }
+        var notes: [(f: Double, carrier: Double)] = alone(100) ? [(100, 0)] : []
+        if let k = (psd.bin(350)..<psd.bin(3000)).max(by: { psd.p[$0] < psd.p[$1] }) {
+            let c = Double(k) * psd.hz, a = top(c - 100), b = top(c + 100)
+            if psd.p[k] > 6 * max(a, b), max(a, b) < 5 * min(a, b), alone(c - 100), alone(c + 100) { notes.append((c + 100, c)) }
+        }
+        notes = notes.filter { n in !locks.contains { $0.station == TimeStation.wwv && abs($0.f - n.f) < 9 } && !tried.contains { abs($0.f - n.f) < 5 && $0.at < now } }
+        sidebands = Array((sidebands + notes.map(\.f)).suffix(8))
+        for n in notes { if !before.contains(where: { abs($0 - n.f) < 9 }) { todo.removeAll { abs($0 - n.f) < 9 }; todo.append(n.f) }; tried.append((n.f, now)) }
+        func note(_ f: Double) -> Bool { f < 118 || notes.contains { $0.f == f } || sidebands.contains { abs($0 - f) < 9 } }
+        // l'altro lato della stessa nota e la portante che la porta non sono un'altra stazione
+        for n in locks.filter({ $0.station == TimeStation.wwv }).map(\.f) where n > 118 { todo.removeAll { f in !locks.contains { $0.f == f && $0.station != TimeStation.wwv } && (abs(f - n + 200) < 9 || abs(f - n + 100) < 9) } }
+        // WWV per prima: dove c'è lei le sue note di 440, 500 e 600 Hz, che tacciono a tempo di secondo, passerebbero per un altro codice
+        var here = false; todo = todo.filter(note) + todo.filter { !note($0) }
         for f0 in todo {
             if x.isEmpty { x = history(150) }
             let lock = locks.firstIndex { $0.f == f0 }
-            guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }, again: before.contains(f0)) else { continue }
+            if here, !note(f0) { continue }
+            guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station } ?? (note(f0) ? TimeStation.wwv : nil), again: before.contains(f0)) else { continue }
             // le note dell'RBU, a 100 e 312,5 Hz da una portante più forte, si accendono e si spengono a tempo di secondo
             func line(_ f: Double) -> Float { let i = psd.bin(f); return f < 150 || f > 3500 ? 0 : max(psd.p[i - 1], psd.p[i], psd.p[i + 1]) }
-            if TimeStation.all[r.station].kind == .ampl, [-312.5, -100, 100, 312.5].contains(where: { line(r.f + $0) > 2 * line(r.f) }) || Self.shifted(x, r.f, psd) { continue }
+            let wwv = r.station == TimeStation.wwv; if wwv { here = true }
+            if !wwv, TimeStation.all[r.station].kind == .ampl, [-312.5, -100, 100, 312.5].contains(where: { line(r.f + $0) > 2 * line(r.f) }) || Self.shifted(x, r.f, psd) { continue }
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
             var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: lock.map { locks[$0].told > 0 } == true ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)      // certo quando se n'è letta l'ora
             guard h.snr > -27 else { continue }
+            if wwv {      // si mostra dov'è la stazione: la portante, o i battiti se la portante è a zero
+                let c = r.f < 118 ? 0 : r.f - 100, t = Self.ticks(x, r, c); h.mode = t > 1.4 ? "WWVH" : "WWV"
+                if r.ll.count >= 30 { h.certainty = .verified }      // nessun altro mette questo codice su una nota a 100 Hz
+                h.lo = c == 0 ? (t > 1.4 ? 1140 : 940) : c - 110; h.hi = h.lo + (c == 0 ? 120 : 220)
+            }
             if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
             guard r.sure else { if lock == nil { maybe.append(r.f) }; continue }
             if let i = lock { locks[i].last = now; locks[i].f = r.f } else { locks.append((r.f, r.station, now, -1)) }
@@ -166,10 +202,21 @@ final class TimeCodes {
             let at = end + r.tick + Double(c + 1); guard at - locks[me].told > 30, let a = Self.time(r, upTo: c) else { continue }
             locks[me].told = at; count += 1
             let v = Civil(a.t)
-            var g = Reading(id: 31_000_000 + count, mode: s.name, start: at, freq: r.f, snr: h.snr.isFinite ? Int(h.snr.rounded()) : nil, text: String(format: "%04d-%02d-%02d %02d:%02d ", v.y, v.mo, v.d, v.h, v.mi) + s.zone(a.dst), from: nil, to: nil, grid: nil)
+            var g = Reading(id: 31_000_000 + count, mode: h.mode, start: at, freq: wwv ? h.center : r.f, snr: h.snr.isFinite ? Int(h.snr.rounded()) : nil, text: String(format: "%04d-%02d-%02d %02d:%02d ", v.y, v.mo, v.d, v.h, v.mi) + s.zone(a.dst), from: nil, to: nil, grid: nil)
             g.detail = a.notes.joined(separator: ", "); out.append(g)
         }
         return (hits, out)
+    }
+
+    /// Forza dei battiti a 1200 Hz (WWVH, Hawaii) rispetto a quelli a 1000 (WWV, Colorado).
+    private static func ticks(_ x: [Float], _ r: Found, _ c: Double) -> Float {
+        let L = 40, w = [Float](repeating: 1 / Float(L), count: L)
+        let e = [1000.0, 1200].map { d -> Float in
+            let f = c + d < 3500 ? c + d : c - d, b = baseband(x, f, w, step: 40).map(\.mag2); var v: [Float] = []
+            for k in 0..<r.ll.count { let i = Int((r.tick + Double(k)) * 200); let q = (i - 2..<i + 4).filter { b.indices.contains($0) }.map { b[$0] }.max(); if let q { v.append(q) } }
+            return v.isEmpty ? 0 : v.median
+        }
+        return e[1] / max(e[0], 1e-20)
     }
 
     // MARK: Verosimiglianze
@@ -184,7 +231,7 @@ final class TimeCodes {
             let d = Double(atan2(z.im, z.re)) / Double(lag); f += d * 100 / (2 * .pi)
             for i in b.indices { let a = d * Double(i); b[i] = b[i] * C(re: Float(cos(a)), im: Float(-sin(a))) }
         }
-        let all = TimeStation.all, q = all.indices.compactMap { only == nil || only == $0 ? align(b, x, f, $0, psd, again) : nil }
+        let all = TimeStation.all, q = all.indices.compactMap { (only == nil ? $0 != TimeStation.wwv : only == $0) ? align(b, x, f, $0, psd, again) : nil }
         // note e fase non si imitano per caso; i codici d'ampiezza invece si somigliano, e vince quello che spiega più energia
         for k in [TimeStation.Kind.tones, .phase] { if let r = q.first(where: { all[$0.found.station].kind == k }) { return r.good ? r.found : nil } }
         guard let r = q.max(by: { $0.energy < $1.energy }), r.good, let noise = q.map(\.noise).min(),
@@ -398,6 +445,10 @@ final class TimeCodes {
         case "WWVB":
             let a = on(57, 2, 1), b = on(58, 2, 1); notes.append(a && b ? "ora legale negli USA" : a ? "oggi negli USA comincia l'ora legale" : b ? "oggi negli USA finisce l'ora legale" : "ora solare negli USA")
             if on(56, 2, 1) { notes.append("secondo intercalare a fine mese") }
+        case "WWV":
+            let a = on(2, 2, 1), b = on(55, 2, 1); notes.append(a && b ? "ora legale negli USA" : b ? "oggi negli USA comincia l'ora legale" : a ? "oggi negli USA finisce l'ora legale" : "ora solare negli USA")
+            if zero + 58 >= 0, zero + 50 >= 0 { let v = (0..<3).reduce(0) { $0 + (on(56 + $1, 2, 1) ? 1 << $1 : 0) }; notes.append("DUT1 " + (v == 0 ? "" : on(50, 2, 1) ? "+" : "-") + "0.\(v) s") }
+            if on(3, 2, 1) { notes.append("secondo intercalare a fine mese") }
         case "JJY": if Civil(best.1).mi % 30 != 15, on(53, 2, 1) { notes.append("secondo intercalare a fine mese") }
         default: break
         }

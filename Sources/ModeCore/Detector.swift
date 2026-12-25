@@ -284,6 +284,11 @@ public final class ModeDetector {
             hits.removeAll { $0.mode == generic && abs($0.center - h.freq) < 40 }
             signals.removeAll { $0.hit.mode == generic && abs($0.hit.center - h.freq) < 40 && time - $0.first < 60 }
         }
+        // letto il codice di WWV, il generico «segnale orario» sugli stessi battiti non aggiunge niente
+        if let w = hits.first(where: { $0.mode.hasPrefix("WWV") && $0.mode != "WWVB" }) ?? signals.first(where: { $0.hit.mode.hasPrefix("WWV") && $0.hit.mode != "WWVB" && time - $0.last < 60 })?.hit {
+            func same(_ h: Hit) -> Bool { h.mode == "Segnale orario" && (h.overlaps(w) || abs(h.center - w.center - 1000) < 80 || abs(h.center - w.center - 1200) < 80) }
+            hits.removeAll(where: same); signals.removeAll { same($0.hit) }
+        }
         if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // è lo sbordo della stessa nota
         let rivals = hits.filter { $0.certainty >= .probable }
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })

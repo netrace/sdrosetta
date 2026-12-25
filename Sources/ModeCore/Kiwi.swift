@@ -29,9 +29,11 @@ String(format: "%.2f", locale: Locale(identifier: "it_IT"), k)
     public func radio(_ f: Double) -> Double? {
         switch mode { case .usb: return kHz + f / 1000; case .lsb: return kHz - f / 1000; case .cw: return kHz + (f - Self.cwTone) / 1000; default: return nil }
     }
+    /// Su WWV e WWVH data e ora stanno su una nota a 100 Hz, che il filtro solito taglierebbe.
+    var onWwv: Bool { mode == .usb && [2500.0, 5000, 10000, 15000, 20000, 25000].contains { abs($0 - kHz) < 0.02 } }
     var command: String {
         let (m, a, b, f): (String, Double, Double, Double) = switch mode {
-        case .usb: ("usb", lo, hi, kHz)
+        case .usb: ("usb", onWwv ? min(lo, 50) : lo, hi, kHz)
         case .lsb: ("lsb", -hi, -lo, kHz)
         case .cw: ("usb", Self.cwTone - 400, Self.cwTone + 400, kHz - Self.cwTone / 1000)
         case .am: ("am", -hi, hi, kHz)

@@ -17,14 +17,14 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 | Immagini | SSTV (Martin, Scottie, Robot, PD), meteofax |
 | Navi e aerei | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
 | Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
-| Ore e radiofari | catena IBP, radiofari a lettera, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
+| Ore e radiofari | data e ora di WWV e WWVH (serve l'audio fino a 100 Hz, oppure la sintonia 1 kHz più in basso), catena IBP, radiofari a lettera, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
 | Onde lunghe | codici orari DCF77, MSF, TDF, WWVB, JJY, RBU e BPC; telecomandi di rete EFR (129,1, 135,6 e 139 kHz); radiofari NDB; correzioni DGPS; RTTY a 85 Hz (DDH47) |
 | Voce | trascrizione dell'SSB, con i nominativi sentiti |
 
 Altri modi li riconosce e basta:
 
 - **Di solito cifrati**, quindi illeggibili anche con un decodificatore: CIS-12/45/60/93, «Slot machine» giapponese, MSK navale in VLF, FSK sincrona a 75 baud. Il programma non tenta di decifrare nulla.
-- **Leggibili in teoria, decodificatore non ancora scritto**: PACTOR-3, FreeDV (voce digitale), STANAG 4539 e 4529 quando non sono cifrati, il codice orario di WWV.
+- **Leggibili in teoria, decodificatore non ancora scritto**: PACTOR-3, FreeDV (voce digitale), STANAG 4539 e 4529 quando non sono cifrati.
 - **Senza un contenuto da leggere**: radar, il ronzio di UVB-76, gli impulsi di RWM. Le stazioni in AM si ascoltano.
 
 ## Altre funzioni
@@ -35,6 +35,13 @@ Altri modi li riconosce e basta:
 - Invio facoltativo a PSKReporter e WSPRnet: spento finché non lo si accende con nominativo e locatore validi. Ciò che arriva da un KiwiSDR non si invia mai.
 - Finestra delle frequenze note, dalle onde lunghe ai 30 MHz.
 - Registrazione di un segnale non riconosciuto, compresi i 30 secondi precedenti.
+
+## Installare
+
+Serve un Mac con processore Apple (M1 o successivo) e macOS 14 o successivo.
+
+1. Scarica il file `.dmg` dall'[ultima release](https://github.com/netrace/sdrosetta/releases/latest), aprilo e trascina SDRosetta in Applicazioni.
+2. L'app non è autenticata da Apple, quindi al primo avvio macOS la blocca. Aprila una volta, poi vai in Impostazioni di Sistema → Privacy e sicurezza e premi «Apri comunque».
 
 ## Compilare
 

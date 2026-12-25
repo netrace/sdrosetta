@@ -61,4 +61,5 @@ voce-prova-nominativi.wav: [descr] Voce @1500 Hz q=0.00 snr=10 x1 parlato in SSB
 voce-ssb-3630.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;
 voce-ssb-3730-straniera.wav: [descr] Voce @1500 Hz q=0.00 snr=1 x1 parlato in SSB o AM;
 voce-volmet5450.wav: [descr] Voce @1500 Hz q=0.00 snr=3 x1 parlato in SSB o AM;
-wwv-5000.wav: [CERTO] Segnale orario @1000 Hz q=1.50 snr=11 x1 un impulso al secondo, come WWV e BPM;
+wwv-10000.wav: [CERTO] Segnale orario @1000 Hz q=1.50 snr=1 x1 un impulso al secondo, come WWV e BPM;[CERTO] WWV @1000 Hz q=2.00 snr=-7 x1 codice orario;
+wwv-5000.wav: [CERTO] Segnale orario @1000 Hz q=1.50 snr=12 x1 un impulso al secondo, come WWV e BPM;[CERTO] WWV @1000 Hz q=2.00 snr=-3 x1 codice orario;
