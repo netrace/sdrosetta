@@ -21,6 +21,7 @@ func readBench() {
     }
     modemBench()                    // MIL-110, STANAG 8 fasi, PACTOR, SITOR-A: in GenModem.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
+    if args.contains("--chiamate") { callBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
     if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
@@ -78,6 +79,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
         return (bitsFsk(Dsc.encode(m), 100, f, 170), Dsc.parse(m)!.text, f)
     default: return Wsjt.sample(mode, &r)
     default: return utilitySample(mode, f, &r)
+    default: return callSample(mode, f, &r)
     }
 }
 /// Legge con il solo decodificatore del modo, a blocchi di 2,5 s come dal vivo.
@@ -94,12 +96,14 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     case "ALE 2G": let d = AleDecoder(); var t = 0.0; push = { t += Double($0.count) / fs; return d.push($0, now: t).filter { $0.done } }
     default: guard let p = Wsjt.reader(mode) else { return [] }; push = p
     default: guard let p = utilityPush(mode) else { return [] }; push = p
+    default: guard let p = callReader(mode) else { return [] }; push = p
     }
     return stride(from: 0, to: x.count, by: 20000).flatMap { push(Array(x[$0..<min(x.count, $0 + 20000)])) }
 }
 func sensitivity(_ mode: String) {
     let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6)].merging(Wsjt.ranges) { a, _ in a }
     let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6), "Packet 300": (-6, 8), "Packet 1200": (0, 14), "SELCAL": (-14, 4), "CHU": (-8, 6)]
+    let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6), "Selcall HF": (-14, 0), "IBP": (-22, -8)]
     let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
     let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
@@ -110,9 +114,9 @@ func sensitivity(_ mode: String) {
         let pre = 0.5 + 2 * r.u(), x = channel(s.x, pre: pre, total: Double(s.x.count) / fs + 7, Chan(snr: Double(db), fade: fade, filter: nil), &r)
         let got = readOnly(mode, x)
         l.lock(); defer { l.unlock() }
-        if got.contains(where: { $0.text == s.text }) { ok[db, default: 0] += 1 }
         if !got.contains(where: { $0.text == s.text }), args.contains("--persi") { print("PERSO", s.text, "a", Int(s.f), "dB", db, "seme", i * 7919 + 13) }
-        for g in got where g.text != s.text { wrong += 1; print("SBAGLIATO", line(g), "atteso", s.text, "a", Int(s.f), "dB", db, "dal", String(format: "%.1f", pre)) }
+        if got.contains(where: { $0.text == s.text || $0.mode == "IBP" && $0.from == s.text }) { ok[db, default: 0] += 1 }
+        for g in got where g.text != s.text && g.mode != "IBP" { wrong += 1; print("SBAGLIATO", line(g), "atteso", s.text, "a", Int(s.f), "dB", db, "dal", String(format: "%.1f", pre)) }
     }
     print(mode, dbs.map { "\($0) dB: \((ok[$0] ?? 0) * 100 / n)%" }.joined(separator: "  "), "sbagliati \(wrong)", String(format: "(%.0f s)", Date().timeIntervalSince(t0)))
 }

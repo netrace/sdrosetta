@@ -251,6 +251,12 @@ final class Model: ObservableObject {
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { self.kiwi.open = true }
     }
+    /// Porta il KiwiSDR su una frequenza nota e comincia ad ascoltare; se manca il ricevitore, lo fa scegliere.
+    func go(_ f: KnownFrequency) {
+        kiwi.apply(f.dial, f.mode)
+        if !onKiwi { if listening { stop() }; deviceID = Self.kiwiID }
+        if !kiwiReady { showKiwi() } else if !listening { listen() }
+    }
     func ago(_ s: Signal) -> String { let t = max(0, time - s.last); return t < 60 ? tr(.secondsAgo, Int(t)) : tr(.minutesAgo, Int(t / 60)) }
     func openClips() {
         try? FileManager.default.createDirectory(at: Self.clipFolder, withIntermediateDirectories: true)
@@ -389,7 +395,7 @@ final class Model: ObservableObject {
         DispatchQueue.main.async {
             self.ft.add([row])
             // navi, militari e servizi hanno indirizzi loro: nel log va solo ciò che è un nominativo da radioamatore
-            guard live, m.mode != "DSC", m.mode != "SELCAL", m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
+            guard live, !["DSC", "SELCAL", "Selcall HF", "IBP"].contains(m.mode), m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
             let mode = js8 ? "MFSK" : m.mode
             self.book.hear(c, mode: mode, submode: js8 ? "JS8" : nil, kHz: self.tuned?.radio(m.freq), at: t, times: 1, checked: js8 ? true : nil, grid: m.grid)
             let n = self.book.times(c, mode: mode, kHz: self.tuned?.radio(m.freq))

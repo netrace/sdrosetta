@@ -79,9 +79,11 @@ enum T: CaseIterable {
     case exportShort, exportHelp, onlyTicked, emptyStations, emptyStationsAsk, emptyStationsText, empty, noStations, noStationsText
     case fixCall, callsign, workedWith, tickHelp, toCheck, toCheckHelp, timesHelp, copyCall, fix, removeStation, removeAsk, remove, stationsNotSaved
     // KiwiSDR
-    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, presets, mode, filter, cwFilter, fmFilter, lowCut, highCut
+    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, mode, filter, cwFilter, fmFilter, lowCut, highCut
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed
     case oneReceiver, manyReceivers, receiversNote, listFailed, badAnswer, nowSilent, nowFull, browserOnly, nowFree, maxApps
+    // frequenze note
+    case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, usually, usuallyHelp
     // messaggi di errore
     case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // impostazioni
