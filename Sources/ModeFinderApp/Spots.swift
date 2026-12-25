@@ -14,7 +14,7 @@ final class SpotLink: ObservableObject {
         // solo l'app vera parla con i siti: le copie di prova parlano con questo Mac
         let real = Bundle.main.bundleIdentifier == "local.modefinder"
         let env = real ? SpotEnvironment.live : SpotEnvironment(host: "127.0.0.1", port: 14739, wsprnet: URL(string: "http://127.0.0.1:14740/post/")!, test: true)
-        sender = SpotSender(environment: env, software: "Mode Finder \(v)")
+        sender = SpotSender(environment: env, software: "SDRosetta \(v)")
         sender.onStatus = { [weak self] s in DispatchQueue.main.async { self?.status = s } }
         configure()
         // si aspetta che l'utente abbia finito di scrivere
