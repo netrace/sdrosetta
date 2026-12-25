@@ -205,27 +205,29 @@ func chart(_ w: Int, _ h: Int) -> [[Bool]] {
 }
 /// Righe ricevute, errore dell'inizio di riga e della pendenza, punti sbagliati.
 func faxBench() {
-    struct K { var lpm = 120, ppm = 0.0, head = true, db = 20 }
-    let cases = [K(), K(ppm: 90), K(ppm: -150), K(head: false), K(ppm: 60, head: false), K(lpm: 60), K(lpm: 90), K(lpm: 240), K(ppm: 40, db: 6), K(ppm: 40, db: 3), K(ppm: 40, db: 0), K(ppm: 40, db: -3)]
+    struct K { var lpm = 120, ppm = 0.0, head = true, db = 20, end = true }
+    let cases = [K(), K(ppm: 90), K(ppm: -150), K(head: false), K(ppm: 60, head: false), K(lpm: 60), K(lpm: 90), K(lpm: 240), K(ppm: 40, db: 6), K(ppm: 40, db: 3), K(ppm: 40, db: 0), K(ppm: 40, db: -2), K(ppm: 40, db: -3), K(ppm: 40, db: -5), K(head: false, db: 0), K(ppm: 40, db: 6, end: false), K(ppm: 40, db: 0, end: false)]
     var out = [String](repeating: "", count: cases.count); let l = NSLock(), W = 1809, H = 200
     DispatchQueue.concurrentPerform(iterations: cases.count) { c in
-        let k = cases[c], art = chart(W, H), line = 60 / Double(k.lpm) * (1 + k.ppm * 1e-6), d = FaxDecoder(), psdSpec = Spec(Psd.n)
+        let k = cases[c]; if let o = opt("--db"), Int(o) != k.db { return }
+        let art = chart(W, H), line = 60 / Double(k.lpm) * (1 + k.ppm * 1e-6), d = FaxDecoder(), psdSpec = Spec(Psd.n)
         var r = RNG(s: UInt64(c + 5)), q: [(Double, Double)] = [], cpu: UInt64 = 0, last: RadioImage?, many = Set<Int>()
         if k.head {              // come sulla carta vera di Northwood l'impulso di fase finisce dove comincia la riga
             for _ in 0..<1500 { q += [(1500, 1 / 600.0), (2300, 1 / 600.0)] }
             for _ in 0..<Int(20 / line) { q += [(1500, 0.95 * line), (2300, 0.05 * line)] }
         }
         for y in 0..<H { for x in 0..<W { q.append((art[y][x] ? 1500 : 2300, line / Double(W))) } }
-        for _ in 0..<2250 { q += [(1500, 1 / 900.0), (2300, 1 / 900.0)] }
-        let s = fsk(q); var x = channel(s, pre: 2, total: Double(s.count) / fs + 20, Chan(snr: Double(k.db), fade: false, filter: nil), &r)
+        if k.end { for _ in 0..<2250 { q += [(1500, 1 / 900.0), (2300, 1 / 900.0)] } }
+        let s = fsk(q); var x = channel(s, pre: 2, total: Double(s.count) / fs + 50, Chan(snr: Double(k.db), fade: false, filter: nil), &r)
         x += [Float](repeating: 0, count: 20000 - x.count % 20000)
         for i in stride(from: 20000, through: x.count, by: 20000) {
-            let ten = Array(x[max(0, i - 80000)..<i]), p = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) }
+            let ten = Array(x[max(0, i - 80000)..<i]), p0 = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) }; var p = p0
+            if args.contains("--forza-lpm"), p == nil, i == 240_000 { p = k.lpm }
             let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             for g in d.push(Array(x[(i - 20000)..<i]), now: i, history: { Array(x[max(0, i - 1_200_000)..<i]) }, lpm: p) { last = g; many.insert(g.id) }
             cpu += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t
         }
-        var t = "\(k.lpm) righe/min, orologio \(Int(k.ppm)) ppm, \(k.head ? "con" : "senza") fase, \(k.db) dB: "
+        var t = "\(k.lpm) righe/min, orologio \(Int(k.ppm)) ppm, \(k.head ? "con" : "senza") fase\(k.end ? "" : " né arresto"), \(k.db) dB: "
         if let g = last {
             // si cerca lo spostamento che combacia meglio
             var best = (1.0, 0, 0)
@@ -237,7 +239,7 @@ func faxBench() {
         } else { t += "niente" }
         l.lock(); out[c] = t; l.unlock()
     }
-    out.forEach { print($0) }
+    out.filter { !$0.isEmpty }.forEach { print($0) }
 }
 
 /// Codici confrontati con gli esempi pubblicati nei manuali di `jt65code` e `jt9code` (messaggio G0XYZ K1ABC FN42).

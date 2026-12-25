@@ -81,8 +81,27 @@ enum Picture {
                     }
                 }
             }
+            if out.isEmpty, ext > 0.24, white > 0.04, duty < 0.05, let h = faint(fm, psd) { out.append(h) }
         }
         return out
+    }
+
+    /// Meteofax nel rumore: i singoli istanti non stanno più sul nero o sul bianco, ma le righe si ripetono e nient'altro lo fa.
+    /// La somiglianza deve tornare a ogni riga e, dentro la riga, restare sempre più bassa: radar e telescriventi tornano molto prima.
+    static func faint(_ fm: [Float], _ psd: Psd) -> Hit? {
+        let v = fm.map { min(2300, max(1500, $0)) }, m = v.mean
+        // media su 10 ms: il soffio cala e i disegni larghi restano, ma risalta anche ciò che si ripete dentro la riga. Si prova nei due modi
+        let soft = (2..<v.count - 2).map { i -> Float in (v[i - 2] + v[i - 1] + v[i] + v[i + 1] + v[i + 2]) / 5 - m }
+        for z in [soft, v.map { $0 - m }] { for (lpm, L) in [(240, 125.0), (120, 250), (90, 333.333)] {      // non a 60: ogni secondo batte anche un segnale orario
+            let r = (1...4).map { autocorr(z, L * Double($0)) }
+            guard r[0] > 0.24, r[1] > 0.18 else { continue }
+            let inside = stride(from: 0.2, through: 0.8, by: 0.02).map { autocorr(z, L * $0) }.max()!
+            if Tune.on { Tune.note(String(format: "FAX debole %d: %.2f %.2f %.2f %.2f dentro %.2f", lpm, r[0], r[1], r[2], r[3], inside)) }
+            // o la somiglianza dura quattro righe, o fra due righe è molto netta
+            guard r[0] > 0.9 * r[1], (r[2] > 0.12 && r[3] > 0.10 && r[0] - inside > 0.08 && r[1] > inside) || (r[0] > 0.3 && r[1] > 0.2 && r[0] - inside > 0.15 && r[1] - inside > 0.05) else { continue }
+            var h = Hit(mode: "Meteofax", lo: 1500, hi: 2300, certainty: .probable, score: r[0], detail: "\(lpm) righe al minuto"); h.snr = psd.snr(1450, 2350); return h
+        } }
+        return nil
     }
 
     /// Intestazione SSTV: 1900 Hz per 300 ms, poi codice VIS da 30 ms a bit.

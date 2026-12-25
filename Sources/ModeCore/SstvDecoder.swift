@@ -3,19 +3,20 @@ import Foundation
 /// Audio demodulato attorno a 1750 Hz, con posizioni assolute: serve a SSTV e meteofax.
 final class FmTrack {
     static let center = 1750.0
+    let center: Double
     private(set) var z: [C] = [], z0 = 0                   // z0: campione assoluto di z[0]
     private var raw: [Float] = []
     private let win: [Float] = { let w = hann(14), s = w.reduce(0, +); return w.map { $0 / s } }()
     var end: Int { z0 + z.count }
 
-    init(_ x: [Float], from: Int) { z0 = from + win.count / 2; raw = x; grow() }
+    init(_ x: [Float], from: Int, center: Double = FmTrack.center) { self.center = center; z0 = from + win.count / 2; raw = x; grow() }
     func add(_ x: [Float]) { raw += x; grow() }
     /// `raw` comincia sempre mezzo filtro prima del prossimo campione da calcolare.
     private func grow() {
         guard raw.count > win.count + 1 else { return }
-        let b = baseband(raw, Self.center, win, step: 1), first = end - win.count / 2
+        let b = baseband(raw, center, win, step: 1), first = end - win.count / 2
         // la fase riparte da zero a ogni pezzo: la si riporta a quella assoluta
-        let p = -2 * Double.pi * (Self.center * Double(first) / FS).truncatingRemainder(dividingBy: 1), w = C(re: Float(cos(p)), im: Float(sin(p)))
+        let p = -2 * Double.pi * (center * Double(first) / FS).truncatingRemainder(dividingBy: 1), w = C(re: Float(cos(p)), im: Float(sin(p)))
         z += b.map { $0 * w }; raw.removeFirst(b.count)
     }
     func drop(before k: Int) { let n = min(max(0, k - z0), z.count); if n > 80_000 { z.removeFirst(n); z0 += n } }
@@ -24,12 +25,12 @@ final class FmTrack {
         let i = max(1, Int(a.rounded()) - z0), j = min(z.count, max(i + 1, Int(b.rounded()) - z0)); guard i < j else { return 0 }
         var re: Float = 0, im: Float = 0
         for k in i..<j { let u = z[k], v = z[k - 1]; re += u.re * v.re + u.im * v.im; im += u.im * v.re - u.re * v.im }
-        return Float(Self.center) + atan2f(im, re) * Float(FS / (2 * .pi))
+        return Float(center) + atan2f(im, re) * Float(FS / (2 * .pi))
     }
     /// Quanto il tratto è un tono puro a `f`: 1 tutto, circa 0 altrimenti.
     func purity(_ a: Int, _ n: Int, _ f: Double) -> Float {
         let i = a - z0; guard i >= 0, i + n <= z.count else { return 0 }
-        let w = -2 * Double.pi * (f - Self.center) / FS, d = C(re: Float(cos(w)), im: Float(sin(w)))
+        let w = -2 * Double.pi * (f - center) / FS, d = C(re: Float(cos(w)), im: Float(sin(w)))
         var r = C(re: 1, im: 0), s = C(), e: Float = 1e-20
         for k in i..<i + n { s = s + z[k] * r; e += z[k].mag2; r = r * d }
         return s.mag2 / (Float(n) * e)
