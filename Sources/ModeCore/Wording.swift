@@ -7,7 +7,7 @@ struct Wording {
     /// Da dove viene la lettera: serve a sapere quanto spesso il caso la produce.
     enum Alphabet { case mfsk, domino }
     struct Glyph { var c: Int, d: Float }                        // c: codice; 256 e oltre alfabeto secondario; -1 codice inesistente
-    private var tail: [Glyph] = [], fixed = "", inText = false, last = -2
+    private var tail: [Glyph] = [], fixed = "", inText = false, last = -2, same = 0
     private let chance: [Float]
     static let turn: Float = 8                                   // prezzo per passare da spazzatura a testo e viceversa
 
@@ -34,10 +34,11 @@ struct Wording {
         return p
     }()
     /// Punteggio di `c` dopo `b`, in logaritmi naturali.
-    func score(_ c: Int, after b: Int) -> Float {
+    func score(_ c: Int, after b: Int, same: Int = 0) -> Float {
         if c < 0 { return -4 }
         if c == 0 || c == 2 || c == 4 || c == 256 { return 0.5 }                                      // riposo, inizio e fine trasmissione
         if c > 255 { return log((b > 255 ? 0.5 : 0.004) / 95 / chance[c]) }
+        if c == b, same > 1 { return -1.5 }                                                           // file di segni uguali: riposo, o un disturbo regolare
         let k = b < 0 || b > 255 ? 3 : Self.kind(b)
         return max(-7, log((b > 255 ? 0.05 : 1) * Self.next[k][Self.kind(c)] * Self.share[c] / chance[c]))
     }
@@ -51,7 +52,7 @@ struct Wording {
 
     // MARK: testo
     /// `bonus`: quanto il segnale stesso assicura che la lettera è buona.
-    mutating func add(_ c: Int, bonus: Float = 0) { tail.append(Glyph(c: c, d: score(c, after: last) + bonus)); if c >= 0 { last = c }; if tail.count > 500 { freeze() } }
+    mutating func add(_ c: Int, bonus: Float = 0) { tail.append(Glyph(c: c, d: score(c, after: last, same: same) + bonus)); same = c == last ? same + 1 : 1; if c >= 0 { last = c }; if tail.count > 500 { freeze() } }
     /// Una trasmissione nuova: ciò che segue deve dimostrare da capo di essere testo.
     mutating func pause() { freeze(all: true); inText = false; last = -2 }
     private func paths() -> [Bool] {
@@ -83,8 +84,8 @@ struct Wording {
     var good: Bool { tail.isEmpty ? inText : paths().last! }
     /// Punteggio del miglior tratto di testo.
     static func weigh(_ c: [(Int, Float)], _ a: Alphabet) -> Float {
-        let w = Wording(a); var b = -2, run: Float = 0, top: Float = 0
-        for (x, bonus) in c { run = max(0, run + w.score(x, after: b) + bonus); if x >= 0 { b = x }; top = max(top, run) }
+        let w = Wording(a); var b = -2, same = 0, run: Float = 0, top: Float = 0
+        for (x, bonus) in c { run = max(0, run + w.score(x, after: b, same: same) + bonus); same = x == b ? same + 1 : 1; if x >= 0 { b = x }; top = max(top, run) }
         return top
     }
 }

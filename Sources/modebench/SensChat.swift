@@ -15,10 +15,30 @@ func chatRead(_ x: [Float]) -> [Reading] {
     for k in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[k..<min(x.count, k + 4000)])) }
     return got.values.sorted { $0.id < $1.id }
 }
+/// Scene particolari: un'immagine in mezzo al testo, due stazioni che si rispondono.
+func chatScenes() {
+    var r = RNG(s: 5); let call = "CQ CQ de IK4MRT IK4MRT pse k, tutto bene qui a Bologna, ti mando una foto. ", card = testCard(96, 72)
+    for m in ["MFSK16", "MFSK32", "MFSK64"] { for spp in [8, 4] {
+        let w = ChatTx.rate(m), bw = Double(w.tones - 1) * w.spacing, f = 1400.0
+        var px: [(Double, Double)] = []; let dt = Double(spp) / fs
+        for y in 0..<72 { for c in 0..<3 { for x in 0..<96 { let v: Double = min(255, max(0, card[y * 96 + x][c])); px.append((f + bw * (v - 128) / 256, dt)) } } }
+        let a = ChatTx.mfsk(m, call + "Pic:96x72C\(spp == 8 ? "" : "p4");", picture: true), b = ChatTx.mfsk(m, "Ecco la foto, come la vedi? G4XYZ de IK4MRT kn")
+        let whole: [Float] = ChatTx.wave(m, a, center: f) + fsk(px) + ChatTx.wave(m, b, center: f)
+        let x = channel(whole, pre: 2, total: 100, Chan(snr: 10), &r)
+        print("immagine", m, spp); for g in chatRead(x) { print("    ", line(g)) }
+    } }
+    for (m, k) in [("MFSK16", "MFSK16"), ("THOR 16", "THOR 16"), ("DominoEX 11", "DominoEX 11"), ("DominoEX 16", "THOR 16"), ("MFSK32", "MFSK32")] {
+        let a = ChatTx.wave(m, ChatTx.make(m, "G4XYZ de IK4MRT IK4MRT Buonasera, il tuo segnale 599 qui a Bologna. G4XYZ de IK4MRT kn"), center: 1400)
+        let b = ChatTx.wave(k, ChatTx.make(k, "IK4MRT de G4XYZ G4XYZ Fine business Mario, RST 579 in London. IK4MRT de G4XYZ kn"), center: 1407)
+        let x = channel(a + [Float](repeating: 0, count: 24000) + b, pre: 2, total: Double(a.count + b.count) / fs + 25, Chan(snr: 6), &r)
+        print("due stazioni", m, k); for g in chatRead(x) { print("    ", line(g), "da", g.from ?? "-") }
+    }
+}
 /// `--sens CHAT [--solo MODO] [--da --a --passo --prove --secondi]`: per ogni modo e SNR, quota di testo letta giusta / quota di lettere sbagliate o inventate,
 /// senza e con fading; poi rumore puro e registrazioni vere, dove non deve uscire nulla.
 func chatBench() {
     if let i = args.firstIndex(of: "--toni") { print(ChatTx.make(args[i + 1], args[i + 2], second: args.count > i + 3 ? args[i + 3] : "").map(String.init).joined(separator: " ")); return }
+    if args.contains("--scene") { chatScenes(); return }
     let modes = chatModes.filter { opt("--solo") == nil || $0 == opt("--solo") || ($0.hasPrefix(opt("--solo")!) && opt("--solo")!.last!.isLetter) }, n = opt("--prove").flatMap(Int.init) ?? 4
     let dbs = Array(stride(from: opt("--da").flatMap(Int.init) ?? -15, through: opt("--a").flatMap(Int.init) ?? 9, by: opt("--passo").flatMap(Int.init) ?? 3)), sec = Double(opt("--secondi") ?? "45")!
     struct Sum { var ok = 0.0, bad = 0.0, call = 0, wrongCall = 0, name = 0 }
@@ -47,6 +67,7 @@ func chatBench() {
         for m in modes { print(m.padding(toLength: 12, withPad: " ", startingAt: 0), dbs.map { d in
             let u = sums["\(m)|\(fade)|\(d)"]!; return ("\(Int((100 * u.ok / Double(n)).rounded()))/\(Int((100 * u.bad / Double(n)).rounded())) d\(u.call)" + (u.wrongCall > 0 ? "!\(u.wrongCall)" : "") + (u.name < n && u.ok > 0 ? "n\(n - u.name)" : "")).padding(toLength: 13, withPad: " ", startingAt: 0) }.joined()) }
     }
+    if !args.contains("--niente-scene") { chatScenes() }
     if !args.contains("--niente-rumore") {
         // rumore puro, 5 minuti alla volta, e registrazioni vere
         let dir = "registrazioni-vere", files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted(); var fake = 0

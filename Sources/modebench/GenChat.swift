@@ -25,12 +25,12 @@ struct ChatTx {
     mutating func code(_ c: Int) { for b in String(c, radix: 2) { bit(b == "1" ? 1 : 0) } }
     mutating func skip(_ n: Int) { bits = [Int](repeating: 0, count: n) }
 
-    static func mfsk(_ m: String, _ t: String, head: Bool = true, tail: Bool = true) -> [Int] {
+    static func mfsk(_ m: String, _ t: String, head: Bool = true, picture: Bool = false) -> [Int] {
         let p = ToneReader.plan(m)!, pre = m == "MFSK64" ? 180 : m == "MFSK128" ? 214 : 107
         var x = ChatTx(p.tones.trailingZeroBitCount, p.depth, ifk: false); x.skip(2 * pre % x.bps)
         if head { for _ in 0..<pre / 3 { x.bit(0) }; for c in [13, 2, 13] { x.code(Varicode.mfsk[c]) } }
         for c in t.unicodeScalars { x.code(Varicode.mfsk[Int(c.value)]) }
-        if tail { for c in [13, 4, 13] { x.code(Varicode.mfsk[c]) }; x.bit(1); for _ in 0..<pre { x.bit(0) } }
+        do { if !picture { for c in [13, 4, 13] { x.code(Varicode.mfsk[c]) } }; x.bit(1); for _ in 0..<pre { x.bit(0) } }
         return x.tones
     }
     static func thor(_ t: String, second: String = "") -> [Int] {

@@ -23,7 +23,7 @@ final class ToneReader: LiveText {
     var band: (Double, Double) { (f0 - spacing / 2, f0 + (Double(n) - 0.5) * spacing) }
     /// Fin dove si è letto: un lettore nuovo sullo stesso posto comincia da qui.
     var end: Int { Int(locked ? at : lost) }
-    private let id: Int, n: Int, m: Int, T: Double, spacing: Double, ifk: Bool, bps: Int, depth: Int
+    private let id: Int, stem: String, n: Int, m: Int, T: Double, spacing: Double, ifk: Bool, bps: Int, depth: Int
     private static let g = 2                                    // toni di guardia per lato
     private let thr: Float                                      // concentrazione minima dell'energia: sotto è rumore
     private var f0: Double, buf: [Float], base: Int
@@ -34,7 +34,7 @@ final class ToneReader: LiveText {
     private var words: Wording, first: Double?, fits: Float = 0, count = 0, power: Float = 0, sent = "", heard = 0.0, recent: [Int] = []
 
     private init?(_ p: Plan, lo: Double, id: Int, audio: [Float], now: Int) {
-        mode = p.name; self.id = id; n = p.tones; m = n + 2 * Self.g; T = FS / p.baud; spacing = p.spacing; ifk = p.ifk; depth = p.depth; bps = ifk ? 4 : n.trailingZeroBitCount
+        mode = p.name; stem = p.name; self.id = id; n = p.tones; m = n + 2 * Self.g; T = FS / p.baud; spacing = p.spacing; ifk = p.ifk; depth = p.depth; bps = ifk ? 4 : n.trailingZeroBitCount
         f0 = lo + spacing / 2; buf = audio; base = now - audio.count; thr = 1.3 * Mfsk.expected(n + 2 * Self.g); words = Wording(.mfsk); fresh = words
         floorAt = Double(base); heard = Double(now)
         guard lock() else { return nil }
@@ -67,10 +67,10 @@ final class ToneReader: LiveText {
         while back - 8 * T > max(Double(base), floorAt), miss * T < hold {
             back -= 8 * T; let (s, p) = settle(back); if (s + old) / 2 > thr { back = p; at = p; miss = 0 } else { miss += 8 }; old = s
         }
-        locked = true; rows = []; times = []; past = []; solid = 0; gone = 0; chosen = false; conv = ConvStream(); reg = 1; made = 0; path = nil; recent = []
+        locked = true; rows = []; times = []; past = []; solid = 0; gone = 0; chosen = false; conv = ConvStream(); reg = 1; made = 0; path = nil; recent = []; closed = []; heardRow = 0
         return true
     }
-    private var hold: Double { max(24 * T, 2.5 * FS) }           // un'evanescenza più lunga vale come una pausa
+    private var hold: Double { max(24 * T, 1.5 * FS) }           // un'evanescenza più lunga vale come una pausa
     /// Otto simboli: concentrazione e istante corretto di un ottavo di simbolo se serve.
     private func settle(_ p: Double) -> (Float, Double) {
         var top: (Float, Double) = (0, p); for e in [0, -0.125, 0.125] { let q = strength(p + e * T, f0); if q > top.0 + (e == 0 ? 0 : 0.012) { top = (q, p + e * T) } }
@@ -89,7 +89,7 @@ final class ToneReader: LiveText {
             let full = Self.bessel(2 * pk), scale = min(1, 25 / full)
             for k in 0..<8 { let q = max(noise, rest[k]); rows.append(e[k].map { scale * min(1.3 * full, Self.bessel(2 * (pk * $0 / q).squareRoot())) }); times.append(at + Double(k) * T) }
             at += 8 * T; past.append(s); if past.count > 2 { past.removeFirst() }
-            if past.reduce(0, +) / Float(past.count) > thr { solid = rows.count; if chosen { power += (pk - power) / Float(min(50, count + 1)) } }
+            if past.reduce(0, +) / Float(past.count) > thr { solid = rows.count; if chosen { power += (e.reduce(Float(0)) { $0 + $1.max()! } / 8 / noise - 1 - power) / Float(min(30, count + 1)) } }
             else if Double(rows.count - solid) * T > hold { lost = times[max(0, solid - 1)] + T; floorAt = lost; locked = false }
         }
         let k = Int(min(at, Double(base + buf.count)) - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
@@ -151,12 +151,13 @@ final class ToneReader: LiveText {
             }
         }
         guard best.0 > 12 else { return false }
+        if chosen { guard best.4 == nil else { return false }; chosen = false; first = nil; conv = ConvStream(); reg = 1; made = 0; words = Wording(.mfsk); fresh = words }
         shift = best.1; rev = best.2; path = best.4; gone = path == nil ? lo : 0; chosen = true; let was = fec; fec = path == nil
-        if first == nil { if ifk { mode = (fec ? "THOR " : "DominoEX ") + mode }; if !fec { words = Wording(.domino); fresh = words } } else if was != fec { fec = was; chosen = false; return false }
+        if first == nil { if ifk { mode = (fec ? "THOR " : "DominoEX ") + stem }; if !fec { words = Wording(.domino); fresh = words } } else if was != fec { fec = was; chosen = false; return false }
         if best.3 == 1 { skip = 1 }
         return true
     }
-    private var skip = 0, fresh: Wording
+    private var skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
     /// DominoEX: da quale tono comincia la banda. Finché i toni estremi non si sono sentiti può cambiare.
     private func edge() -> Int {
         let miss = (0...2 * Self.g).map { s in rows[0..<solid].reduce(Float(0)) { $0 + $1.max()! - $1[s..<s + 18].max()! } }, now = path?.shift ?? Self.g, b = miss.indices.min { miss[$0] < miss[$1] }!
@@ -168,15 +169,17 @@ final class ToneReader: LiveText {
         buf += x; let now = Double(base + buf.count)
         if locked { advance() } else if now > floorAt, !over, lock() { advance() }
         let before = sent
-        if !chosen, solid > 0 { _ = choose() }
+        // l'inizio di THOR è una fila di passi uguali, che DominoEX legge come spazi: per un po' si può cambiare idea
+        if solid > 0, !chosen || !fec && early && solid < 300 { _ = choose() }
         if chosen { read(end: !locked) }
-        if !locked, chosen { chosen = false; words.pause(); fresh = words }
+        if !locked, chosen { chosen = false; early = false; words.pause(); fresh = words }
         if !locked { rows = []; times = []; solid = 0; gone = 0 }
         if words.good { heard = max(heard, now) }
-        if locked ? now - heard > 40 * FS : now - max(lost, floorAt) > 6 * FS { over = true; words.pause() }
+        if locked ? now - heard > 40 * FS : now - max(lost, floorAt) > 6 * FS { over = true }
+        if over { words.pause() }
         sent = words.text
         guard sent != before || over, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(power / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent), to: nil, grid: nil)
+        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(power / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, twice: !fec), to: nil, grid: nil)
         r.checked = fec && fits / Float(max(1, count)) > 0.9; r.done = over
         return r
     }
@@ -187,19 +190,25 @@ final class ToneReader: LiveText {
             let to = solid - (bps - 1) * depth + (end ? depth : 0); var picture: Double?
             if to > gone || end {
                 var c = to > gone ? coded(gone..<to, shift, rev) : []; gone = max(gone, to); if skip > 0, !c.isEmpty { c.removeFirst(); skip = 0 }
-                let v = conv.push(c, end: end); guard !v.bits.isEmpty else { return }
+                let span = (bps - 1) * depth, v = conv.push(c, end: end); guard !v.bits.isEmpty else { return }
                 fits += v.fit; count += 1
                 let sure: Float = v.fit > 0.97 ? 1.5 : v.fit < 0.86 ? -1 : 0
-                Self.letters(v.bits, &reg) { c, i in if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); picture = self.image(c, (self.made + i) * 2 / self.bps) } }
+                Self.letters(v.bits, &reg) { c, i in if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
                 made += v.bits.count
             }
             if let p = picture { floorAt = p; lost = p; locked = false }
         } else if solid > gone || end, path != nil {
-            if solid < 600, gone > 0 { let e = edge(); if e != path!.shift { path = DominoPath(shift: e, rev: rev); words = fresh; gone = 0 } }
-            for g in path!.push(rows[gone..<max(gone, solid)], end: end) { words.add(g.c, bonus: g.fit) }
+            if solid < 600, gone > 0 { let e = edge(); if e != path!.shift { path = DominoPath(shift: e, rev: rev); words = fresh; gone = 0; heardRow = 0 } }
+            for g in path!.push(rows[gone..<max(gone, solid)], end: end) where !over { words.add(g.c, bonus: g.fit); if let p = closing(g.c, heardRow + g.at) { floorAt = p; lost = p; locked = false } }
             gone = max(gone, solid); count += 1
         }
-        if gone > 4000 { let k = (gone - 400) / 2 * 2; rows.removeFirst(k); times.removeFirst(k); gone -= k; solid -= k; made -= k * bps / 2 }
+        if gone > 4000 { let k = (gone - 400) / 2 * 2; rows.removeFirst(k); times.removeFirst(k); heardRow -= k; gone -= k; solid -= k; made -= k * bps / 2 }
+    }
+    /// Il segno di fine fra due a capo: la risposta di un'altra stazione sarà un testo a sé.
+    private func closing(_ c: Int, _ row: Int) -> Double? {
+        closed.append(c); if closed.count > 3 { closed.removeFirst() }
+        guard closed == [13, 4, 13], words.good else { return nil }
+        over = true; return times[max(0, min(times.count - 1, row))]
     }
     /// «Pic:320x240C;» o «pic%T»: da lì passa un'immagine, che come testo darebbe spazzatura. Restituisce quando finisce.
     private func image(_ c: Int, _ group: Int) -> Double? {
@@ -227,11 +236,11 @@ struct DominoPath {
     private static let code3: [Int] = (0..<512).map { k in Varicode.fromDomino[(k >> 6) << 8 | (8 + (k >> 3 & 7)) << 4 | (8 + (k & 7))] ?? -1 }
     private static func prior(_ c: Int) -> Float { c < 0 ? -12 : max(-10, Wording.prior[c]) }
     private static let p1 = code.map(prior), p3 = code3.map(prior)
-    private var score = [Float](repeating: 0, count: 18 * nodes), backs: [[Int16]] = [], free: [[Float]] = []
+    private var score = [Float](repeating: 0, count: 18 * nodes), backs: [[Int16]] = [], free: [[Float]] = [], seen = 0
 
     init(shift: Int, rev: Bool) { self.shift = shift; self.rev = rev }
     /// Lettere certe: quelle di almeno `lag` simboli fa; con `end` tutte.
-    mutating func push(_ rows: ArraySlice<[Float]>, end: Bool = false) -> [(c: Int, fit: Float)] {
+    mutating func push(_ rows: ArraySlice<[Float]>, end: Bool = false) -> [(c: Int, fit: Float, at: Int)] {
         let N = Self.nodes
         for row in rows {
             var next = [Float](repeating: -1e9, count: 18 * N), from = [Int16](repeating: 0, count: 18 * N)
@@ -255,13 +264,13 @@ struct DominoPath {
         for i in backs.indices.reversed() { way[i] = s; s = Int(backs[i][s]) }
         // una lettera esce quando comincia la successiva: si taglia lì
         // Accanto alla lettera, quanto è costato preferirla ai toni più forti.
-        var out: [(Int, Float)] = [], cut = 0
+        var out: [(Int, Float, Int)] = [], cut = 0
         for i in 1..<way.count where way[i] % N < 8 {
             if i >= way.count - keep { break }
             let k = way[i - 1] % N, cost = (cut..<i).reduce(Float(0)) { $0 + free[$1][way[$1] / N] }; cut = i
-            if k < 72 { out.append((Self.code[k], cost)) } else if i > 1 { let v = (way[i - 1] / N - way[i - 2] / N + 34) % 18; out.append((Self.code3[((way[i - 2] % N) - 8) * 8 + max(0, min(7, v - 8))], cost)) }
+            if k < 72 { out.append((Self.code[k], cost, seen + i)) } else if i > 1 { let v = (way[i - 1] / N - way[i - 2] / N + 34) % 18; out.append((Self.code3[((way[i - 2] % N) - 8) * 8 + max(0, min(7, v - 8))], cost, seen + i)) }
         }
-        backs.removeFirst(cut); free.removeFirst(cut)
+        seen += cut; backs.removeFirst(cut); free.removeFirst(cut)
         return out
     }
 }

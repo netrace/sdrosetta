@@ -16,9 +16,10 @@ public enum Streamed {
     /// Modo ADIF di una famiglia.
     public static func adif(_ m: String) -> String { m.hasPrefix("Olivia") ? "OLIVIA" : m.hasPrefix("Contestia") ? "CONTESTI" : m.hasPrefix("DominoEX") ? "DOMINO" : m.hasPrefix("THOR") ? "THOR" : m.hasPrefix("MT63") ? "MT63" : m.hasPrefix("Throb") ? "THRB" : m.hasPrefix("PSK") ? "PSK" : "MFSK" }
     /// Chi trasmette, dall'ultimo «DE nominativo».
-    static func sender(_ t: String) -> String? {
+    /// Con `twice` il nominativo deve comparire almeno due volte: senza correzione d'errore una lettera sbagliata ne fa un altro, valido ma falso.
+    static func sender(_ t: String, twice: Bool = false) -> String? {
         let w = t.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "/" }).map(String.init)
-        return w.indices.dropFirst().last { w[$0 - 1] == "DE" && SpokenCalls.valid(w[$0]) }.map { w[$0] }
+        return w.indices.dropFirst().last { i in w[i - 1] == "DE" && SpokenCalls.valid(w[i]) && (!twice || w.filter { $0 == w[i] }.count > 1) }.map { w[$0] }
     }
     static func clean(_ c: Int) -> String { c == 13 ? "" : c == 10 ? "\n" : c >= 32 && c < 127 || c > 160 && c < 256 ? String(UnicodeScalar(UInt32(c))!) : "" }
 }
