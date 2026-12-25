@@ -130,7 +130,7 @@ final class TimeCodes {
     struct Found { var sure = true; var station: Int, f: Double, tick: Double, first: Int, fit: Double, ll: [[Float]] }   // `tick`: istante del secondo 0 di `ll`; `first`: posto nel minuto di quel secondo
     struct Told { var t: Int, dst: Bool, margin: Float, notes: [String], at: Double }
     static let hop = 80
-    private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], count = 0
+    private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], maybe: [Double] = [], count = 0
 
     /// `now`: istante in cui finisce `history`. Costa qualche centesimo di secondo solo se c'è una portante da provare.
     func push(_ psd: Psd, now: Double, history: (Double) -> [Float]) -> (hits: [Hit], reads: [Reading]) {
@@ -138,6 +138,7 @@ final class TimeCodes {
         var hits: [Hit] = [], out: [Reading] = [], x: [Float] = []
         tried.removeAll { now - $0.at > (now < 90 ? 11 : 45) }; locks.removeAll { now - $0.last > 60 }
         var todo = locks.map(\.f), fresh = 0
+        todo += maybe.filter { m in !todo.contains { abs($0 - m) < 9 } }; maybe = []
         for k in (psd.bin(120)..<psd.bin(3500)).filter({ psd.p[$0] > 3.5 * psd.floor[$0] && psd.p[$0] >= psd.p[$0 - 1] && psd.p[$0] > psd.p[$0 + 1] }).sorted(by: { psd.p[$0] > psd.p[$1] }).prefix(24) where fresh < 2 {
             let f = Double(k) * psd.hz; if locks.contains(where: { abs($0.f - f) < 340 && TimeStation.all[$0.station].kind == .tones }) { continue }     // le note dell'RBU, ai lati della portante
             if todo.contains(where: { abs($0 - f) < 9 }) || tried.contains(where: { abs($0.f - f) < 5 }) { continue }
@@ -152,7 +153,7 @@ final class TimeCodes {
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
             var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: r.sure ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)
             if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
-            guard r.sure else { continue }
+            guard r.sure else { if lock == nil { maybe.append(r.f) }; continue }
             if let i = lock { locks[i].last = now; locks[i].f = r.f } else { locks.append((r.f, r.station, now, -1)) }
             let me = locks.firstIndex { $0.f == r.f }!
             // si legge quando un minuto si è appena chiuso
@@ -247,10 +248,14 @@ final class TimeCodes {
         var start = (from + top.p) % 100; if start < 10 { start += 100 }
         var ll: [[Float]] = []
         for a in stride(from: start, through: n - 101, by: 100) { ll.append(gain(a)[0..<ns].map { $0 / noise }) }
-        // se nell'audio c'è stato un buco, il ritmo di prima non torna: si tiene solo il tratto buono
-        let mean = top.g / noise / Float(secs); var keep = ll.count
-        while keep > 0 { let a = max(0, keep - 15), m = ll[a..<keep].reduce(Float(0)) { $0 + $1.max()! } / Float(keep - a); if m < 0.35 * mean, keep < ll.count { break }; keep = a }
-        let cut = keep; if cut > 0 { ll.removeFirst(cut) }
+        // se nell'audio c'è stato un buco, prima il secondo cominciava altrove: si tiene solo il tratto che va d'accordo con la fine
+        var cut = 0
+        for a in stride(from: ll.count - 15, through: 0, by: -15) {
+            let at = start + 100 * a, here = ll[a..<a + 15].reduce(Float(0)) { $0 + $1.max()! }; var other: Float = 0
+            for q in stride(from: at - 50, to: at + 50, by: 4) where q >= 10 && q + 1600 < n { var t: Float = 0; for k in 0..<15 { t += gain(q + 100 * k)[0..<ns].max()! / noise }; other = max(other, t) }
+            if other > 1.25 * here + 12 { cut = a + 15; break }
+        }
+        if cut > 0 { ll.removeFirst(min(cut, ll.count)) }
         guard ll.count >= 20 else { return nil }
         // posto nel minuto
         let fix = TimeStation.fixed[si]; var rank: [(Float, Int)] = []

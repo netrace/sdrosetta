@@ -133,7 +133,7 @@ enum Fsk {
 
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         var out: [Hit] = []
-        for shift in [170.0, 200, 450, 850] {
+        for shift in [85.0, 170, 200, 450, 850] {
             var c: [(Double, Double)] = []
             var f = 230 + shift / 2
             while f < 3300 - shift / 2 {
@@ -146,10 +146,11 @@ enum Fsk {
             var used: [Double] = []
             for (f0, _) in c.sorted(by: { $0.1 > $1.1 }) where used.count < 6 && !used.contains(where: { abs($0 - f0) < 25 }) {
                 used.append(f0)
-                if var h = test(x, f0, shift, psd) ?? (shift >= 450 ? Odd.sync(x, f0, shift, psd) : nil) {
+                // 85 Hz (DDH47): due toni così vicini li hanno anche PSK e CW, quindi vale solo un testo certo
+                if var h = test(x, f0, shift, psd).flatMap({ shift < 100 && $0.certainty < .verified ? nil : $0 }) ?? (shift >= 450 ? Odd.sync(x, f0, shift, psd) : nil) {
                     // la decodifica tollera errori di decine di Hz: centro e scarto si leggono dallo spettro
                     var top = (-1e9, f0, shift)
-                    for s in shift < 300 ? [170.0, 200] : [shift] { for d in stride(from: -45.0, through: 45, by: 3) {
+                    for s in shift < 100 ? [85.0] : shift < 300 ? [170.0, 200] : [shift] { for d in stride(from: -45.0, through: 45, by: 3) {
                         let a = f0 + d - s / 2, b = f0 + d + s / 2, v = log(psd.avg(a - 14, a + 14)) + log(psd.avg(b - 14, b + 14))
                         if v > top.0 { top = (v, f0 + d, s) }
                     } }
@@ -204,7 +205,7 @@ enum Fsk {
             h.snr = psd.snr(h.lo, h.hi); return h
         }
         // 1. telescrivente asincrona
-        for baud in [45.45, 50, 75] {
+        for baud in shift < 100 ? [50.0] : [45.45, 50, 75] {
             let (d, dt) = disc(x, f, shift, baud, os: 12)
             for pol in [Float(1), -1] {
                 let r = uart(d, pol, 1 / baud / dt)
@@ -218,7 +219,7 @@ enum Fsk {
         }
         if let b = best, b.certainty == .verified { return b }
         // 2. sincrone: si trova l'occhio, poi si provano i codici
-        for baud in [100.0, 200] where shift < 300 {
+        for baud in [100.0, 200] where shift < 300 && shift > 100 {
             let (d, _) = disc(x, f, shift, baud, os: 8)
             guard d.count > 8 * 60 else { continue }
             var eye = [Float](repeating: 0, count: 8)
