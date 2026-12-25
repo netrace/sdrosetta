@@ -91,7 +91,7 @@ final class FaxDecoder {
             return s / w
         }
     }
-    /// Righe di fase: un colore solo, tranne un impulso di circa un ventesimo di riga che sta a cavallo dell'inizio.
+    /// Righe di fase: un colore solo, tranne un impulso di circa un ventesimo di riga che finisce dove comincia la carta (misurato su una carta vera di Northwood).
     private func phasing(_ j: Job) -> (at: Double, n: Int)? {
         let N = 200; var last: [Double] = []
         for r in 0..<Int(min(100, Double(tail - j.from) / j.line - 1)) {
@@ -100,7 +100,7 @@ final class FaxDecoder {
             var ok: Double?
             if few > N / 50, few < N / 7 {
                 var x = 0.0, y = 0.0; for (i, q) in v.enumerated() where (q < 128) == inv { let a = 2 * Double.pi * Double(i) / Double(N); x += cos(a); y += sin(a) }
-                if hypot(x, y) > 0.9 * Double(few) { ok = (atan2(y, x) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1) }
+                if hypot(x, y) > 0.9 * Double(few) { ok = (atan2(y, x) / (2 * .pi) + Double(few) / Double(2 * N) + 1).truncatingRemainder(dividingBy: 1) }
             }
             if let o = ok, last.last.map({ abs(remainder(o - $0, 1)) < 0.012 }) ?? true { last.append(o) }
             else if last.count >= 8 { break } else { last = ok.map { [$0] } ?? [] }
