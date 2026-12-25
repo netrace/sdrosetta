@@ -31,9 +31,9 @@ struct ConvStream {
     /// Nuovi bit certi e bontà del tratto; con `end` escono tutti.
     mutating func push(_ x: [Float], end: Bool = false) -> (bits: [UInt8], fit: Float) {
         s += x; let head = begun ? 80 : 0, tail = end ? 0 : 50
-        guard s.count / 2 > head + tail + 40 else { return ([], 1) }
+        guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1) }
         let n = s.count / 2, v = Stanag.viterbi(Array(s[..<(2 * n)])); guard !v.bits.isEmpty else { return ([], 1) }
-        let out = Array(v.bits[head..<(n - tail)]); s.removeFirst(2 * (n - tail - 80)); begun = true
+        let out = Array(v.bits[head..<(n - tail)]); s.removeFirst(2 * max(0, n - tail - 80)); begun = true
         return (out, v.fit)
     }
 }

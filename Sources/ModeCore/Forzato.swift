@@ -13,18 +13,24 @@ public final class ForcedReader {
         ("MFSK", ["MFSK8", "MFSK16", "MFSK32", "MFSK64"] + Mfsk.speeds.map { "DominoEX / THOR " + $0.2 }),
         ("Olivia", ["Olivia 4/125", "Olivia 4/250", "Olivia 8/250", "Olivia 8/500", "Olivia 16/500", "Olivia 16/1000", "Olivia 32/1000"]),
         ("Contestia", ["Contestia 4/125", "Contestia 4/250", "Contestia 8/250", "Contestia 8/500", "Contestia 16/500", "Contestia 32/1000"]),
+        ("MT63 e Throb", ["MT63-500", "MT63-1000", "MT63-2000"] + Throb.plans.map(\.name)),
+        ("PSK con correzione", PskR.plans.map(\.0)),
         ("Immagini", ["Meteofax 120", "Meteofax 60", "Meteofax 90", "Meteofax 240"] + SstvDecoder.modes.map { "SSTV " + $0.name }),
         ("Militari", ["STANAG 4285"]),
     ]
     /// Il modo da proporre per un segnale già riconosciuto, se qui si può imporre.
     public static func offer(_ m: String) -> String? {
         if let n = modes.lazy.flatMap(\.names).first(where: { $0 == m }) { return n }
+        if m.hasPrefix("MT63-") { return "MT63-" + m.dropFirst(5).prefix { $0.isNumber } }
+        if m.hasPrefix("DominoEX ") || m.hasPrefix("THOR ") { return "DominoEX / THOR " + m.split(separator: " ")[1] }
         return m == "Meteofax" ? "Meteofax 120" : nil
     }
     /// Larghezza tipica (Hz): serve a disegnare la banda quando si sceglie solo il modo.
     public static func width(_ m: String) -> Double {
         if m == "CW" { return 100 }; if m == "Feld Hell" { return 350 }; if m.hasPrefix("RTTY") || m.hasPrefix("SITOR") { return 270 }
-        if m.hasPrefix("PSK"), let r = Double(m.dropFirst(3)) { return 2 * r }
+        if m.hasPrefix("PSK"), let r = Double(m.dropFirst(3).prefix { $0.isNumber }) { return 2 * r }
+        if m.hasPrefix("MT63-"), let w = Double(m.dropFirst(5)) { return w }
+        if let p = Throb.plan(m) { return Double(p.n) * Double(p.gap) }
         if let p = ToneReader.plan(m) { return Double(p.tones) * p.spacing }
         if let w = m.split(separator: "/").last.flatMap({ Double($0) }) { return w }
         return m.hasPrefix("Meteofax") || m.hasPrefix("SSTV") ? 1200 : m.hasPrefix("STANAG") ? 2400 : 300
@@ -32,7 +38,7 @@ public final class ForcedReader {
 
     public let id: Int, asked: String?, lo: Double, hi: Double
     public private(set) var state = State.searching
-    private var name: String?, buf: [Float], end: Int, first: Double      // audio intatto fino a `end` (campioni assoluti)
+    private var early: Reading?, name: String?, buf: [Float], end: Int, first: Double      // audio intatto fino a `end` (campioni assoluti)
     private var text: (([Float]) -> String?)?, live: LiveText?, stanag: StanagReader?, picture: (([Float], Int) -> [RadioImage])?, said = "", freq: Double, only: Shifter?
 
     init(id: Int, mode: String?, lo: Double, hi: Double, audio: [Float], now: Int) {
@@ -55,7 +61,7 @@ public final class ForcedReader {
         }
         if !fed.isEmpty, let o = only { fed = o.push(fed) }
         if let l = live {
-            let r = l.push(fed); if l.over { live = nil; state = .searching } else { state = .reading(l.mode) }
+            let r = l.push(fed) ?? early; early = nil; if l.over { live = nil; state = .searching } else { state = .reading(l.mode) }
             guard let r else { return (nil, []) }
             freq = r.freq; return (reading(l.mode, r.text, r.detail), [])
         }
@@ -73,6 +79,9 @@ public final class ForcedReader {
         let x = Self.isolate(Array(buf.suffix(Int(10 * FS))), lo, hi), p = Psd(x, Spec(Psd.n))
         guard x.count > Int(6 * FS) else { return false }
         var h = Psk.find(x, p) + Fsk.find(x, p) + Mfsk.find(x, p) + Hell.find(x, p) + Picture.find(x, p)
+        // chi ha la correzione d'errore si riconosce leggendo: vale più del PSK semplice, che gli somiglia
+        let m = Multi.find(x, p) { t in Self.isolate(Array(self.buf.suffix(Int(t * FS))), self.lo, self.hi) }
+        if !m.isEmpty { h = m }
         if hi - lo > 1500 { h += Serial.find(x, p) }
         if hi - lo < 500 { let f = Self.peak(p, lo, hi); if let k = Morse.test(x, f, p) { h.append(k) } }
         h = h.filter { $0.center > lo - 20 && $0.center < hi + 20 }
@@ -118,16 +127,25 @@ public final class ForcedReader {
             stanag = StanagReader(id: id, audio: Array(x.suffix(Int(40 * FS)))); return stanag != nil
         } else {
             // toni: chi disegna a mano sbaglia di qualche tono, si prova intorno al centro
-            let w = Self.width(m), c = (lo + hi) / 2, plan = ToneReader.plan(m), gap = plan?.spacing ?? w / (Double(m.split(whereSeparator: { $0 == " " || $0 == "/" }).dropFirst().first ?? "8") ?? 8)
-            let step = plan == nil ? 2 * gap : gap, reach = max(4 * step, abs(hi - lo - w) / 2 + step), audio = Array(x.suffix(Int((plan == nil ? 150 : 90) * FS)))
+            let w = Self.width(m), c = (lo + hi) / 2, plan = ToneReader.plan(m), multi = Multi.handles(m) || m.hasPrefix("MT63")
+            let parts = m.split(whereSeparator: { $0 == " " || $0 == "/" }), n: Double = parts.count > 1 ? Double(parts[1]) ?? 8 : 8
+            var step = plan?.spacing ?? 2 * w / n; if multi { step = max(4, w / 40) }
+            let reach = max(4 * step, abs(hi - lo - w) / 2 + step), audio = Array(x.suffix(Int((plan == nil ? 150 : 90) * FS)))
             var at = [0.0]; for k in stride(from: step, through: reach, by: step) { at += [k, -k] }
             at = Array(at.prefix(13)); var got = [LiveText?](repeating: nil, count: at.count); let l = NSLock(), now = end, id = self.id
             DispatchQueue.concurrentPerform(iterations: at.count) { i in
                 let h = Hit(mode: m, lo: c + at[i] - w / 2, hi: c + at[i] + w / 2, certainty: .verified, score: 1)
-                let r: LiveText? = plan == nil ? OliviaReader(h, id: id, audio: audio, now: now) : ToneReader.open(h, id: id, audio: audio, now: now)
+                var r: LiveText?
+                if multi { r = Multi.reader(h, id: id, audio: audio, now: now) } else if plan == nil { r = OliviaReader(h, id: id, audio: audio, now: now) } else { r = ToneReader.open(h, id: id, audio: audio, now: now) }
                 l.lock(); got[i] = r; l.unlock()
             }
-            live = got.compactMap { $0 }.first; return live != nil
+            // più di un allineamento può sembrare buono: vale quello che dà lettere
+            var top = -1
+            for case let o? in got {
+                let t = o.push([]), v = (t?.text ?? "").unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic && $1.isASCII || $1.value == 32 || $1.value > 47 && $1.value < 58 ? 1 : -2) }
+                if max(0, v) > top { top = max(0, v); live = o; early = t }
+            }
+            return live != nil
         }
         return true
     }
@@ -184,7 +202,7 @@ final class Shifter {
 /// PSK a due fasi letto di seguito: istante di simbolo e frequenza si aggiustano mentre passa.
 final class PskStream {
     private let T: Int, step: Int, f: Double, win: [Float]
-    private var buf: [Float] = [], n = 0, energy = [Float](repeating: 0, count: 16), k = 0, held: [C] = [], last = C(), m2 = C(), all: Float = 1e-9, turn: Float = 0
+    private var buf: [Float] = [], n = 0, energy = [Float](repeating: 0, count: 16), k = 0, held: [C] = [], last = C(), m2 = C(), all: Float = 1e-9, top: Float = 0, turn: Float = 0
     private var code = [UInt32](repeating: 1, count: 2), synced = [false, false], out = ["", ""], worth = [0.0, 0.0]
     init(_ f: Double, _ R: Double) { self.f = f; T = Int(FS / R); step = T / 16; var w = hann(T), g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, vDSP_Length(T)); win = w }
     func push(_ x: [Float]) -> String {
@@ -204,9 +222,12 @@ final class PskStream {
         defer { last = s }
         guard last.mag2 > 0 else { return }
         let v = s * last.conj, u = v.unit, g = v.mag; let q = u * u
-        m2 = C(re: m2.re * 0.97 + q.re * g, im: m2.im * 0.97 + q.im * g); all = all * 0.97 + g
+        m2 = C(re: m2.re * 0.98 + q.re * g, im: m2.im * 0.98 + q.im * g); all = all * 0.98 + g
         var th = atan2(m2.im, m2.re) / 2; while th - turn > .pi / 2 { th -= .pi }; while th - turn < -.pi / 2 { th += .pi }; turn = th
-        let clear = m2.mag / all > 0.3, bit = u.re * cos(turn) + u.im * sin(turn) >= 0
+        // coerenza: sul solo rumore 0,14; e quando il segnale smette resta solo ciò che filtra dai vicini
+        top = max(top * 0.9995, all)
+        let clear = m2.mag / all > 0.4 && all > 0.04 * top,
+             bit = u.re * cos(turn) + u.im * sin(turn) >= 0
         for i in 0..<2 {
             code[i] = code[i] << 1 | ((bit != (i == 1)) ? 1 : 0)
             if code[i] & 3 == 0 {
