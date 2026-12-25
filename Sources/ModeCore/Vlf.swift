@@ -61,6 +61,8 @@ final class MskDecoder {
         // le righe dell'MSK sono ferme come l'orologio che le genera; quelle dei disturbi a pettine ballano
         func thin(_ f: Double) -> Bool { let i = Int((f / hz).rounded()); return peak(f) > 8 * (p[i - 40...i - 5].reduce(0, +) + p[i + 5...i + 40].reduce(0, +)) / 72 }
         guard thin(c - baud / 2), thin(c + baud / 2) else { return nil }
+        // e sono due sole: un radar a impulsi ne ha una ogni tanti hertz quanti sono gli impulsi
+        for i in Int((c - 0.9 * baud) / hz)...Int((c + 0.9 * baud) / hz) where abs(abs(Double(i) * hz - c) - baud / 2) > 4 && p[i] > max(v / 2.5, 14 * mid) { return nil }
         // il segnale stesso non deve avere righe: due note ferme non portano dati
         let z: [Float] = b.suffix(8192).enumerated().map { i, v in [v.re, -v.im, -v.re, v.im][i & 3] }
         let q = z.withUnsafeBufferPointer { spec.power($0.baseAddress!, 8192, window: hann(8192)) }

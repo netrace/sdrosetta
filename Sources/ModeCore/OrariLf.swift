@@ -150,7 +150,9 @@ final class TimeCodes {
             if x.isEmpty { x = history(150) }
             let lock = locks.firstIndex { $0.f == f0 }
             guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }) else { continue }
-            if TimeStation.all[r.station].kind == .ampl, Self.shifted(x, r.f, psd) { continue }
+            // le note dell'RBU, a 100 e 312,5 Hz da una portante più forte, si accendono e si spengono a tempo di secondo
+            func line(_ f: Double) -> Float { let i = psd.bin(f); return f < 150 || f > 3500 ? 0 : max(psd.p[i - 1], psd.p[i], psd.p[i + 1]) }
+            if TimeStation.all[r.station].kind == .ampl, [-312.5, -100, 100, 312.5].contains(where: { line(r.f + $0) > 2 * line(r.f) }) || Self.shifted(x, r.f, psd) { continue }
             let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
             var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: r.sure ? .verified : .probable, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6)
             if !locks.contains(where: { abs($0.f - r.f) < 340 && TimeStation.all[$0.station].kind == .tones && $0.f != f0 }) { hits.append(h) }
@@ -237,7 +239,7 @@ final class TimeCodes {
             guard f > 420, f < 3100, [100, 312.5].allSatisfy({ d in [f - d, f + d].allSatisfy { psd.avg($0 - 8, $0 + 8) > 2 * Double(psd.floor[psd.bin($0)]) } }) else { return nil }
             // un disturbo a pettine ha righe anche a 200 Hz, l'RBU quasi niente
             func side(_ d: Double) -> Double { [f - d, f + d].reduce(0) { $0 + max(0, psd.avg($1 - 8, $1 + 8) - Double(psd.floor[psd.bin($1)])) } }
-            guard side(200) < 0.4 * side(100) else { return nil }
+            guard side(200) < 0.15 * side(100) else { return nil }
             let w = [Float](repeating: 1 / 640, count: 640), t = [-312.5, 312.5, -100, 100].map { baseband(x, f + $0, w, step: hop).map(\.mag2) }, m = t[0].count
             let one = (0..<m).map { t[0][$0] + t[1][$0] }, zero = (0..<m).map { t[2][$0] + t[3][$0] }
             // `b` ha una finestra di 160 campioni, queste di 640: il centro dello stesso indice cade 30 ms dopo
@@ -283,12 +285,32 @@ final class TimeCodes {
         var good = each > 3.5 && miss < 0.04 * ideal + 0.3 * Float(ll.count)
         let hard = ll.enumerated().filter { i, l in let q = fix[(rank[0].1 + i) % 60]; return q == 0 || q >> UInt8(l.indices.max { l[$0] < l[$1] }!) & 1 == 1 }.count
         if Double(hard) < 0.8 * Double(ll.count) { good = false }
+        // ciò che il codice non spiega dev'essere il rumore che c'è attorno: in UVB-76, scambiato per WWVB, era tre volte tanto
+        if s.kind == .ampl {
+            let last = b.suffix(6000), power = last.reduce(Float(0)) { $0 + $1.mag2 } / Float(last.count), k = psd.bin(f)
+            if top.r / Float(secs * 100) > (0.2 + 1.2 * psd.floor[k] / max(psd.p[k], 1e-20) * Float(50 / psd.hz)) * power { good = false }
+        }
+        // la portante deve calare davvero quanto prescrive il codice: l'RBU, che la modula appena, da debole passava per DCF77
+        if s.kind == .ampl {
+            var hi = 0.0, lo = 0.0
+            for (k, l) in ll.enumerated() {
+                let p = start + 100 * (cut + k), j = l.indices.max { l[$0] < l[$1] }!; guard p + 100 <= n else { break }
+                var a = C(), c = C(), na = 0.0, nc = 0.0
+                for i in 0..<100 { if s.sym[j].contains(where: { $0.contains(i) }) { c = c + b[p + i]; nc += 1 } else { a = a + b[p + i]; na += 1 } }
+                guard nc > 0, na > 0, a.mag > 0 else { continue }
+                hi += Double(a.mag) / na * nc; lo += Double((c * a.conj).re / a.mag)
+            }
+            if lo > (0.5 * Double(s.low) + 0.4) * hi { good = false }
+        }
         // devono comparire simboli diversi: un impulso uguale ogni secondo non è un codice
         var seen = [Int](repeating: 0, count: ns); for l in ll { seen[l.indices.max { l[$0] < l[$1] }!] += 1 }
-        if s.kind == .tones ? seen[1...].reduce(0, +) < 4 : seen.filter({ $0 > ll.count / 12 }).count < 2 { good = false }
+        if s.kind == .tones ? seen[1...].reduce(0, +) < max(4, ll.count / 8) : seen.filter({ $0 > ll.count / 12 }).count < 2 { good = false }
         let tick = (Double(start + 100 * cut) * Double(hop) + Double(hop)) / FS
         // se più posti nel minuto vanno ugualmente bene si sa la stazione ma non ancora l'ora
-        return (Found(sure: rank[0].0 > rank[1].0 + 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
+        let lead = rank[0].0 - rank[1].0
+        // in mezzo minuto anche il Morse di un radiofaro può somigliare a un codice
+        if ll.count < 45, lead < 12 { good = false }
+        return (Found(sure: lead > 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
     }
     /// Il migliore fra i simboli ammessi. Dove il codice non dice nulla non c'è né premio né castigo.
     @inline(__always) private static func pick(_ l: [Float], _ m: UInt8) -> Float {
@@ -312,16 +334,19 @@ final class TimeCodes {
             if c + 1 < ll.count { let m = s.code(t + 1, dst, strict); for i in c + 1..<min(ll.count, c + 61) { sum += pick(ll[i], m[i - c - 1]) } }
             return sum
         }
-        var v = Civil(2026, 1, 1, 0, 0), dst = false
+        var v = Civil(2026, 7, 15, 12, 30), dst = false
         typealias Move = (Int) -> Civil?
         func moves(_ v: Civil) -> [(Int, Move)] {
-            var a: [(Int, Move)] = [(60, { var u = v; u.mi = $0; return u }), (24, { var u = v; u.h = $0; return u })]
-            if s.byDay { a.append((366, { let y = Civil.day(v.y, 1, 1) + $0, u = Civil(y * 1440 + v.h * 60 + v.mi); return u.y == v.y ? u : nil })) }
-            else { a.append((31, { var u = v; u.d = $0 + 1; return u })); a.append((12, { var u = v; u.mo = $0 + 1; return u })) }
+            var a: [(Int, Move)] = []
+            // l'anno per primo: ai minuti 15 e 45 JJY non lo manda, e con un anno sbagliato quei minuti sembrerebbero i migliori
             a.append((100, { i in
                 if s.byDay { let u = Civil((Civil.day(2000 + i, 1, 1) + v.ofYear - 1) * 1440 + v.h * 60 + v.mi); return u.y == 2000 + i ? u : nil }
                 var u = v; u.y = 2000 + i; return u
             }))
+            // ora e minuto insieme: al cambio d'ora, uno alla volta, ci si ferma su un minuto sbagliato
+            a.append((1440, { var u = v; u.h = $0 / 60; u.mi = $0 % 60; return u }))
+            if s.byDay { a.append((366, { let y = Civil.day(v.y, 1, 1) + $0, u = Civil(y * 1440 + v.h * 60 + v.mi); return u.y == v.y ? u : nil })) }
+            else { a.append((31, { var u = v; u.d = $0 + 1; return u })); a.append((12, { var u = v; u.mo = $0 + 1; return u })) }
             return a
         }
         // la ricerca lavora sul minuto che il codice nomina: quello in corso o quello che viene
@@ -351,7 +376,8 @@ final class TimeCodes {
         }
         walk(v, 0)
         let ideal = ll.reduce(Float(0)) { $0 + $1.max()! }, margin = best.0 - next
-        guard margin > 9, ideal - best.0 < 0.06 * ideal + 0.5 * Float(ll.count) else { return nil }
+        // JJY non protegge la data con la parità
+        guard margin > (s.name == "JJY" ? 15 : 12), ideal - best.0 < 0.02 * ideal + 0.15 * Float(ll.count) else { return nil }
         // avvisi: bit che non dipendono dall'ora
         let zero = c - 59
         func on(_ i: Int, _ yes: UInt8, _ no: UInt8) -> Bool { zero + i >= 0 && pick(ll[zero + i], yes) > pick(ll[zero + i], no) + 6 }
@@ -370,4 +396,5 @@ final class TimeCodes {
         return Told(t: best.1 + 1 - lead, dst: best.2, margin: margin, notes: notes, at: 0)
     }
 }
+
 
