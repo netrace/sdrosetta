@@ -71,15 +71,32 @@ func chatBench() {
     if !args.contains("--niente-rumore") {
         // rumore puro, 5 minuti alla volta, e registrazioni vere
         let dir = "registrazioni-vere", files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted(); var fake = 0
-        DispatchQueue.concurrentPerform(iterations: 12 + files.count) { i in
+        DispatchQueue.concurrentPerform(iterations: 36 + files.count) { i in
             var got: [Reading], name: String
             if i < 12 { var r = RNG(s: UInt64(i + 900)); name = "rumore \(i)"; got = chatRead(channel([], pre: 0, total: 300, Chan(snr: 0, impulses: i % 3 == 0 ? 2 : 0), &r)) }
-            else { name = files[i - 12]; guard let (x, rt) = load(dir + "/" + name) else { return }
+            else if i < 36 {
+                // segnali che non portano testo leggibile da qui: toni a caso e altri modi
+                var r = RNG(s: UInt64(i + 900)), y: [Float]; let k = (i - 12) % 12, tones: [Int] = (0..<1000).map { _ in r.i(k == 0 ? 32 : 16) }
+                switch k {
+                case 0: y = modebench.tones(Array(tones.prefix(460)), 1 / 7.8125, 7.8125, 900)
+                case 1: y = modebench.tones(tones, 1 / 15.625, 15.625, 900)
+                case 2: y = modebench.tones(tones, 1 / 31.25, 31.25, 900)
+                case 3, 4, 5: let q = Mfsk.speeds[k]; var t = 0; y = modebench.tones(tones.prefix(Int(60 * q.0)).map { t = (t + 2 + $0) % 18; return t }, 1 / q.0, q.1, 1000)
+                case 6: y = olivia(1500, 16, 500, 60, contestia: false, &r)
+                case 7: y = olivia(1500, 8, 250, 60, contestia: true, &r)
+                case 8: y = rtty(1500, 45.45, 170, 60, inv: false, &r)
+                case 9: y = psk(1500, 31.25, 60, mode: 0, &r)
+                case 10: y = hell(1500, 60, &r)
+                default: y = ale(60, &r)
+                }
+                name = "segnale \(k)"; got = chatRead(channel(y, pre: 1, total: 70, Chan(snr: i < 24 ? 15 : 0), &r))
+            }
+            else { name = files[i - 36]; guard let (x, rt) = load(dir + "/" + name) else { return }
                 let q = Resampler(inRate: rt); var y: [Float] = []; x.withUnsafeBufferPointer { q.process($0) { y.append($0) } }; got = chatRead(y) }
             got = got.filter { $0.mode.hasPrefix("MFSK") || $0.mode.hasPrefix("THOR") || $0.mode.hasPrefix("Domino") }
             l.lock(); fake += got.count; for g in got { print("INVENTATO", name, line(g)) }; l.unlock()
         }
-        print("60 minuti di rumore e \(files.count) registrazioni vere: testi inventati \(fake)")
+        print("60 minuti di rumore, 24 segnali d'altro genere e \(files.count) registrazioni vere: testi inventati \(fake)")
     }
     print(String(format: "(%.0f s)", Date().timeIntervalSince(t0)))
 }

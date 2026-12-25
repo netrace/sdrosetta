@@ -89,7 +89,7 @@ final class ToneReader: LiveText {
             let full = Self.bessel(2 * pk), scale = min(1, 25 / full)
             for k in 0..<8 { let q = max(noise, rest[k]); rows.append(e[k].map { scale * min(1.3 * full, Self.bessel(2 * (pk * $0 / q).squareRoot())) }); times.append(at + Double(k) * T) }
             at += 8 * T; past.append(s); if past.count > 2 { past.removeFirst() }
-            if past.reduce(0, +) / Float(past.count) > thr { solid = rows.count; if chosen { power += (e.reduce(Float(0)) { $0 + $1.max()! } / 8 / noise - 1 - power) / Float(min(30, count + 1)) } }
+            if past.reduce(0, +) / Float(past.count) > thr { solid = rows.count; power += (e.reduce(Float(0)) { $0 + $1.max()! } / 8 / noise - 1 - power) / Float(min(30, rows.count / 8)) }
             else if Double(rows.count - solid) * T > hold { lost = times[max(0, solid - 1)] + T; floorAt = lost; locked = false }
         }
         let k = Int(min(at, Double(base + buf.count)) - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
@@ -179,8 +179,9 @@ final class ToneReader: LiveText {
         if over { words.pause() }
         sent = words.text
         guard sent != before || over, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(power / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, twice: !fec), to: nil, grid: nil)
-        r.checked = fec && fits / Float(max(1, count)) > 0.9; r.done = over
+        let fit = fits / Float(max(1, count))
+        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, twice: !fec || fit < 0.93), to: nil, grid: nil)
+        r.checked = fec && fit > 0.9; r.done = over
         return r
     }
     private func read(end: Bool) {
@@ -262,8 +263,7 @@ struct DominoPath {
         let keep = end ? 0 : Self.lag; guard backs.count > keep + 4 else { return [] }
         var s = score.indices.max { score[$0] < score[$1] }!, way = [Int](repeating: 0, count: backs.count)
         for i in backs.indices.reversed() { way[i] = s; s = Int(backs[i][s]) }
-        // una lettera esce quando comincia la successiva: si taglia lì
-        // Accanto alla lettera, quanto è costato preferirla ai toni più forti.
+        // Una lettera esce quando comincia la successiva: si taglia lì. Accanto alla lettera, quanto è costato preferirla ai toni più forti.
         var out: [(Int, Float, Int)] = [], cut = 0
         for i in 1..<way.count where way[i] % N < 8 {
             if i >= way.count - keep { break }
