@@ -150,7 +150,7 @@ public final class KiwiSource {
             case "sample_rate":
                 rate = Double(v).flatMap { $0 > 4000 && $0 < 100_000 ? $0 : nil } ?? 12000
                 for c in ["SET squelch=0 max=0", "SET genattn=0", "SET gen=0 mix=-1", tune.command,
-                          "SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50", "SET compression=0", "SET ident_user=ModeFinder", "SET keepalive"] { send(c) }
+                          "SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50", "SET compression=0", "SET ident_user=SDRosetta", "SET keepalive"] { send(c) }
                 ready = true; skip = 0.8
             default: break
             }

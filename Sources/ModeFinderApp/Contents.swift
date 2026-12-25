@@ -48,7 +48,7 @@ final class TextBook: ObservableObject {
         if l.count > 200 { l.removeFirst(l.count - 200) }
         if l != list { list = l }
     }
-    static func streamed(_ mode: String) -> Bool { mode.hasPrefix("Olivia") || mode.hasPrefix("Contestia") }
+    static func streamed(_ mode: String) -> Bool { Streamed.has(mode) }
     /// Un testo che cresce: stesso `id`, più caratteri.
     func put(_ r: Reading, kHz: Double?, first: String) {
         var q = Qso(); q.from = r.from
@@ -248,6 +248,10 @@ struct SignalPage: View {
     @ObservedObject var model: Model
     @ObservedObject var desk: Desk
     var id: Int
+    /// Modi che danno un messaggio per riga, nella pagina Messaggi.
+    static func asMessages(_ m: String) -> Bool {
+        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
+    }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
             VStack(spacing: 0) {
@@ -274,7 +278,7 @@ struct SignalPage: View {
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
-            if ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC"].contains(h.mode) || h.mode.hasPrefix("JS8") { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
+            if Self.asMessages(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
         }
     }
     private func fact(_ k: String, _ v: String) -> some View { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
