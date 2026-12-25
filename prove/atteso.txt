@@ -1,5 +1,5 @@
 ale-5732-CAGBP.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-5 x1 indirizzi letti;
-ale-9019-XSS.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-232 x1 indirizzi letti;
+ale-9019-XSS.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=nan x1 indirizzi letti;
 austria-wspr80.wav: [CERTO] CW @289 Hz q=0.73 snr=-7 x1 9 WPM «IRBEACON 1QI »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;

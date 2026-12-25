@@ -182,6 +182,6 @@ struct Psd {
     func snr(_ a: Double, _ b: Double) -> Double {
         let i = bin(a), j = max(i, bin(b))
         let fl = Double(floor[(i + j) / 2]), s = (cum[j + 1] - cum[i]) - fl * Double(j + 1 - i)
-        return 10 * log10(max(s, 1e-20) / (fl * 2500 / hz * 1.0))
+        return s > 0 && fl > 0 ? 10 * log10(s / (fl * 2500 / hz)) : .nan      // segnale già finito: niente da misurare
     }
 }

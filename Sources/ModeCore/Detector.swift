@@ -361,7 +361,7 @@ public final class ModeDetector {
             if !signals[i].others.contains(where: { abs($0 - h.lo) < 10 }) { signals[i].others.append(h.lo) }
             signals[i].others.sort()
             let o = signals[i].hit
-            if h.snr > o.snr { signals[i].hit = h }
+            if !(h.snr <= o.snr) { signals[i].hit = h }
             let best = h.certainty > o.certainty ? h : o        // la certezza raggiunta non si perde
             signals[i].hit.certainty = best.certainty; signals[i].hit.detail = h.score == 2 ? h.detail : best.detail
         } else {
