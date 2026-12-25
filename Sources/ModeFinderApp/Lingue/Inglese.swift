@@ -293,7 +293,7 @@ let ingleseMotore = CoreWords([
     "Italiano": "Italian", "Inglese": "English", "Francese": "French", "Spagnolo": "Spanish", "Tedesco": "German",
     // gruppi e nomi delle frequenze note
     "Radioamatori": "Amateur radio", "Radiofari": "Beacons", "Segnali orari": "Time signals", "Onde lunghe": "Long wave", "Navi": "Maritime", "Aerei": "Aviation", "Meteo": "Weather", "Militari": "Military",
-    "SSTV e immagini": "SSTV and images", "Telegrafia a bassa potenza": "Low-power Morse", "Telegrafia lenta": "Slow Morse", "Voce a bassa potenza": "Low-power voice", "Emergenza radioamatori": "Amateur emergency traffic",
+    "SSTV e immagini": "SSTV and images", "Telegrafia a bassa potenza": "Low-power Morse", "Voce a bassa potenza": "Low-power voice", "Emergenza radioamatori": "Amateur emergency traffic",
     "Radiofari IBP": "IBP beacons", "DK0WCY, avvisi di aurora": "DK0WCY, aurora alerts", "Radiofari russi a una lettera": "Russian letter beacons",
     "DCF77, Germania": "DCF77, Germany", "MSF, Regno Unito": "MSF, United Kingdom", "TDF, Francia": "TDF, France", "WWV, Stati Uniti": "WWV, United States",
     "SAQ Grimeton, poche volte l'anno": "SAQ Grimeton, a few times a year", "Marina norvegese JXN": "Norwegian Navy JXN", "Marina francese HWU": "French Navy HWU", "Marina britannica": "Royal Navy", "Marina italiana ICV, Tavolara": "Italian Navy ICV, Tavolara",

@@ -50,10 +50,6 @@ final class SelcallHf {
         return out
     }
 
-    /// Differenza fra i due toni, da -1 a 1.
-    private func soft(_ bin: Int, _ at: Int) -> Float {
-        let k = (at - first) * Self.bins + bin, a = mags[k + Self.shiftBins], b = mags[k]; return (a - b) / max(a + b, 1e-12)
-    }
     private func search() {
         let end = first + mags.count / Self.bins - Self.head; guard end > searched else { return }
         let os = Self.bitHop, B = Self.bins, per = (end - searched + os - 1) / os, len = per + 120
@@ -83,27 +79,37 @@ final class SelcallHf {
         let pol: Float = w.q > 0 ? 1 : -1
         func word(_ i: Int) -> [Float]? {
             let a = w.at + i * 10 * Self.bitHop; guard a + 9 * Self.bitHop < have else { return nil }
-            return (0..<10).map { pol * soft(w.bin, a + $0 * Self.bitHop) }
+            // pesata con la forza: fra due copie conta di più quella arrivata fuori dall'evanescenza
+            var v = [Float](repeating: 0, count: 10), e: Float = 1e-12
+            for j in 0..<10 { let k = (a + j * Self.bitHop - first) * Self.bins + w.bin; let p = mags[k], q = mags[k + Self.shiftBins]; v[j] = pol * (q - p) / max(p + q, 1e-12); e += p + q }
+            return v + [e * e]
+        }
+        func sum(_ l: [Float]...) -> [Float] {
+            let e = l.reduce(0) { $0 + $1[10] } / Float(l.count)
+            return (0..<10).map { j in l.reduce(0) { $0 + $1[j] * $1[10] } / e }
         }
         func best(_ v: [Float]) -> (v: Int, margin: Float) {
             var top: (Float, Int) = (-99, 0), second: Float = -99
             for k in 0..<128 { var q: Float = 0; for j in 0..<10 { q += v[j] * Dsc.words[k][j] }; if q > top.0 { second = top.0; top = (q, k) } else if q > second { second = q } }
             return (top.1, top.0 - second)
         }
-        var msg: [Int] = [], margin: [Float] = []
+        /// Le due copie, lette ciascuna per conto suo, sono caratteri validi e diversi.
+        func clash(_ a: [Float], _ b: [Float]) -> Bool { let x = best(sum(a)), y = best(sum(b)); return x.v != y.v && min(x.margin, y.margin) > 1.6 && max(a[10], b[10]) < 9 * min(a[10], b[10]) }
+        var msg: [Int] = [], margin: [Float] = [], doubt = false
         for i in 0..<52 {
             // la fine sono tre caratteri uguali: del secondo e del terzo arriva una copia sola
             guard let a = word(12 + 2 * i), let b = word(17 + 2 * i), let c = word(14 + 2 * i), let d = word(16 + 2 * i) else { return nil }
-            let s = best(zip(a, b).map { $0 + $1 })
-            if i >= 6, Self.ends.contains(s.v), best(zip(c, d).map { $0 + $1 }).v == s.v {
+            let s = best(sum(a, b))
+            if i >= 6, Self.ends.contains(s.v), best(sum(c, d)).v == s.v {
                 // rivelatore di fine: anche l'ultima copia deve somigliargli
-                let last = best(zip(zip(a, b).map { $0 + $1 }, zip(c, d).map { $0 + $1 }).map { $0 + $1 })
+                let last = best(sum(a, b, c, d))
                 guard last.v == s.v else { return .some(nil) }
                 if Tune.on { Tune.note("selcall \(msg) fine \(s.v) margine \(margin.min() ?? 0) aggancio \(w.q)") }
                 guard var k = Self.parse(msg, end: s.v), margin.filter({ $0 < 1.2 }).count * 8 <= msg.count, let low = margin.min(), low > 0.5 else { return .some(nil) }
-                if low < 1.6 { k.checked = false }
+                if low < 2 || doubt { k.checked = false }
                 return .some((k, snr(w, 24 + 2 * i)))
             }
+            if clash(a, b) { doubt = true }
             msg.append(s.v); margin.append(s.margin)
             if i == 4, !Self.opening(msg) { return .some(nil) }
         }

@@ -157,7 +157,7 @@ struct KiwiPanel: View {
                 if let n = kiwi.now, !kiwi.closed { Text("· \(n)").foregroundStyle(.secondary).fixedSize() }
                 Spacer()
             }
-            if let n = kiwi.now, kiwi.closed { Label(n, systemImage: "exclamationmark.triangle").foregroundStyle(Color.warn).fixedSize(horizontal: false, vertical: true) }
+            if let n = kiwi.now, kiwi.closed { Label(n.prefix(1).uppercased() + n.dropFirst(), systemImage: "exclamationmark.triangle").foregroundStyle(Color.warn).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 TextField(tr(.searchReceiver), text: $kiwi.search).textFieldStyle(.roundedBorder)
                     .onSubmit { if let u = kiwi.typed { kiwi.choose(u, URL(string: u)?.host ?? u) } }

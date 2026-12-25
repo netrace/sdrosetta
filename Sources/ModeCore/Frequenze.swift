@@ -51,7 +51,6 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB | APRS | 10147.3
         USB | Packet | 14103.5
         CW | Telegrafia a bassa potenza | 1836 3560 7030 10116 14060 18086 21060 24906 28060
-        CW | Telegrafia lenta | 3555 14055 21055 28055
         LSB | Voce a bassa potenza | 3690 7090
         USB | Voce a bassa potenza | 14285 18130 21285 28360
         LSB | Emergenza radioamatori | 3760 7110
@@ -93,15 +92,15 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB -1.5 | Avvisi ai naviganti in SITOR | 4210 6314 8416.5 12579 16806.5 19680.5 22376
         """),
         (.air, """
-        USB | HFDL Shannon | 2998 3455 5547 6532 8843 8942 10081 11384
-        USB | HFDL Reykjavik | 3900 5720 6712 8977 11184 15025 17985
-        USB | HFDL Canarie | 6529 8948 11348 13303 17928 21955
-        USB | HFDL Bahrein | 5544 8885 10030 13312 17967 21982
+        USB | HFDL Shannon | 5547 6532 8843 8942 10081 11384
+        USB | HFDL Reykjavik | 3900 5720 6712 8977 11184
+        USB | HFDL Canarie | 6529 8948 11348 13303
+        USB | HFDL Bahrein | 8885 10030 13312 17967
         USB | HFDL New York | 6661 8912 11387 13276 17919
         USB | VOLMET Shannon, voce | 3413 5505 8957 13264
         USB | VOLMET RAF, voce | 5450 11253
         USB | VOLMET Russia, voce | 2941 6617 8939 11297
-        USB | Rotte atlantiche, voce | 2872 2899 2971 3016 3476 4675 5598 5616 5649 6622 8831 8864 8879 8891 8906 11279 11336 13291 13306 17946
+        USB | Rotte atlantiche, voce | 2872 2899 3016 5598 5616 5649 8864 8879 8891 8906 13291 13306
         USB | Ricerca e soccorso, voce | 3023 5680
         """),
         (.weather, """
@@ -120,7 +119,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB | UVB-76, il ronzio russo | 4625
         USB | The Pip, Russia | 3756 5448
         USB | The Squeaky Wheel, Russia | 3363.5 5367
-        USB | STANAG 4285, marina francese | 2587.6 2638.6 4288.6 4295 4643 5215.6 6348 6406 7554.6 8478.5 8552.6 8632.6 9098.6 10264.1 12666.5 12873.6 17063.4
+        USB | STANAG 4285, marina francese | 2587.6 4295 4643 6348 7554.6 8478.5 8552.6 8632.6 10264.1 12666.5 17063.4
         USB -1.7 | RTTY, marina olandese | 4280 5667 6358.5 8439 12840.7
         """),
     ]
