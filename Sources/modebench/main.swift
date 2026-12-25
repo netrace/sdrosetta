@@ -13,6 +13,7 @@ func load(_ p: String) -> ([Float], Double)? {
 func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
     var all: [Int: Signal] = [:]
     let d = ModeDetector(sampleRate: rate)
+    if args.contains("--testi") { d.onRead = { if $0.done || $0.text.count > 5 { print("TESTO", $0.mode, $0.checked ? "" : "(incerto)", $0.text.suffix(60).replacingOccurrences(of: "\n", with: "¶")) } } }   // anche i lettori, per vedere i testi inventati
     if live { d.onNew = { print(String(format: "%6.1fs  ", $0.first), show($0)) } }
     for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])); for s in d.signals { all[s.id] = s } }
     return all.values.sorted { $0.first < $1.first }

@@ -123,8 +123,8 @@ final class PskRReader: LiveText {
         beat = [Float](repeating: 0, count: 5); f = s.f
         // la parità si conta dal punto in cui è stata trovata
         let old = back.reversed().flatMap { $0 }
-        soft = (old.count + o.odd) % 2 == 0 ? old : Array(old.dropFirst())
-        first = q; advance()
+        soft = old; first = q; advance()
+        if (old.count + o.odd) % 2 == 1, !soft.isEmpty { soft.removeFirst() }
     }
     /// `len` differenze di fase dal simbolo la cui finestra comincia a `p`; spostamento consigliato.
     private func block(_ p: Int) -> (soft: [Float], q: Float, shift: Int) {
@@ -152,11 +152,12 @@ final class PskRReader: LiveText {
         let had = text.count; over = Double(weak * len) / R > 6
         // a pezzi brevi: il rumore prima e dopo si scarta senza toccare il resto
         while true {
-            let ready = soft.count / 2 - order.depth, n = min(ready, 60); guard n >= 60 || over && n > 0 else { break }
+            let ready = soft.count / 2 - order.depth, least = fed ? 60 : 140, n = min(ready, least); guard n >= least || over && fed && n > 0 else { break }
+            fed = true                    // ConvStream vuole un primo pezzo di almeno 130 coppie
             let c = PskR.pairs(Array(soft[..<(2 * (n + order.depth))]), 0, order.depth); soft.removeFirst(2 * n)
             take(conv.push(c))
         }
-        if over { take(conv.push([], end: true)) }
+        if over, fed { take(conv.push([], end: true)) }
         guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text), to: nil, grid: nil)
         r.checked = fits / Float(max(1, count)) > 0.93; r.done = over
@@ -168,5 +169,5 @@ final class PskRReader: LiveText {
         let all = tail + v.bits; tail = Array(all.suffix(20)); fits += v.fit; count += 1
         if text.count < 80, let k = PskR.opening(all) { letters.reset(); text = letters.push(Array(all[k...])).text } else { text += letters.push(v.bits).text }
     }
-    private var tail: [UInt8] = []
+    private var tail: [UInt8] = [], fed = false
 }

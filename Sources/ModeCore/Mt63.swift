@@ -78,6 +78,9 @@ enum Mt63 {
         guard let f = best else { return [] }
         let df = plan(f.width).df
         var h = Hit(mode: "MT63-\(f.width)", lo: f.f0 - df / 2, hi: f.f0 + 63.5 * df, certainty: .probable, score: 1.2 + Double(f.q), detail: "64 portanti in fase")
+        // le portanti sono tutte ugualmente forti: se la potenza sta in un quarto della banda è altro (un PSK veloce, per esempio)
+        let W = h.hi - h.lo, part = (0...6).map { k in psd.avg(h.lo + Double(k) * W / 8, h.lo + Double(k + 2) * W / 8) }
+        guard part.max()! < 3.4 * psd.avg(h.lo, h.hi) else { return [] }
         h.snr = psd.snr(h.lo, h.hi)
         return [h]
     }

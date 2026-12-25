@@ -71,13 +71,22 @@ enum Throb {
                 let real = got.filter { $0.share > 0.5 }; guard real.count >= least, Set(real.map(\.key)).count >= 6 else { continue }
                 for rev in [false, true] {
                     let c = letters(real.map(\.key), p, rev), t = c.reduce(0.0) { $0 + taste($1, p.x ? 55 : 45) } / Double(max(1, c.count))
-                    guard c.count >= least - 4 else { continue }
+                    guard c.count >= least - 4, genuine(real.map(\.key), p, rev) else { continue }
                     let v = Double(share) + 0.1 * t
                     if v > top { top = v; best = Found(plan: p, f: f0 + o * hz, at: (from + (K - 1) * N) * step + L / 2, share: share, taste: t, rev: rev) }
                 }
             }
         }
         return best
+    }
+    /// Senza correzione d'errore ogni pulsazione dà lettere: il nome si dà solo se in mezzo c'è una parola delle chiamate radio,
+    /// e se le coppie non sono quasi tutte di toni vicini, com'è di un tono solo sfocato (CW, FSK, radar).
+    private static let words = ["CQ CQ", " DE ", " THE ", " TNX ", " RST ", "599 ", " NAME ", " QTH ", " 73 ", " UR ", " CALL ", " TEST ", " ANT ", " PSE ", " CPY", " RIG ", " AND ", " FER ", " QSO ", " BTU ", " TU ", " HW ", " OP ", " WX ", " IS ", " DI ", " IL ", " CHE ", " UND ", " DER "]
+    static func genuine(_ k: [Int], _ p: Plan, _ rev: Bool) -> Bool {
+        let k = k.filter { $0 != 0x55 }, side = k.filter { ($0 & 15) - ($0 >> 4) < 2 }.count, often = Dictionary(k.map { ($0, 1) }, uniquingKeysWith: +).values
+        guard often.count >= 8, side * 5 <= 2 * k.count, often.max()! * 10 <= 3 * k.count else { return false }
+        var t = ""; for c in k.compactMap({ (p.x ? pairsX : pairs)[rev ? flip($0, p.n) : $0] }) where c != "⇧" { t.append(c == "␀" || c == "\n" ? " " : c) }
+        return words.contains { t.contains($0) }
     }
     /// Lettere vere fra le coppie, senza riposo e maiuscole.
     static func letters(_ k: [Int], _ p: Plan, _ rev: Bool) -> [Character] {

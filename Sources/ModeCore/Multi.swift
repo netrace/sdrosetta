@@ -5,7 +5,12 @@ enum Multi {
     static func handles(_ m: String) -> Bool { m.hasPrefix("MT63-") || PskR.plan(m) != nil || Throb.plan(m) != nil }
     /// `recent` dà gli ultimi secondi di audio: il Throb è troppo lento per la finestra solita.
     static func find(_ x: [Float], _ psd: Psd, recent: (Double) -> [Float]) -> [Hit] {
-        let m = Mt63.find(x, psd)
+        // 64 portanti in fase le ha anche un radar a impulsi: il nome si dà solo se tornano le lettere
+        var m = Mt63.find(x, psd)
+        if let h = m.first {
+            let audio = recent(30); m = []
+            if let r = Mt63Reader(h, id: 0, audio: audio, now: audio.count) { m = [h]; m[0].mode = r.mode; m[0].certainty = .verified; m[0].detail = "testo letto" }
+        }
         return m + (m.isEmpty ? PskR.find(x, psd) + Throb.find(recent(30), psd) : [])
     }
     static func reader(_ h: Hit, id: Int, audio: [Float], now: Int) -> LiveText? {
