@@ -20,6 +20,7 @@ func readBench() {
         }
         exit(0)
     }
+    freeDvBench()                   // voce digitale, in GenFreeDv.swift
     lfBench()                       // sotto i 500 kHz, in GenLf.swift
     modemBench()                    // MIL-110, STANAG 8 fasi, PACTOR, SITOR-A: in GenModem.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }

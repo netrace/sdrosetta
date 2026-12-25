@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.2</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>2.3</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -35,6 +35,8 @@ P
 mkdir -p "$APP/Contents/Resources/it.lproj" "$APP/Contents/Resources/en.lproj"
 echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della radio e riconoscere i modi digitali.";' > "$APP/Contents/Resources/it.lproj/InfoPlist.strings"
 echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+mkdir -p "$APP/Contents/Frameworks"; Librerie/codec2.sh; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
+cp Librerie/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; codesign --force --sign - "$APP/Contents/Frameworks/libcodec2.dylib"
 cp CREDITI.md "$APP/Contents/Resources/"      # le licenze MIT vanno con ogni copia
 codesign --force --sign - "$APP"
 echo "Fatto: $PWD/$APP"

@@ -31,6 +31,8 @@ func italiano(_ k: T) -> String {
     case .bandStop: "Ferma"
     case .bandOpen: "Vedi tutto"
     case .bandClose: "Togli la banda"
+    case .digitalVoice: "Ascolta la voce digitale"
+    case .digitalVoiceHelp: "Fa sentire la voce FreeDV decodificata dalle casse del Mac, al posto del ronzio del segnale. Arriva con qualche secondo di ritardo."
     case .likelyTitle: "Potrebbe anche essere"
     case .likelyGroup: "Plausibili qui"
     case .likelyMenu: "Prova come"

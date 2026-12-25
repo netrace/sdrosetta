@@ -94,6 +94,7 @@ enum T: CaseIterable {
     // banda scelta a mano
     case bandLabel, bandNone, bandHint, bandIdle, bandPicture, bandLooking, bandTrying, bandNoText, bandFound, bandNoReader, bandFrom
     case bandTo, bandMode, bandAuto, bandStart, bandStop, bandOpen, bandClose, bandFrom1, bandFromHelp
+    case digitalVoice, digitalVoiceHelp
     case likelyTitle, likelyGroup, likelyMenu, likelyHeard, likelyWidth, likelyNote
     // frequenza della radio
     case dialTitle, dialEmpty, dialNote, dialBad, dialUse

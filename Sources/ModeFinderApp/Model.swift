@@ -24,7 +24,9 @@ final class Model: ObservableObject {
     @Published private(set) var tuned: KiwiTune?          // sintonia in uso: del KiwiSDR, o della radio se l'utente l'ha scritta
     @Published private(set) var linked = false
     @Published var monitorOn: Bool { didSet { save(monitorOn, "monitor"); let v = monitorOn; intake.async { self.monitoring = v; if !v { self.monitor.stop() } } } }
-    @Published var volume: Double { didSet { save(volume, "volume"); let v = Float(volume); intake.async { self.monitor.volume = v } } }
+    /// Voce FreeDV dalle casse. Di suo è spenta: con la scheda audio potrebbe rientrare nell'ingresso.
+    @Published var digitalOn: Bool { didSet { save(digitalOn, "digitalVoice"); let v = digitalOn; intake.async { self.digital = v; if !v { self.voice.stop(); self.voiceUntil = .distantPast } } } }
+    @Published var volume: Double { didSet { save(volume, "volume"); let v = Float(volume); intake.async { self.monitor.volume = v; self.voice.volume = v } } }
     @Published var channel: ChannelChoice { didSet { save(channel.rawValue, "channel"); let c = channel; intake.async { self.source.channel = c } } }
     @Published var showUnknown: Bool { didSet { save(showUnknown, "showUnknown") } }
     @Published var saveClips: Bool { didSet { save(saveClips, "saveClips"); let v = saveClips; queue.async { self.clipsOn = v } } }
@@ -65,6 +67,8 @@ final class Model: ObservableObject {
     private let source: AudioSource
     private let radio: KiwiSource, monitor = Monitor()
     private var monitoring = false
+    private let voice = Monitor(), digitalWriter = SpeechWriter()     // voce digitale: ascolto e trascrizione
+    private var digital = false, voiceUntil = Date.distantPast, spokenNow: [Float]? = nil, fed = 0, quiet = 0.0, digitalShift = 0.0
     private var filter = 0.0                     // larghezza scelta sul KiwiSDR; 0 = non nota
     private var kiwiReady: Bool { KiwiSource.base(kiwi.tune.url) != nil }
     private var detector: ModeDetector?, rate = 0.0
@@ -90,16 +94,22 @@ final class Model: ObservableObject {
         monitorOn = d.bool(forKey: "monitor"); volume = d.object(forKey: "volume") as? Double ?? 0.5
         speech = d.string(forKey: "speech") ?? "auto"
         source = AudioSource(queue: intake); radio = KiwiSource(queue: intake)
-        monitoring = monitorOn; monitor.volume = Float(volume)
+        digitalOn = d.bool(forKey: "digitalVoice")
+        monitoring = monitorOn; digital = digitalOn; monitor.volume = Float(volume); voice.volume = Float(volume)
         clipsOn = saveClips
         watch = Prefs.shared.$clipsMax.sink { [weak self] v in self?.queue.async { self?.clips.maxBytes = v * 1_000_000 } }
         source.channel = channel
         source.onSamples = { [weak self] x, r in self?.arrived(x, r) }
         radio.onSamples = { [weak self] x, r in
             guard let self else { return }
-            self.arrived(x, r); if self.monitoring { self.monitor.play(x, r) }
+            self.arrived(x, r); if self.monitoring, self.voiceUntil < Date() { self.monitor.play(x, r) }
         }
         radio.onState = { [weak self] s in DispatchQueue.main.async { self?.radioState(s) } }
+        // dalla voce ricostruita si prende il testo ma non i nominativi: quello buono arriva scritto, con il suo controllo
+        digitalWriter.onLine = { [weak self] l in
+            guard let self else { return }
+            self.queue.async { let t = self.stamp(l.start + self.digitalShift); DispatchQueue.main.async { self.note(t, l, l.text) } }
+        }
         writer.onLine = { [weak self] l in
             guard let self else { return }
             self.queue.async {
@@ -158,7 +168,7 @@ final class Model: ObservableObject {
     private func setSpeech() {
         let auto = speechLanguages.filter { $0 == "it_IT" || $0 == "en_GB" }
         let l = speech == "off" ? [] : speech != "auto" && speechLanguages.contains(speech) ? [speech] : auto
-        queue.async { self.writer.locales = l }
+        queue.async { self.writer.locales = l; self.digitalWriter.locales = l }
     }
     var hearingVoice: Bool { signals.contains { $0.hit.mode == "Voce" && isActive($0) } }
     var spokenText: String { spoken.map { "\($0.when) \($0.text)" }.joined(separator: "\n") }
@@ -227,13 +237,13 @@ final class Model: ObservableObject {
         do { try source.start(dev); listening = true; message = nil } catch { listening = false; message = error.localizedDescription }
         keepAwake()
     }
-    private func stopRadio() { radio.stop(); monitor.stop() }
+    private func stopRadio() { radio.stop(); monitor.stop(); voice.stop() }
     func stop() {
         endRecording()
-        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
+        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
-    func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.clips.newSession() } }
+    func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.spokenNow = nil; self.clips.newSession() } }
 
     /// Nome dato a mano: resta nella scheda dello spezzone.
     func rename(_ s: Signal, _ name: String) {
@@ -311,7 +321,7 @@ final class Model: ObservableObject {
                     guard g == self.generation else { return }
                     guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: n),
                           (try? f.read(into: b, frameCount: n)) != nil, b.frameLength > 0, let c = b.floatChannelData else {
-                        self.queue.async { self.writer.finish(); DispatchQueue.main.async { if self.fileName == url.lastPathComponent { self.fileName = nil } } }; return
+                        self.queue.async { self.writer.finish(); self.digitalWriter.finish(); DispatchQueue.main.async { if self.fileName == url.lastPathComponent { self.fileName = nil } } }; return
                     }
                     let ch = Int(f.processingFormat.channelCount), m = Int(b.frameLength)
                     var x = [Float](repeating: 0, count: m * ch)
@@ -360,6 +370,15 @@ final class Model: ObservableObject {
                     self.book.save()
                 }
             }
+            d.onVoice = { [weak self] v in
+                guard let self else { return }
+                self.spokenNow = (self.spokenNow ?? []) + v
+                guard self.live else { return }
+                self.intake.async {
+                    guard self.digital else { return }
+                    self.monitor.stop(); self.voiceUntil = Date().addingTimeInterval(6); self.voice.play(Array(v.suffix(24000)), 8000, spare: 2, most: 25)
+                }
+            }
             d.onRead = { [weak self] m in self?.took(m) }
             d.onImage = { [weak self] m in
                 guard let self else { return }
@@ -373,6 +392,11 @@ final class Model: ObservableObject {
         if d.time == 0 { began = heardAt; hfdl.base = began.timeIntervalSinceReferenceDate }
         d.process(x)
         writer.add(x, r, voice: d.signals.contains { $0.hit.mode == "Voce" && ModeDetector.isActive($0, at: d.time) })
+        // la voce digitale arriva a pezzi: `digitalShift` riporta l'inizio di ogni frase all'ora vera
+        if let v = spokenNow {
+            if !v.isEmpty { digitalWriter.add(v, 8000, voice: true); fed += v.count; digitalShift = d.time - Double(fed) / 8000; quiet = 0; spokenNow = [] }
+            else { quiet += Double(x.count) / r; if quiet > 4 { digitalWriter.finish(); spokenNow = nil; quiet = 0 } }
+        }
         if clipsOn, live { clips.consider(detector!) }
     }
 

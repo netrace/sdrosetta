@@ -28,6 +28,7 @@ public final class ModeDetector {
     public var onNew: ((Signal) -> Void)?
     public var onMessage: ((HfdlMessage) -> Void)?      // contenuto HFDL, una trama alla volta
     public var onText: (([FtMessage]) -> Void)?         // messaggi FT8 e FT4
+    public var onVoice: (([Float]) -> Void)?            // voce digitale decodificata (FreeDV), a 8 kHz
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: stesso id = riga da sostituire
     public var onImage: ((RadioImage) -> Void)?         // SSTV e meteofax: stesso id = stessa immagine, più righe
     public private(set) var forced: ForcedReader?       // banda scelta a mano
@@ -225,22 +226,25 @@ public final class ModeDetector {
             let l = NSLock(), n = live.count
             DispatchQueue.concurrentPerform(iterations: n) { i in if let r = self.live[i].push(new) { l.lock(); reads.append(r); l.unlock() } }
             for h in hits where h.certainty >= .probable && live.count < 5 && !live.contains(where: { $0.band.0 < h.hi && $0.band.1 > h.lo }) {
-                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia"), multi = Multi.handles(h.mode)
-                guard multi || (walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil) else { continue }
-                let audio = recent(seconds: walsh || multi ? 150 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
+                let walsh = h.mode.hasPrefix("Olivia") || h.mode.hasPrefix("Contestia"), multi = Multi.handles(h.mode), dv = FreeDvReader.handles(h.mode)
+                guard multi || dv || (walsh ? h.certainty == .verified && !h.text.isEmpty : ToneReader.plan(h.mode) != nil) else { continue }
+                let audio = recent(seconds: walsh || multi ? 150 : dv ? 20 : 60), now = Int((time * FS).rounded()), id = 4_000_001 + liveCount
                 let fresh = ended.filter { $0.0 < h.hi && $0.1 > h.lo }.map { min(audio.count, max(0, now - $0.2)) }.min().map { Array(audio.suffix($0)) } ?? audio
                 let o: LiveText?
-                if multi { o = Multi.reader(h, id: id, audio: fresh, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader.open(h, id: id, audio: fresh, now: now) }
+                if dv { o = FreeDvReader(h, id: id, audio: fresh, now: now) } else if multi { o = Multi.reader(h, id: id, audio: fresh, now: now) } else if walsh { o = OliviaReader(h, id: id, audio: audio, now: now) } else { o = ToneReader.open(h, id: id, audio: fresh, now: now) }
                 guard let o else { continue }
                 live.append(o); liveCount += 1; if let r = o.push([]) { reads.append(r) }
             }
             // il lettore sa il nome esatto meglio del riconoscitore
             for i in hits.indices { if let o = live.first(where: { $0.mode != hits[i].mode && ToneReader.plan(hits[i].mode) != nil && $0.band.0 < hits[i].hi && $0.band.1 > hits[i].lo }) { hits[i].mode = o.mode; hits[i].certainty = .verified; hits[i].detail = "testo letto" } else if live.contains(where: { $0.mode == hits[i].mode }), ToneReader.plan(hits[i].mode) != nil { hits[i].certainty = .verified; hits[i].detail = "testo letto" } }
             Multi.settle(&hits, live)
+            let dv = live.compactMap { $0 as? FreeDvReader }
+            for i in hits.indices { if dv.contains(where: { $0.synced && $0.mode == hits[i].mode }) { hits[i].certainty = .verified; hits[i].detail = "voce decodificata" } }
+            if let onVoice, let r = dv.first(where: { $0.synced }) ?? dv.first { let v = r.takeVoice(); if !v.isEmpty { onVoice(v) } }
             // i toni lenti di DominoEX, THOR e Throb ingannano JT9 e JT65, che non hanno un controllo d'errore
             let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended + live.filter { Throb.plan($0.mode) != nil }.map { ($0.band.0, $0.band.1, Int.max) }
             reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && slow.contains { $0.0 < r.freq + 20 && $0.1 > r.freq - 20 && Double($0.2) / FS > r.start + 8 } }
-            ended += live.filter { $0.over && Multi.handles($0.mode) }.map { ($0.band.0, $0.band.1, Int((time * FS).rounded())) }
+            ended += live.filter { $0.over && (Multi.handles($0.mode) || $0 is FreeDvReader) }.map { ($0.band.0, $0.band.1, Int((time * FS).rounded())) }
             ended += live.compactMap { r in (r as? ToneReader).flatMap { $0.over ? ($0.band.0, $0.band.1, $0.end) : nil } }; if ended.count > 20 { ended.removeFirst(ended.count - 20) }
             live.removeAll { $0.over }
         }

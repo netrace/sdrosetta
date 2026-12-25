@@ -5,6 +5,7 @@ Il codice di SDRosetta è scritto apposta per questo progetto. Alcune tabelle ve
 - **ft8_lib**, Kārlis Goba, licenza MIT: tabelle di FT8 e FT4 (`Sources/ModeCore/FtCode.swift`).
 - **JS8Core / JS8Call**, Jordan Sherer e collaboratori, licenza MIT: formato, tabelle e vocabolario di JS8 (`Js8.swift`, `Js8Code.swift`, `Js8Words.swift`).
 - **Alfabeti a lunghezza variabile** di MFSK (IZ8BLY), DominoEX e THOR: definizioni di protocollo, ricavate dalle tabelle di fldigi (`Varicode.swift`).
+- **codec2 1.3.0**, David Rowe e collaboratori, licenza LGPL 2.1: voce digitale FreeDV. È una libreria a parte, `Contents/Frameworks/libcodec2.dylib`, senza modifiche. I sorgenti, le istruzioni per compilarla e la licenza sono in `Librerie/` nel repository di SDRosetta; gli originali in https://github.com/drowe67/codec2 (versione 1.3.0). Si può sostituire con una versione propria.
 
 ## Licenza di ft8_lib
 

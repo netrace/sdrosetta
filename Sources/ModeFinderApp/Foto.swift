@@ -29,6 +29,12 @@ enum Foto {
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
         }
+        // `--digitale`: con un file FreeDV, pagina del segnale e trascrizione della voce
+        if a.contains("--digitale") {
+            for (t, f) in [(20.0, { if let s = model.signals.first(where: { $0.hit.mode.hasPrefix("FreeDV") }) { desk.sel = .signal(s.id); print(s.hit.mode, s.hit.detail) } else { print("nessun FreeDV") } }), (22, { shot("9-freedv") }),
+                           (40, { desk.sel = .page(.voice) }), (42, { shot("10-voce"); print("TRASCRITTO:", model.spokenText); print("NOMINATIVI:", model.spoken.count, model.book.list.map(\.call)); fflush(stdout); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            return
+        }
         // `--plausibili`: apre il primo segnale, mostra i modi proposti e ne prova uno
         if a.contains("--plausibili") {
             var got: Signal?

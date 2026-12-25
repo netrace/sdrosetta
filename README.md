@@ -19,12 +19,12 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 | Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
 | Ore e radiofari | data e ora di WWV e WWVH (serve l'audio fino a 100 Hz, oppure la sintonia 1 kHz più in basso), catena IBP, radiofari a lettera, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
 | Onde lunghe | codici orari DCF77, MSF, TDF, WWVB, JJY, RBU e BPC; telecomandi di rete EFR (129,1, 135,6 e 139 kHz); radiofari NDB; correzioni DGPS; RTTY a 85 Hz (DDH47) |
-| Voce | trascrizione dell'SSB, con i nominativi sentiti |
+| Voce | trascrizione dell'SSB, con i nominativi sentiti; voce digitale FreeDV 1600, 700D e 700E: ascolto, trascrizione e nominativo trasmesso |
 
 Altri modi li riconosce e basta:
 
 - **Di solito cifrati**, quindi illeggibili anche con un decodificatore: CIS-12/45/60/93, «Slot machine» giapponese, MSK navale in VLF, FSK sincrona a 75 baud. Il programma non tenta di decifrare nulla.
-- **Leggibili in teoria, decodificatore non ancora scritto**: PACTOR-3, FreeDV (voce digitale), STANAG 4539 e 4529 quando non sono cifrati.
+- **Leggibili in teoria, decodificatore non ancora scritto**: PACTOR-3, FreeDV 2020, STANAG 4539 e 4529 quando non sono cifrati.
 - **Senza un contenuto da leggere**: radar, il ronzio di UVB-76, gli impulsi di RWM. Le stazioni in AM si ascoltano.
 
 ## Altre funzioni

@@ -276,6 +276,7 @@ struct SignalPage: View {
                 if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
                 fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
             }
+            if h.mode.hasPrefix("FreeDV"), h.detail == "voce decodificata" { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
             LikelyChips(pick: model.band, signal: s, active: model.active)
             if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)

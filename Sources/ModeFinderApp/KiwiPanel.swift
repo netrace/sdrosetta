@@ -8,7 +8,8 @@ final class Monitor {
     private var format: AVAudioFormat?, queued = 0
     private let lock = NSLock()
     var volume: Float = 0.5 { didSet { engine.mainMixerNode.outputVolume = volume } }
-    func play(_ x: [Float], _ rate: Double) {
+    /// `spare`: secondi di scorta prima di partire; `most`: ritardo massimo prima di saltare un pezzo.
+    func play(_ x: [Float], _ rate: Double, spare: Double = 0.25, most: Double = 1) {
         if format?.sampleRate != rate || !engine.isRunning {
             stop()
             guard let f = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { return }
@@ -18,12 +19,12 @@ final class Monitor {
             format = f
         }
         lock.lock(); let q = queued; lock.unlock()
-        if q > Int(rate) { return }                                  // troppo ritardo: si salta un pezzetto
+        if q > Int(rate * most) { return }                                  // troppo ritardo: si salta un pezzetto
         guard let b = AVAudioPCMBuffer(pcmFormat: format!, frameCapacity: AVAudioFrameCount(x.count)) else { return }
         b.frameLength = AVAudioFrameCount(x.count); b.floatChannelData![0].update(from: x, count: x.count)
         lock.lock(); queued += x.count; lock.unlock()
         node.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; lock.unlock() }
-        if !node.isPlaying, q > Int(rate * 0.25) { node.play() }     // un quarto di secondo di scorta contro gli scatti
+        if !node.isPlaying, q + x.count > Int(rate * spare) { node.play() }     // un quarto di secondo di scorta contro gli scatti
     }
     func stop() { node.stop(); engine.stop(); format = nil; lock.lock(); queued = 0; lock.unlock() }
 }

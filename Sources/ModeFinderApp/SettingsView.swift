@@ -81,7 +81,8 @@ struct SettingsView: View {
                         Button(tr(.chooseReceiver)) { model.showKiwi() } }
                 }
                 Toggle(tr(.monitor), isOn: $model.monitorOn).help(tr(.monitorHelp))
-                Slider(value: $model.volume, in: 0...1) { Text(tr(.volume)) }.disabled(!model.monitorOn)
+                Toggle(tr(.digitalVoice), isOn: $model.digitalOn).help(tr(.digitalVoiceHelp))
+                Slider(value: $model.volume, in: 0...1) { Text(tr(.volume)) }.disabled(!model.monitorOn && !model.digitalOn)
             }
             Section { SpeechPicker(model: model) } footer: { note(!SpeechWriter.supported || model.speechLanguages.isEmpty ? tr(.noSpeechText) : tr(.speechHelp)) }
         }
