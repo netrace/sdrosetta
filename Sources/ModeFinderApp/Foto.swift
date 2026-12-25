@@ -1,0 +1,36 @@
+import SwiftUI
+import ModeCore
+
+/// Solo nelle copie di prova: `--foto CARTELLA --tratto 1300,1450 [--modo CW]` prova da sé il selettore di banda.
+/// L'app manda alla propria finestra gli eventi del mouse e ne salva il disegno, senza toccare lo schermo né altri programmi.
+enum Foto {
+    static func start(_ model: Model) {
+        let a = CommandLine.arguments
+        func arg(_ n: String) -> String? { a.firstIndex(of: n).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
+        guard Bundle.main.bundleIdentifier != "local.modefinder", let dir = arg("--foto") else { return }
+        let band = (arg("--tratto") ?? "1300,1450").split(separator: ",").compactMap { Double($0) }, mode = arg("--modo")
+        func window() -> NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
+        func shot(_ n: String) {
+            guard let v = window()?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png"))
+            print(n, model.band.band.map { "\($0.lo)–\($0.hi)" } ?? "nessuna banda", model.band.on, model.band.state, model.band.text.suffix(90)); fflush(stdout)
+        }
+        func drag(_ f0: Double, _ f1: Double) {
+            guard let w = window(), let v = w.contentView else { return }
+            // la barra del titolo copre la cima della vista: si preme a metà della cascata
+            let l = BandModel.limits, top = w.contentLayoutRect.maxY, y = top - min(max(Prefs.shared.fallHeight, 90), max(90, w.contentLayoutRect.height - 260)) / 2, x = { (f: Double) in (f - l.lowerBound) / (l.upperBound - l.lowerBound) * v.bounds.width }
+            // la finestra di prova non è attiva: gli eventi vanno alla vista sotto il puntatore, distanziati come quelli veri
+            let hit = v.hitTest(v.superview?.convert(NSPoint(x: x(f0), y: y), from: nil) ?? NSPoint(x: x(f0), y: y)); print("   sotto il puntatore:", hit.map { "\(type(of: $0))" } ?? "niente")
+            func send(_ t: NSEvent.EventType, _ f: Double, _ after: Double) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+                    guard let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: x(f), y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+                    switch t { case .leftMouseDown: hit?.mouseDown(with: e); case .leftMouseUp: hit?.mouseUp(with: e); default: hit?.mouseDragged(with: e) }
+                }
+            }
+            send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
+        }
+        let steps: [(Double, () -> Void)] = [(14, { shot("1-prima"); drag(band[0], band[1]) }), (16, { shot("2-tracciata"); model.band.mode = mode; model.band.go() }), (24, { shot("3-lettura"); drag(band[1], band[1] + 60) }),
+            (27, { shot("4-bordo"); drag((band[0] + band[1]) / 2, (band[0] + band[1]) / 2 - 80) }), (30, { shot("5-spostata"); if let s = model.visible.first { model.band.pick(s) } }), (32, { shot("6-dal-segnale"); NSApp.terminate(nil) })]
+        for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+    }
+}

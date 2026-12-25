@@ -9,7 +9,7 @@ import ModeCore
     @StateObject var known = KnownModel()
     var body: some Scene {
         // cambiando lingua si ridisegna tutto: lo stato sta fuori dalle viste e non si perde
-        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language) }
+        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear { Foto.start(model) } }
             .defaultSize(width: 1120, height: 720)
             .windowToolbarStyle(.unified(showsTitle: false))       // il posto serve ai comandi: Ascolta deve vedersi sempre
             .commands {
