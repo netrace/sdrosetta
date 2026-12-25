@@ -39,7 +39,8 @@ enum Picture {
         let two = hist.indices.map { i in hist[i] + (i + 1 < 30 ? hist[i + 1] : 0) }
         let p1 = two.indices.max { two[$0] < two[$1] }!, p2 = two.indices.filter { abs($0 - p1) > 2 }.map { two[$0] }.max()!
         let fsk = two[p1] + p2
-        if duty > 0.005, duty < 0.14, inPic > 0.5, fsk < (duty > 0.09 ? 0.45 : 0.75) {
+        let mag = b.map { $0.mag }       // un'immagine non tace mai: una spazzata al secondo ha il passo del PD240, ma fra l'una e l'altra c'è silenzio
+        if duty > 0.005, duty < 0.14, inPic > 0.5, fsk < (duty > 0.09 ? 0.45 : 0.75), mag.median > 0.3 * mag.pct(0.95) {
             // presenza del tono a 1200 Hz in finestre di 5 ms: più robusta della frequenza istantanea nel rumore
             let one = Picture.energies(x, 1200, 5, step: 16), wide = baseband(x, 1800, hann(12), step: 16).map { $0.mag2 / 36 }
             let sync = (0..<min(one.count, wide.count - 3)).map { i -> Float in min(1, one[i] / max((wide[i] + wide[i + 1] + wide[i + 2] + wide[i + 3]) / 4, 1e-20)) }

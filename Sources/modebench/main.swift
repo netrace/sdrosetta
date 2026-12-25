@@ -221,8 +221,10 @@ cases.append(Case(name: "MIL-188-110A", want: ["MIL-188-110A"], len: 20) { r in 
 cases.append(Case(name: "RSID+Olivia 8/500", want: ["Olivia 8/500"], len: 8) { r in let f = F(&r, 500); return tones(Rsid.encode(72), Rsid.sym, Rsid.spacing, f - 7 * Rsid.spacing) + olivia(f, 8, 500, 4, contestia: false, &r) })
 cases.append(Case(name: "RSID (MT63-1000L)", want: ["MT63-1000L"], len: 8) { r in tones(Rsid.encode(12), Rsid.sym, Rsid.spacing, F(&r, 300) - 7 * Rsid.spacing) })
 
+cases += utilityCases()
+
 // trappole: nessun nome di modo deve comparire
-var traps: [Case] = []
+var traps: [Case] = utilityTraps()
 func trap(_ n: String, _ l: Double, _ f: @escaping (inout RNG) -> [Float]) { traps.append(Case(name: n, want: [], len: l, make: f)) }
 trap("solo rumore", 300) { _ in [] }
 trap("portanti", 60) { r in

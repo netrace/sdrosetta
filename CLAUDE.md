@@ -30,7 +30,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - KiwiSDR: una connessione per ricevitore, brevi, mai aggirare i limiti dei proprietari.
 - Non toccare `/Applications/SDRosetta.app` né `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
 - Non inventare: ciò che è incerto si mostra come incerto; con CRC si mostra come sicuro. Meglio nessun testo che testo falso.
-- Punti deboli noti: Packet 300 con rumore, SSTV Martin M1 a 0 dB.
+- Punti deboli noti: Packet 300 con evanescenza forte, SSTV Martin M1 a 0 dB.
 
 ## Lavoro in parallelo
 Ogni sessione lavora nel suo worktree, con commit piccoli sul suo ramo, e non unisce né tocca `main`. L'unione si fa nella sessione principale.
@@ -48,3 +48,4 @@ Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca
 - `Fst4.swift` (FST4 e FST4W da 15 a 300 s), `Jt4.swift` (A-G), `Q65.swift` (15-120 s, A-E) cercano da soli il sincronismo su tutta la banda (FST4 da 300 s solo 1000-2000 Hz) e non passano da `SyncMode`; `SlowWidth` dice al riconoscitore la larghezza. Ogni riga di spettro si somma subito a tutti gli inizi possibili: poco calcolo, ma circa 100 MB di memoria in tutto. Banco in `GenWsjt.swift`: `--codici` confronta i toni con quelli di WSJT-X, `--sens FST4W-120` (o `JT4A`, `Q65-60B`…) la sensibilità. JT4 non ha CRC: si accetta solo se i simboli si sommano in fase, quindi non legge segnali allargati dal Doppler (microonde).
 - FST4W si trova davvero di notte a 3568,6, 7038,6 e 10138,7 kHz USB, accanto al WSPR, più che a 474,2 kHz; `db1.wspr.live` (codice 3) dice chi trasmette.
 - Nomi rimasti apposta: identificativo `local.modefinder`, cartella dati `Mode Finder` e target `ModeFinderApp`. Cambiarli farebbe perdere all'utente impostazioni, nominativi e permesso del microfono.
+- `Packet.swift` (AX.25 e APRS), `Selcal.swift` e `Orari.swift` (CHU, battiti al secondo) ascoltano sempre, come `Ale.swift`. `FskBank` è il demodulatore FSK comune. Una trama Packet corretta a mano (`checked=false`) vale solo se due letture diverse danno gli stessi byte. CHU ha chiuso il 22 giugno 2026: serve solo per le registrazioni. Banco: `modebench --utility`, `--rumore SECONDI`, `--sens "Packet 300"|"Packet 1200"|SELCAL|CHU`.

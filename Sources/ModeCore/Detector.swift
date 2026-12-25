@@ -36,6 +36,7 @@ public final class ModeDetector {
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // cercano da soli il sincronismo
     private let mil = MilReader(), arq = ArqReaders()
+    private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), ticks = TickFinder()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -139,6 +140,15 @@ public final class ModeDetector {
         }
         for d in fst4.map({ $0.push }) + q65.map({ $0.push }) + [jt4.push] { jobs.append { let r = d(new); lock.lock(); reads += r; lock.unlock() } }
         for m in [self.mil.push, self.arq.push] { jobs.append { let r = m(new, self.time); add(r.hits.map { var h = $0; h.snr = psd.snr(h.lo, h.hi); return h }); lock.lock(); reads += r.reads; lock.unlock() } }
+        // Packet, SELCAL e CHU: chi legge dà anche il nome, certo
+        let named = { (r: [Reading], w: (Reading) -> (String, Double, Double, String)) in
+            for m in r { let (n, lo, hi, d) = w(m); var h = Hit(mode: n, lo: lo, hi: hi, certainty: .verified, score: 2, detail: d); h.snr = psd.snr(lo, hi); add([h]) }
+            lock.lock(); reads += r; lock.unlock()
+        }
+        jobs.append { named(self.packet.push(new, now: self.time)) { r in let w = r.mode == "Packet 300" ? 250.0 : 700; return (r.mode, r.freq - w, r.freq + w, "CRC corretto") } }
+        jobs.append { named(self.selcal.push(new, now: self.time)) { r in ("SELCAL", 300, 1600, "chiamata selettiva aeronautica") } }
+        jobs.append { named(self.chu.push(new, now: self.time)) { r in ("Segnale orario", r.freq - 150, r.freq + 150, "CHU, codice orario letto") } }
+        jobs.append { add(self.ticks.push(new)) }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
