@@ -1,4 +1,4 @@
-# Mode Finder
+# SDRosetta (fino alla 1.5 si chiamava Mode Finder)
 
 App macOS che ascolta la radio (scheda audio o KiwiSDR via Internet), riconosce da sola il modo e ne mostra il contenuto.
 L'utente è un radioamatore italiano: rispondergli sempre in italiano. Commenti nel codice in italiano.
@@ -15,7 +15,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `Sources/modebench`: banco di prova (`Gen.swift` genera i segnali). `prove/`: script. `registrazioni-vere/`: audio reale.
 
 ## Comandi
-- `./mb.sh` compila il banco; stampa solo gli errori. `./build.sh` compila `Mode Finder.app` nella cartella.
+- `./mb.sh` compila il banco; stampa solo gli errori. `./build.sh` compila `SDRosetta.app` nella cartella.
 - `prove/tutto.sh`: tutte le prove (2-3 minuti, usa tutti i core: lanciarla in background e solo a lavoro finito). `--accetta` aggiorna `prove/atteso.txt`: solo dopo aver capito ogni differenza.
 - `.build/release/modebench FILE.wav` riconosce; `--ft`, `--hfdl`, `--trascrivi`, `--voce` FILE leggono il contenuto; `--only NOME --seeds 5` un modo solo; `--traps` i falsi allarmi; `--ftsens` sensibilità FT8/FT4.
 - `modebench --contenuto FILE… [--immagini CARTELLA] [--solo MODO]` stampa ciò che si legge e salva le immagini; `--sens MODO [--da --a --passo --prove]` sensibilità (WSPR, JT65, JT9, DSC, "JS8 normale", SSTV, METEOFAX, OLIVIA); `--codici` confronta JT65/JT9 con gli esempi pubblicati.
@@ -28,7 +28,7 @@ Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sent
 - `ls` nella shell dell'utente è un alias che aggiunge virgolette ai nomi: usare i glob o `/bin/ls`.
 - `Station` si salva in JSON: i campi nuovi devono essere facoltativi, o l'elenco dell'utente non si rilegge più.
 - KiwiSDR: una connessione per ricevitore, brevi, mai aggirare i limiti dei proprietari.
-- Non toccare `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
+- Non toccare `/Applications/SDRosetta.app` né `/Applications/Mode Finder.app` né l'app aperta dall'utente: l'installazione si fa solo dopo il suo sì.
 - Non inventare: ciò che è incerto si mostra come incerto; con CRC si mostra come sicuro. Meglio nessun testo che testo falso.
 - Punti deboli noti: Packet 300 con rumore, SSTV Martin M1 a 0 dB.
 
@@ -44,3 +44,4 @@ Resoconto finale breve: che cosa funziona, come è stato provato, che cosa manca
 - `Ale.swift` ascolta sempre, senza aspettare il riconoscitore. Una parola isolata non vale: ne servono due in fila.
 - `Fst4.swift` (FST4 e FST4W da 15 a 300 s), `Jt4.swift` (A-G), `Q65.swift` (15-120 s, A-E) cercano da soli il sincronismo su tutta la banda (FST4 da 300 s solo 1000-2000 Hz) e non passano da `SyncMode`; `SlowWidth` dice al riconoscitore la larghezza. Ogni riga di spettro si somma subito a tutti gli inizi possibili: poco calcolo, ma circa 100 MB di memoria in tutto. Banco in `GenWsjt.swift`: `--codici` confronta i toni con quelli di WSJT-X, `--sens FST4W-120` (o `JT4A`, `Q65-60B`…) la sensibilità. JT4 non ha CRC: si accetta solo se i simboli si sommano in fase, quindi non legge segnali allargati dal Doppler (microonde).
 - FST4W si trova davvero di notte a 3568,6, 7038,6 e 10138,7 kHz USB, accanto al WSPR, più che a 474,2 kHz; `db1.wspr.live` (codice 3) dice chi trasmette.
+- Nomi rimasti apposta: identificativo `local.modefinder`, cartella dati `Mode Finder` e target `ModeFinderApp`. Cambiarli farebbe perdere all'utente impostazioni, nominativi e permesso del microfono.

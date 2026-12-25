@@ -73,7 +73,7 @@ final class StationBook: ObservableObject {
         let p = Prefs.shared
         func plain(_ s: String) -> String? { let a = s.folding(options: .diacriticInsensitive, locale: nil).filter { $0.isASCII && $0 != "<" }.trimmingCharacters(in: .whitespaces); return a.isEmpty ? nil : a }
         let mine = f("STATION_CALLSIGN", p.goodCall) + f("MY_GRIDSQUARE", p.goodGrid) + f("MY_RIG", plain(p.rig)) + f("MY_ANTENNA", plain(p.antenna))
-        return "Mode Finder\n<ADIF_VER:5>3.1.4 <PROGRAMID:11>Mode Finder <EOH>\n" + list.filter(\.logged).map { s in
+        return "SDRosetta\n<ADIF_VER:5>3.1.4 <PROGRAMID:9>SDRosetta <EOH>\n" + list.filter(\.logged).map { s in
             f("CALL", s.call) + f("QSO_DATE", t(s.first, "yyyyMMdd")) + f("TIME_ON", t(s.first, "HHmmss")) + f("QSO_DATE_OFF", t(s.last, "yyyyMMdd")) + f("TIME_OFF", t(s.last, "HHmmss"))
                 + f("BAND", Self.band(s.kHz)) + f("FREQ", s.kHz.map { String(format: "%.5f", $0 / 1000) }) + f("MODE", s.mode) + f("SUBMODE", s.submode) + f("GRIDSQUARE", s.grid) + mine + "<EOR>\n"
         }.joined()
