@@ -35,6 +35,7 @@ public final class ModeDetector {
     private var live: [LiveText] = [], liveCount = 0
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let ale = AleDecoder()
+    private let selcall = SelcallHf(), ibp = IbpReader()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // scritti da un solo lavoro alla volta
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
@@ -136,6 +137,16 @@ public final class ModeDetector {
             var h = Hit(mode: "ALE 2G", lo: r[0].freq - 1000, hi: r[0].freq + 1000, certainty: .verified, score: 2, detail: "indirizzi letti"); h.snr = psd.snr(h.lo, h.hi)
             add([h]); lock.lock(); reads += r; lock.unlock()
         }
+        jobs.append {
+            let r = self.selcall.push(new, now: self.time); guard let c = r.first else { return }
+            var h = Hit(mode: "Selcall HF", lo: c.freq - 135, hi: c.freq + 135, certainty: .verified, score: 2, detail: "chiamata selettiva letta"); h.snr = Double(c.snr ?? 0)
+            add([h]); lock.lock(); reads += r; lock.unlock()
+        }
+        jobs.append {
+            let r = self.ibp.push(new, now: self.time); guard let c = r.last else { return }
+            var h = Hit(mode: "IBP", lo: c.freq - 25, hi: c.freq + 25, certainty: .verified, score: 2, detail: "catena di radiofari, passo di dieci secondi riscontrato"); h.snr = Double(c.snr ?? 0)
+            add([h]); lock.lock(); reads += r; lock.unlock()
+        }
         if enough {
             jobs.append { add(Psk.find(x, psd)) }
             jobs.append {
@@ -219,10 +230,15 @@ public final class ModeDetector {
             let c = r.mode.hasPrefix("JS8") ? r.freq + (m.width - m.spacing) / 2 : r.freq
             var h = Hit(mode: r.mode, lo: c - m.width / 2, hi: c + m.width / 2, certainty: .verified, score: 2, detail: "messaggi letti"); h.snr = Double(r.snr ?? 0); slotHit(h)
         }
+        // il Selcall HF ha gli stessi caratteri del DSC e i radiofari IBP sono CW: letto il contenuto, il nome generico si ritira
+        for (generic, h) in [("DSC", selcall.heard), ("CW", ibp.heard)] where time - h.at < 30 {
+            hits.removeAll { $0.mode == generic && abs($0.center - h.freq) < 40 }
+            signals.removeAll { $0.hit.mode == generic && abs($0.hit.center - h.freq) < 40 && time - $0.first < 60 }
+        }
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: righe strette non spiegate da altro
-            for f in narrow(psd) where !explained(f, hits) { let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
+            for f in narrow(psd) where !explained(f, hits) && !(time - ibp.heard.at < 30 && abs(f - ibp.heard.freq) < 40) { let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
             hits += carriers.map { var h = Hit(mode: "Portante fissa", lo: $0 - 8, hi: $0 + 8, certainty: .described, score: 0); h.snr = raw.snr($0 - 8, $0 + 8); return h }
             if !hits.contains(where: { $0.certainty > .described }), psd.passWidth > 1000, !signals.contains(where: { Self.slotted($0.hit.mode) && time - $0.last < 35 }), Voice.present(x) {
                 var h = Hit(mode: "Voce", lo: 300, hi: 2700, certainty: .described, score: 0, detail: "parlato in SSB o AM"); h.snr = psd.snr(300, 2700); hits.append(h)
