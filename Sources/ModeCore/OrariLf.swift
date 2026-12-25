@@ -1,0 +1,342 @@
+import Foundation
+
+/// Minuti dal 1° gennaio 2000, nell'ora che la stazione trasmette.
+struct Civil {
+    var y: Int, mo: Int, d: Int, h: Int, mi: Int
+    init(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) { self.y = y; self.mo = mo; self.d = d; self.h = h; self.mi = mi }
+    init(_ t: Int) {
+        let day = Int((Double(t) / 1440).rounded(.down)), r = t - day * 1440; h = r / 60; mi = r % 60
+        let z = day + 730425, era = z / 146097, e = z % 146097, a = (e - e / 1460 + e / 36524 - e / 146096) / 365, q = e - (365 * a + a / 4 - a / 100), m = (5 * q + 2) / 153
+        d = q - (153 * m + 2) / 5 + 1; mo = m < 10 ? m + 3 : m - 9; y = a + era * 400 + (mo <= 2 ? 1 : 0)
+    }
+    static func day(_ y: Int, _ mo: Int, _ d: Int) -> Int {
+        let y = mo <= 2 ? y - 1 : y, era = y / 400, a = y % 400, q = (153 * (mo > 2 ? mo - 3 : mo + 9) + 2) / 5 + d - 1
+        return era * 146097 + a * 365 + a / 4 - a / 100 + q - 730425
+    }
+    static func month(_ y: Int, _ m: Int) -> Int { [31, y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] }
+    var t: Int { Self.day(y, mo, d) * 1440 + h * 60 + mi }
+    var days: Int { Self.day(y, mo, d) }
+    var week: Int { (days + 5) % 7 + 1 }                    // lunedì 1 … domenica 7
+    var ofYear: Int { days - Self.day(y, 1, 1) + 1 }
+}
+
+/// Un codice orario: che cosa può trasmettere in ogni secondo, dato il minuto.
+struct TimeStation {
+    enum Kind { case ampl, phase, tones }
+    var name: String, kind: Kind
+    var low: Float                                         // ampiezza che resta nei tratti abbassati
+    var sym: [[Range<Int>]]                                // per simbolo, i tratti abbassati (centesimi di secondo)
+    var summer = false, byDay = false                      // ha l'ora legale; la data è il giorno dell'anno
+    var code: (_ t: Int, _ dst: Bool, _ strict: Bool) -> [UInt8]   // 60 maschere di simboli ammessi; 0 = qualsiasi cosa. `strict` falso: senza parità né dati ridondanti
+    var zone: (Bool) -> String
+
+    static func bcd(_ v: Int) -> Int { v / 100 << 8 | (v / 10 % 10) << 4 | v % 10 }
+    private static func odd(_ v: Int) -> Int { v.nonzeroBitCount & 1 }
+
+    /// DCF77 e TDF hanno la stessa data, dal secondo 17 in poi; si annuncia il minuto che viene.
+    private static func central(_ t: Int, _ dst: Bool, _ strict: Bool, french: Bool) -> [UInt8] {
+        let c = Civil(t + 1); var m = [UInt8](repeating: 3, count: 60)
+        func put(_ at: Int, _ n: Int, _ v: Int) { for i in 0..<n { m[at + i] = v >> i & 1 == 1 ? 2 : 1 } }
+        m[0] = 1; m[59] = 4; put(20, 1, 1); put(17, 2, dst ? 1 : 2)
+        let mi = bcd(c.mi), h = bcd(c.h), d = bcd(c.d), mo = bcd(c.mo), y = bcd(c.y % 100), date = d | c.week << 6 | mo << 9 | y << 14
+        put(21, 7, mi); put(29, 6, h); put(36, 6, d); put(45, 5, mo); put(50, 8, y)
+        if strict { put(28, 1, odd(mi)); put(35, 1, odd(h)); put(42, 3, c.week); put(58, 1, odd(date)) }
+        if french {
+            put(7, 6, 0); put(19, 1, 0)
+            if strict { put(3, 4, (mi.nonzeroBitCount + odd(mi) + h.nonzeroBitCount + odd(h) + date.nonzeroBitCount + odd(date)) / 2) }
+        }
+        return m
+    }
+    static let all: [TimeStation] = {
+        let cet = { (s: Bool) in s ? "CEST" : "CET" }
+        func msb(_ m: inout [UInt8], _ at: Int, _ n: Int, _ v: Int, _ one: UInt8 = 2, _ zero: UInt8 = 1) { for i in 0..<n { m[at + i] = v >> (n - 1 - i) & 1 == 1 ? one : zero } }
+        return [
+            TimeStation(name: "DCF77", kind: .ampl, low: 0.15, sym: [[0..<10], [0..<20], []], summer: true, code: { central($0, $1, $2, french: false) }, zone: cet),
+            TimeStation(name: "TDF", kind: .phase, low: 1, sym: [[], [], []], summer: true, code: { central($0, $1, $2, french: true) }, zone: cet),
+            // simboli: A + 2B, poi il segno del minuto
+            TimeStation(name: "MSF", kind: .ampl, low: 0, sym: [[0..<10], [0..<20], [0..<10, 20..<30], [0..<30], [0..<50]], summer: true, code: { t, dst, strict in
+                let c = Civil(t + 1); var m = [UInt8](repeating: 1, count: 60); m[0] = 16
+                for i in 1...16 { m[i] = 5 }
+                let y = bcd(c.y % 100), md = bcd(c.mo) << 6 | bcd(c.d), hm = bcd(c.h) << 7 | bcd(c.mi)
+                msb(&m, 17, 8, y); msb(&m, 25, 11, md); msb(&m, 39, 13, hm)
+                if strict { msb(&m, 36, 3, c.week % 7) } else { for i in 36...38 { m[i] = 3 } }
+                m[53] = 10
+                for (i, v) in [y, md, c.week % 7, hm].enumerated() { m[54 + i] = strict ? (odd(v) == 0 ? 8 : 2) : 10 }
+                m[58] = dst ? 8 : 2; return m
+            }, zone: { $0 ? "BST" : "GMT" }),
+            TimeStation(name: "WWVB", kind: .ampl, low: 0.14, sym: [[0..<20], [0..<50], [0..<80]], byDay: true, code: { t, _, strict in
+                let c = Civil(t); var m = [UInt8](repeating: 1, count: 60)
+                msb(&m, 1, 8, (c.mi / 10) << 5 | c.mi % 10); msb(&m, 12, 7, (c.h / 10) << 5 | c.h % 10)
+                let n = c.ofYear; msb(&m, 22, 12, (n / 100) << 10 | (n / 10 % 10) << 5 | n % 10)
+                for i in [36, 37, 38, 40, 41, 42, 43, 56, 57, 58] { m[i] = 3 }
+                msb(&m, 45, 9, (c.y / 10 % 10) << 5 | c.y % 10); m[55] = strict ? (Civil.month(c.y, 2) == 29 ? 2 : 1) : 3
+                for i in [0, 9, 19, 29, 39, 49, 59] { m[i] = 4 }
+                return m
+            }, zone: { _ in "UTC" }),
+            TimeStation(name: "JJY", kind: .ampl, low: 0.1, sym: [[80..<100], [50..<100], [20..<100]], byDay: true, code: { t, _, strict in
+                let c = Civil(t); var m = [UInt8](repeating: 1, count: 60); let n = c.ofYear
+                msb(&m, 1, 8, (c.mi / 10) << 5 | c.mi % 10); msb(&m, 12, 7, (c.h / 10) << 5 | c.h % 10)
+                msb(&m, 22, 12, (n / 100) << 10 | (n / 10 % 10) << 5 | n % 10)
+                m[36] = strict ? (odd(bcd(c.h)) == 1 ? 2 : 1) : 3; m[37] = strict ? (odd(bcd(c.mi)) == 1 ? 2 : 1) : 3; m[38] = 3; m[40] = 3
+                msb(&m, 41, 8, bcd(c.y % 100))
+                if strict { msb(&m, 50, 3, c.week % 7) } else { for i in 50...52 { m[i] = 3 } }
+                m[53] = 3; m[54] = 3
+                // ai minuti 15 e 45 al posto dell'anno c'è il nominativo in Morse, poi lo stato del servizio
+                if c.mi % 30 == 15 { for i in 40...48 { m[i] = 0 }; for i in 50...55 { m[i] = 3 } }
+                for i in [0, 9, 19, 29, 39, 49, 59] { m[i] = 4 }
+                return m
+            }, zone: { _ in "JST" }),
+            // tre volte al minuto; due bit al secondo
+            TimeStation(name: "BPC", kind: .ampl, low: 0.32, sym: [[0..<10], [0..<20], [0..<30], [0..<40], []], code: { t, _, strict in
+                let c = Civil(t); var m = [UInt8](repeating: 1, count: 60)
+                for f in 0..<3 {
+                    let w = c.week, h = c.h % 12, y = c.y % 100
+                    var v = [4, f, 0, h >> 2, h & 3, c.mi >> 4, c.mi >> 2 & 3, c.mi & 3, w >> 2, w & 3, c.h / 12 * 2, c.d >> 4, c.d >> 2 & 3, c.d & 3, c.mo >> 2, c.mo & 3, y >> 4 & 3, y >> 2 & 3, y & 3, (y >> 6) << 1]
+                    v[10] |= v[1...9].reduce(0) { $0 + $1.nonzeroBitCount } & 1; v[19] |= v[11...18].reduce(0) { $0 + $1.nonzeroBitCount } & 1
+                    for i in 0..<20 { m[20 * f + i] = 1 << UInt8(v[i]) }
+                    if !strict { m[20 * f + 8] = 3; m[20 * f + 9] = 15; m[20 * f + 10] = c.h >= 12 ? 12 : 3; m[20 * f + 19] = y >= 64 ? 12 : 3 }
+                }
+                return m
+            }, zone: { _ in "CST (UTC+8)" }),
+            // simboli: bit 1 + 2 · bit 2, più 4 nell'ultimo secondo del minuto
+            TimeStation(name: "RBU", kind: .tones, low: 1, sym: [[], [], [], [], [], []], code: { t, _, strict in
+                let c = Civil(t + 1); var a = [Int](repeating: 0, count: 60), b = a          // 2 = libero
+                func put(_ v: inout [Int], _ at: Int, _ n: Int, _ x: Int) { for i in 0..<n { v[at + i] = x >> (n - 1 - i) & 1 } }
+                a[0] = 1; b[0] = 1; for i in Array(3...7) + Array(11...15) { a[i] = 2 }; for i in 1...16 { b[i] = 2 }
+                put(&a, 18, 6, 0b000011)                                      // tre ore avanti sull'UTC
+                let y = bcd(c.y % 100), mo = bcd(c.mo), d = bcd(c.d), h = bcd(c.h), mi = bcd(c.mi), j = (51544 + c.days) % 10000, tjd = bcd(j / 100) << 8 | bcd(j % 100)
+                put(&a, 25, 8, y); put(&a, 33, 5, mo); put(&a, 41, 6, d); put(&a, 47, 6, h); put(&a, 53, 7, mi)
+                if strict {
+                    put(&a, 38, 3, c.week); put(&b, 18, 16, tjd)
+                    for (i, v) in [tjd >> 8, tjd & 255].enumerated() { b[49 + i] = odd(v) }
+                    for (i, v) in [3, y, mo << 3 | c.week, d, h, mi].enumerated() { b[53 + i] = odd(v) }
+                } else { for i in 38...40 { a[i] = 2 }; for i in Array(18...33) + [49, 50] + Array(53...58) { b[i] = 2 } }
+                return (0..<60).map { i in var m: UInt8 = 0; for s in 0..<4 where (a[i] == 2 || a[i] == s & 1) && (b[i] == 2 || b[i] == s >> 1) { m |= 1 << UInt8(s) }; return i == 59 ? m << 4 : m }
+            }, zone: { _ in "MSK (UTC+3)" })]
+    }()
+    /// Ciò che non dipende dall'ora: serve a trovare l'inizio del minuto e a riconoscere la stazione.
+    static let fixed: [[UInt8]] = all.map { s in
+        var m = [UInt8](repeating: 0, count: 60), free = [Bool](repeating: false, count: 60)
+        for k in 0..<700 { for (i, v) in s.code(9_000_000 + k * 7919 * 13, k & 1 == 1, true).enumerated() { m[i] |= v; if v == 0 { free[i] = true } } }
+        for i in 0..<60 where free[i] { m[i] = 0 }
+        return m
+    }
+}
+
+/// Codici orari a portante: DCF77, MSF, TDF, WWVB, JJY, BPC, RBU.
+/// La frequenza non si conosce: si prova ogni portante ferma e decide la struttura del codice.
+/// Per ogni secondo si calcola quanto è verosimile ciascun simbolo; l'ora è quella che spiega meglio tutti i secondi in memoria.
+final class TimeCodes {
+    struct Found { var station: Int, f: Double, tick: Double, first: Int, fit: Double, ll: [[Float]] }   // `tick`: istante del secondo 0 di `ll`; `first`: posto nel minuto di quel secondo
+    struct Told { var t: Int, dst: Bool, margin: Float, notes: [String], at: Double }
+    static let hop = 80
+    private var tried: [(f: Double, at: Double)] = [], locks: [(f: Double, station: Int, last: Double, told: Double)] = [], count = 0
+
+    /// `now`: istante in cui finisce `history`. Costa qualche centesimo di secondo solo se c'è una portante da provare.
+    func push(_ psd: Psd, now: Double, history: (Double) -> [Float]) -> (hits: [Hit], reads: [Reading]) {
+        guard now >= 24 else { return ([], []) }
+        var hits: [Hit] = [], out: [Reading] = [], x: [Float] = []
+        tried.removeAll { now - $0.at > (now < 90 ? 11 : 45) }; locks.removeAll { now - $0.last > 60 }
+        var todo = locks.map(\.f), fresh = 0
+        for k in (psd.bin(120)..<psd.bin(3500)).filter({ psd.p[$0] > 3.5 * psd.floor[$0] && psd.p[$0] >= psd.p[$0 - 1] && psd.p[$0] > psd.p[$0 + 1] }).sorted(by: { psd.p[$0] > psd.p[$1] }).prefix(24) where fresh < 2 {
+            let f = Double(k) * psd.hz; if todo.contains(where: { abs($0 - f) < 9 }) || tried.contains(where: { abs($0.f - f) < 5 }) { continue }
+            // intorno non ci devono essere note più forti della portante
+            guard Double(psd.p[k]) > 2 * max(psd.avg(f - 40, f - 12), psd.avg(f + 12, f + 40)) else { continue }
+            todo.append(f); tried.append((f, now)); fresh += 1
+        }
+        for f0 in todo {
+            if x.isEmpty { x = history(150) }
+            let lock = locks.firstIndex { $0.f == f0 }
+            guard let r = Self.find(x, f0, psd, only: lock.map { locks[$0].station }) else { continue }
+            let s = TimeStation.all[r.station], end = now - Double(x.count) / FS
+            if let i = lock { locks[i].last = now; locks[i].f = r.f } else { locks.append((r.f, r.station, now, -1)) }
+            let me = locks.firstIndex { $0.f == r.f }!
+            var h = Hit(mode: s.name, lo: r.f - 10, hi: r.f + 10, certainty: .verified, score: 2, detail: "codice orario"); h.snr = psd.snr(r.f - 6, r.f + 6); hits.append(h)
+            // si legge quando un minuto si è appena chiuso
+            let close = r.ll.indices.last { (r.first + $0) % 60 == 59 }
+            guard let c = close, c >= 57 else { continue }
+            let at = end + r.tick + Double(c + 1); guard at - locks[me].told > 30, let a = Self.time(r, upTo: c) else { continue }
+            locks[me].told = at; count += 1
+            let v = Civil(a.t)
+            var g = Reading(id: 21_000_000 + count, mode: s.name, start: at, freq: r.f, snr: h.snr.isFinite ? Int(h.snr.rounded()) : nil, text: String(format: "%04d-%02d-%02d %02d:%02d ", v.y, v.mo, v.d, v.h, v.mi) + s.zone(a.dst), from: nil, to: nil, grid: nil)
+            g.detail = a.notes.joined(separator: ", "); out.append(g)
+        }
+        return (hits, out)
+    }
+
+    // MARK: Verosimiglianze
+    /// Una riga di `ll` per secondo: per ogni simbolo, quanti nat meglio della portante non modulata.
+    static func find(_ x: [Float], _ f0: Double, _ psd: Psd, only: Int?) -> Found? {
+        let w = hann(2 * hop), g = 1 / w.reduce(0, +)
+        var b = baseband(x, f0, w.map { $0 * g }, step: hop); guard b.count > 2300 else { return nil }
+        // scarto di frequenza: la fase su un quarto di secondo non risente della modulazione
+        var f = f0
+        for lag in [3, 25] {
+            var z = C(); for i in 0..<b.count - lag { z = z + b[i + lag] * b[i].conj }
+            let d = Double(atan2(z.im, z.re)) / Double(lag); f += d * 100 / (2 * .pi)
+            for i in b.indices { let a = d * Double(i); b[i] = b[i] * C(re: Float(cos(a)), im: Float(-sin(a))) }
+        }
+        var best: Found?, bestScore: Float = 0, second: Float = 0
+        for s in TimeStation.all.indices where only == nil || only == s {
+            guard let r = align(b, x, f, s, psd) else { continue }
+            if r.score > bestScore { second = bestScore; bestScore = r.score; best = r.found } else { second = max(second, r.score) }
+        }
+        guard let r = best, only != nil || bestScore > second + 12 else { return nil }
+        return r
+    }
+    private static func align(_ b: [C], _ x: [Float], _ f: Double, _ si: Int, _ psd: Psd) -> (found: Found, score: Float)? {
+        let s = TimeStation.all[si], n = b.count, late = 0
+        var gain: (_ at: Int) -> [Float]                // energia spiegata da ogni simbolo in più della portante ferma
+        var noise: Float = 1, width = 100
+        let ns = s.sym.count
+        switch s.kind {
+        case .ampl:
+            var re = [Double](repeating: 0, count: n + 1), im = re, pw = re
+            for i in 0..<n { re[i + 1] = re[i] + Double(b[i].re); im[i + 1] = im[i] + Double(b[i].im); pw[i + 1] = pw[i] + Double(b[i].mag2) }
+            let k = 1 - Double(s.low), len = s.sym.map { Double($0.reduce(0) { $0 + $1.count }) }, e = len.map { 100 - $0 * (1 - Double(s.low) * Double(s.low)) }
+            gain = { p in
+                let tr = re[p + 100] - re[p], ti = im[p + 100] - im[p], flat = (tr * tr + ti * ti) / 100
+                var o = [Float](repeating: 0, count: ns + 1); o[ns] = Float(pw[p + 100] - pw[p] - flat)
+                for j in 0..<ns { var a = tr, c = ti; for r in s.sym[j] { a -= k * (re[p + r.upperBound] - re[p + r.lowerBound]); c -= k * (im[p + r.upperBound] - im[p + r.lowerBound]) }; o[j] = Float((a * a + c * c) / e[j] - flat) }
+                return o
+            }
+        case .phase:
+            width = 30
+            // un radiante su in 25 ms, giù in 50, a zero in 25; due volte per l'uno
+            func ramp(_ ms: Double) -> Double { ms < 0 || ms > 100 ? 0 : ms < 25 ? ms / 25 : ms < 75 ? 2 - ms / 25 : ms / 25 - 4 }
+            func shape(_ j: Int) -> [C] { (0..<30).map { i in
+                var z = (0.0, 0.0); for q in -4...4 { let t = Double(i - 9) * 10 + Double(q) * 2, a = (j < 2 ? ramp(t) : 0) + (j == 1 ? ramp(t - 100) : 0), v = Double(5 - abs(q)); z.0 += v * cos(a); z.1 += v * sin(a) }
+                return C(re: Float(z.0 / 25), im: Float(z.1 / 25))
+            } }
+            let t = (0..<3).map(shape), e = t.map { $0.reduce(0) { $0 + $1.mag2 } }
+            gain = { p in
+                let q = p - 9; guard q >= 0, q + 30 <= n else { return [0, 0, 0, 1] }
+                var o = [Float](repeating: 0, count: 4), all: Float = 0; for i in 0..<30 { all += b[q + i].mag2 }
+                for j in 0..<3 { var z = C(); for i in 0..<30 { z = z + b[q + i] * t[j][i].conj }; o[j] = z.mag2 / e[j] }
+                let flat = o[2]; for j in 0..<3 { o[j] -= flat }; o[3] = all - flat; return o
+            }
+        case .tones:
+            // le note a 100 e 312,5 Hz devono emergere ai due lati della portante
+            guard f > 420, f < 3100, [100, 312.5].allSatisfy({ d in [f - d, f + d].allSatisfy { psd.avg($0 - 8, $0 + 8) > 2 * Double(psd.floor[psd.bin($0)]) } }) else { return nil }
+            let w = [Float](repeating: 1 / 640, count: 640), t = [-312.5, 312.5, -100, 100].map { baseband(x, f + $0, w, step: hop).map(\.mag2) }, m = t[0].count
+            let one = (0..<m).map { t[0][$0] + t[1][$0] }, zero = (0..<m).map { t[2][$0] + t[3][$0] }
+            // `b` ha una finestra di 160 campioni, queste di 640: il centro dello stesso indice cade 30 ms dopo
+            gain = { p in
+                func d(_ slot: Int) -> Float { let i = p + 1 + 10 * slot; return i < m ? one[i] - zero[i] : 0 }
+                let base = d(9) - d(2) - d(3) - d(4) - d(5) - d(6), end = d(7) + d(8)
+                var o = [Float](repeating: 0, count: 7); let tot = (0..<10).reduce(Float(0)) { let i = p + 1 + 10 * $1; return $0 + (i < m ? one[i] + zero[i] : 0) }
+                for j in 0..<6 { o[j] = base + (j & 1 == 1 ? d(0) : -d(0)) + (j & 2 == 2 ? d(1) : -d(1)) + (j > 3 ? end : -end) }
+                o[6] = tot; return o
+            }
+        }
+        // inizio del secondo: quello che spiega di più negli ultimi 65 s
+        let from = max(10, n - 6600), secs = (n - from - 110) / 100; guard secs >= 20 else { return nil }
+        func total(_ p: Int) -> (Float, Float) { var a: Float = 0, r: Float = 0; for k in 0..<secs { let g = gain(from + p + 100 * k); let m = g[0..<ns].max()!; a += m; r += g[ns] - m }; return (a, r) }
+        var top: (g: Float, r: Float, p: Int) = (-1, 1, 0)
+        for p in stride(from: 0, to: 100, by: 2) { let t = total(p); if t.0 > top.g { top = (t.0, t.1, p) } }
+        for p in [top.p - 1, top.p + 1] where p >= 0 && p < 100 { let t = total(p); if t.0 > top.g { top = (t.0, t.1, p) } }
+        noise = max(top.r / Float(secs * width), 1e-20)
+        // troppo poco guadagno: rumore, o una portante e basta
+        let each = top.g / noise / Float(secs)
+        guard each > (s.kind == .tones ? 12 : 3.5) else { return nil }
+        if s.kind == .tones { noise = max(top.r, 0.02 * top.g) / Float(secs * 10) }
+        var start = (from + top.p) % 100; if start < 10 { start += 100 }
+        var ll: [[Float]] = []
+        for a in stride(from: start, through: n - 101, by: 100) { ll.append(gain(a)[0..<ns].map { $0 / noise }) }
+        // se nell'audio c'è stato un buco, il ritmo di prima non torna: si tiene solo il tratto buono
+        let mean = each; var keep = ll.count
+        while keep > 0 { let a = max(0, keep - 15), m = ll[a..<keep].reduce(Float(0)) { $0 + $1.max()! } / Float(keep - a); if m < 0.35 * mean, keep < ll.count { break }; keep = a }
+        let cut = keep; if cut > 0 { ll.removeFirst(cut) }
+        guard ll.count >= 20 else { return nil }
+        // posto nel minuto
+        let fix = TimeStation.fixed[si]; var rank: [(Float, Int)] = []
+        for m in 0..<60 { var t: Float = 0; for (i, l) in ll.enumerated() { t += pick(l, fix[(m + i) % 60]) }; rank.append((t, m)) }
+        rank.sort { $0.0 > $1.0 }
+        let ideal = ll.reduce(Float(0)) { $0 + $1.max()! }, miss = ideal - rank[0].0
+        // quasi ogni secondo deve stare in ciò che il codice permette, e nessun altro posto deve andare altrettanto bene
+        guard miss < 0.04 * ideal + 0.3 * Float(ll.count), rank[0].0 > rank[1].0 + 6 else { return nil }
+        let hard = ll.enumerated().filter { i, l in let q = fix[(rank[0].1 + i) % 60]; return q == 0 || q >> UInt8(l.indices.max { l[$0] < l[$1] }!) & 1 == 1 }.count
+        guard Double(hard) > 0.8 * Double(ll.count) else { return nil }
+        // devono comparire simboli diversi: un impulso uguale ogni secondo non è un codice
+        var seen = [Int](repeating: 0, count: ns); for l in ll { seen[l.indices.max { l[$0] < l[$1] }!] += 1 }
+        guard seen.filter({ $0 > ll.count / 12 }).count >= 2 else { return nil }
+        // e la forma del secondo dev'essere quella: più secondi netti che incerti
+        let tick = (Double(start + 100 * cut) * Double(hop) + Double(hop) + Double(late)) / FS
+        return (Found(station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0)
+    }
+    /// Il migliore fra i simboli ammessi. Dove il codice non dice nulla non c'è né premio né castigo.
+    @inline(__always) private static func pick(_ l: [Float], _ m: UInt8) -> Float {
+        if m == 0 { return l.max()! }
+        var v = -Float.infinity; for j in l.indices where m >> UInt8(j) & 1 == 1 && l[j] > v { v = l[j] }; return v
+    }
+
+    // MARK: Ora
+    /// L'ora del minuto che comincia dopo il secondo `upTo`.
+    static func time(_ r: Found, upTo c: Int) -> Told? {
+        let s = TimeStation.all[r.station], ll = r.ll
+        /// `t`: minuto a cui appartiene il secondo `c`
+        func score(_ t: Int, _ dst: Bool, _ strict: Bool) -> Float {
+            var sum: Float = 0, k = 0
+            while true {
+                let zero = c - 59 - 60 * k; if zero + 59 < 0 { break }
+                let m = s.code(t - k, dst, strict); for i in max(0, -zero)..<60 { sum += pick(ll[zero + i], m[i]) }
+                k += 1
+            }
+            // anche il minuto appena cominciato conta
+            if c + 1 < ll.count { let m = s.code(t + 1, dst, strict); for i in c + 1..<min(ll.count, c + 61) { sum += pick(ll[i], m[i - c - 1]) } }
+            return sum
+        }
+        var v = Civil(2026, 1, 1, 0, 0), dst = false
+        typealias Move = (Int) -> Civil?
+        func moves(_ v: Civil) -> [(Int, Move)] {
+            var a: [(Int, Move)] = [(60, { var u = v; u.mi = $0; return u }), (24, { var u = v; u.h = $0; return u })]
+            if s.byDay { a.append((366, { let y = Civil.day(v.y, 1, 1) + $0, u = Civil(y * 1440 + v.h * 60 + v.mi); return u.y == v.y ? u : nil })) }
+            else { a.append((31, { var u = v; u.d = $0 + 1; return u })); a.append((12, { var u = v; u.mo = $0 + 1; return u })) }
+            a.append((100, { var u = v; u.y = 2000 + $0; return u }))
+            return a
+        }
+        // `t` è il minuto del secondo `c`; la ricerca lavora sul minuto annunciato, che comincia dopo
+        func value(_ u: Civil, _ d: Bool, _ strict: Bool) -> Float { score(u.t - 1, d, strict) }
+        // giorni che non esistono (31 aprile) scivolano al mese dopo: per la ricerca sciolta si parte da un mese lungo
+        var tops: [[Int]] = []
+        for round in 0..<3 {
+            tops = []
+            for k in 0..<moves(v).count {
+                let (n, f) = moves(v)[k]; var q: [(Float, Int)] = []
+                for i in 0..<n { if let u = f(i) { q.append((value(u, dst, false), i)) } }
+                q.sort { $0.0 > $1.0 }; v = f(q[0].1)!; tops.append(q.prefix(3).map(\.1))
+            }
+            if s.summer { dst = value(v, true, false) > value(v, false, false) }
+            if round > 0, !s.byDay, v.d > Civil.month(v.y, v.mo) { v.d = 28 }
+        }
+        // con parità, giorno della settimana e somme: fra i candidati migliori deve vincerne uno solo
+        var best: (Float, Int, Bool) = (-.infinity, 0, false), next = -Float.infinity
+        func walk(_ v: Civil, _ k: Int) {
+            if k == tops.count {
+                if v.d > Civil.month(v.y, v.mo) { return }
+                for d in s.summer ? [false, true] : [false] { let g = value(v, d, true); if g > best.0 { if v.t != best.1 || d != best.2 { next = best.0 }; best = (g, v.t, d) } else if v.t != best.1 || d != best.2 { next = max(next, g) } }
+                return
+            }
+            let f = moves(v)[k].1; for i in tops[k] { if let u = f(i) { walk(u, k + 1) } }
+        }
+        walk(v, 0)
+        let ideal = ll.reduce(Float(0)) { $0 + $1.max()! }, margin = best.0 - next
+        guard margin > 9, ideal - best.0 < 0.06 * ideal + 0.5 * Float(ll.count) else { return nil }
+        // avvisi: bit che non dipendono dall'ora
+        let zero = c - 59
+        func on(_ i: Int, _ yes: UInt8, _ no: UInt8) -> Bool { zero + i >= 0 && pick(ll[zero + i], yes) > pick(ll[zero + i], no) + 6 }
+        var notes: [String] = []
+        if s.summer { notes.append(best.2 ? "ora legale" : "ora solare") }
+        switch s.name {
+        case "DCF77": if on(15, 2, 1) { notes.append("anomalia al trasmettitore") }; if on(16, 2, 1) { notes.append("cambio d'ora alla fine dell'ora") }; if on(19, 2, 1) { notes.append("secondo intercalare alla fine dell'ora") }
+        case "TDF": if on(13, 2, 1) { notes.append("domani festivo") }; if on(14, 2, 1) { notes.append("oggi festivo") }; if on(16, 2, 1) { notes.append("cambio d'ora alla fine dell'ora") }; if on(1, 2, 1) || on(2, 2, 1) { notes.append("secondo intercalare alla fine dell'ora") }
+        case "MSF": if on(53, 8, 2) { notes.append("cambio d'ora entro un'ora") }
+        case "WWVB":
+            let a = on(57, 2, 1), b = on(58, 2, 1); notes.append(a && b ? "ora legale negli USA" : a ? "oggi negli USA comincia l'ora legale" : b ? "oggi negli USA finisce l'ora legale" : "ora solare negli USA")
+            if on(56, 2, 1) { notes.append("secondo intercalare a fine mese") }
+        case "JJY": if Civil(best.1 - 1).mi % 30 != 15, on(53, 2, 1) { notes.append("secondo intercalare a fine mese") }
+        default: break
+        }
+        return Told(t: best.1, dst: best.2, margin: margin, notes: notes, at: 0)
+    }
+}

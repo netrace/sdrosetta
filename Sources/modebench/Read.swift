@@ -18,6 +18,7 @@ func readBench() {
         }
         exit(0)
     }
+    lfBench()                       // sotto i 500 kHz, in GenLf.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
@@ -80,6 +81,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
 func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     let push: ([Float]) -> [Reading]
     switch mode {
+    case "ORARI": return readTime(x).reads
     case "JT65", "JT9": let d = JtDecoder(mode); push = { d.push($0).read }
     case "WSPR": let d = WsprDecoder(); push = { d.push($0).read }
     case let m where m.hasPrefix("JS8"): let d = FtDecoder(m), t = Js8(); push = { d.frames($0).compactMap { t.add($0) } }
