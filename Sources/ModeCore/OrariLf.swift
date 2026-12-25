@@ -286,7 +286,8 @@ final class TimeCodes {
         let hard = ll.enumerated().filter { i, l in let q = fix[(rank[0].1 + i) % 60]; return q == 0 || q >> UInt8(l.indices.max { l[$0] < l[$1] }!) & 1 == 1 }.count
         if Double(hard) < 0.8 * Double(ll.count) { good = false }
         // ciò che il codice non spiega dev'essere il rumore che c'è attorno: in UVB-76, scambiato per WWVB, era tre volte tanto
-        if s.kind == .ampl {
+        let loose = Double(hard) < 0.9 * Double(ll.count)
+        if s.kind == .ampl, loose {
             let last = b.suffix(6000), power = last.reduce(Float(0)) { $0 + $1.mag2 } / Float(last.count), k = psd.bin(f)
             if top.r / Float(secs * 100) > (0.2 + 1.2 * psd.floor[k] / max(psd.p[k], 1e-20) * Float(50 / psd.hz)) * power { good = false }
         }
@@ -309,8 +310,7 @@ final class TimeCodes {
         // se più posti nel minuto vanno ugualmente bene si sa la stazione ma non ancora l'ora
         let lead = rank[0].0 - rank[1].0
         // in mezzo minuto anche il Morse di un radiofaro può somigliare a un codice
-        if ProcessInfo.processInfo.environment["LF"] != nil, good { print("DBG", s.name, Int(f), "each", each, "miss", miss / ideal, "hard", Double(hard) / Double(ll.count), seen, "m", lead, "n", ll.count) }
-        if ll.count < 45, lead < 12 { good = false }
+        if ll.count < 45, loose { good = false }
         return (Found(sure: lead > 6, station: si, f: f, tick: tick, first: rank[0].1, fit: Double(miss / ideal), ll: ll), rank[0].0 * noise, noise, good)
     }
     /// Il migliore fra i simboli ammessi. Dove il codice non dice nulla non c'è né premio né castigo.
