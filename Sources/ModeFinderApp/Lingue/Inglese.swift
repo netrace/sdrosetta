@@ -198,7 +198,7 @@ func inglese(_ k: T) -> String {
     // messaggi di errore
     case .audioError: "Audio error"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
-    case .audioDenied: "Audio access denied: enable Mode Finder in System Settings › Privacy & Security › Microphone"
+    case .audioDenied: "Audio access denied: enable SDRosetta in System Settings › Privacy & Security › Microphone"
     case .pickKiwi: "Choose a KiwiSDR"
     case .pickInput: "Choose an audio input"
     case .noClipForName: "There is no clip of this signal and it is no longer heard: try again while it is on the air"

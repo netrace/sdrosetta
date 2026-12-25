@@ -374,7 +374,7 @@ final class Model: ObservableObject {
         if TextBook.streamed(m.mode) {
             DispatchQueue.main.async {
                 self.texts.put(m, kHz: self.tuned?.radio(m.freq), first: first)
-                if live, m.checked, let c = m.from, self.counted.insert(m.id).inserted { self.book.hear(c, mode: m.mode.hasPrefix("Olivia") ? "OLIVIA" : "CONTESTI", kHz: self.tuned?.radio(m.freq), at: at, times: 1) }
+                if live, m.checked, let c = m.from, self.counted.insert(m.id).inserted { self.book.hear(c, mode: Streamed.adif(m.mode), kHz: self.tuned?.radio(m.freq), at: at, times: 1) }
             }
             return
         }
@@ -388,8 +388,8 @@ final class Model: ObservableObject {
         let row = r
         DispatchQueue.main.async {
             self.ft.add([row])
-            // il DSC porta numeri di navi, non nominativi di radioamatori
-            guard live, m.mode != "DSC", m.checked, let c = m.from, self.counted.insert(m.id).inserted else { return }
+            // navi, militari e servizi hanno indirizzi loro: nel log va solo ciò che è un nominativo da radioamatore
+            guard live, m.mode != "DSC", m.mode != "SELCAL", m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
             let mode = js8 ? "MFSK" : m.mode
             self.book.hear(c, mode: mode, submode: js8 ? "JS8" : nil, kHz: self.tuned?.radio(m.freq), at: t, times: 1, checked: js8 ? true : nil, grid: m.grid)
             let n = self.book.times(c, mode: mode, kHz: self.tuned?.radio(m.freq))

@@ -19,6 +19,11 @@ public enum SpokenCalls {
         "eco": "E", "ecco": "E", "zurich": "Z", "charles": "C", "julia": "J", "maic": "M", "vittoria": "V", "vittorio": "V", "whisy": "W"]
     private static let single: Set<Character> = ["B", "F", "G", "I", "K", "M", "N", "R", "W"]      // prefissi di una sola lettera
     private static let whole = try! NSRegularExpression(pattern: "^([BFGIKMNRW]|[A-PR-Z][A-Z]|[2-9][A-Z]|[A-Z][2-9])[0-9][A-Z]{1,3}$")
+    /// Il nominativo se è da radioamatore, anche con suffissi come /P o -9; altrimenti niente.
+    public static func amateur(_ s: String) -> String? {
+        let t = s.uppercased(), p = t.split(whereSeparator: { $0 == "/" || $0 == "-" }).map(String.init)
+        return p.contains(where: valid) ? t : nil
+    }
     static func valid(_ s: String) -> Bool { whole.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
 
     /// Nominativi nell'ordine in cui sono detti, ripetizioni comprese.

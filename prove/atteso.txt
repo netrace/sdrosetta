@@ -1,9 +1,12 @@
+ale-5732-CAGBP.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-5 x1 indirizzi letti;
+ale-9019-XSS.wav: [CERTO] ALE 2G @1625 Hz q=2.00 snr=-232 x1 indirizzi letti;
 austria-wspr80.wav: [CERTO] CW @289 Hz q=0.73 snr=-7 x1 9 WPM «IRBEACON 1QI »;[CERTO] WSPR @1576 Hz q=1.40 snr=-10 x4 messaggi letti;
 bergamo-rtty7-falso-sstv.wav: [CERTO] RTTY 50 @1500 Hz q=1.00 snr=7 x1 scarto 450 Hz, invertito «CQ CQ CQ DE DDK2 DDH7 ;
 cw-7029-due-stazioni.wav: [CERTO] CW @1378 Hz q=0.80 snr=-3 x1 20 WPM «IZ8 SWO ARK OTT »;[CERTO] CW @398 Hz q=1.00 snr=5 x1 18 WPM «RO DAVIDETFM TARAN »;
 cw-DK0WCY.wav: [CERTO] CW @1097 Hz q=0.40 snr=-6 x1 16 WPM «NT C DKN »;
 dcf77-falso-hell.wav: 
 dsc-2187.wav: [CERTO] CW @496 Hz q=0.40 snr=-10 x1 19 WPM «SRV TN5 »;[CERTO] DSC @1486 Hz q=0.92 snr=-7 x1 chiamata selettiva navale;
+fsk50-un-tono-6368.wav: [prob] FSK a metà @726 Hz q=0.86 snr=16 x1 50 baud, si sente un solo tono: sposta la sint;
 fsk75-850-7456.wav: [prob] FSK 75 @2291 Hz q=0.84 snr=12 x1 scarto 850 Hz, sincrona, probabilmente cifrata;
 fsk75-850-8204.wav: [prob] FSK 75 @2041 Hz q=0.99 snr=16 x1 scarto 850 Hz, sincrona, probabilmente cifrata;
 hfdl-8885-bahrein.wav: [CERTO] HFDL @1450 Hz q=1.00 snr=5 x1 dati degli aerei di linea, CRC corretto;
@@ -14,6 +17,7 @@ ischia-fax7.wav: [CERTO] Meteofax @1900 Hz q=0.82 snr=4 x1 120 righe al minuto;
 ischia-ft8-7MHz.wav: [CERTO] FT8 @1768 Hz q=1.41 snr=4 x27 messaggi letti, CRC corretto;
 ischia-ft8-falso-js8.wav: [CERTO] FT8 @2462 Hz q=1.12 snr=19 x31 messaggi letti, CRC corretto;
 milano-rumore-falso-hell.wav: 
+navtex-12579.wav: [CERTO] SITOR-B / NAVTEX @1494 Hz q=1.00 snr=10 x1 codice 4 su 7 valido « SNOW SEAS 2.0 T;
 navtex518.wav: [prob] SITOR-B / NAVTEX @1000 Hz q=0.53 snr=-2 x1 segnale debole, codice 4 su 7 in parte;
 radar-50-8755.wav: [prob] Radar @1750 Hz q=0.99 snr=25 x1 50 impulsi al secondo;
 radar-50-8760.wav: [prob] Radar @1750 Hz q=0.97 snr=15 x1 50 impulsi al secondo;
@@ -31,10 +35,12 @@ roma-psk31.wav: [CERTO] Olivia 8/250 @1488 Hz q=2.00 snr=nan x1 identificativo R
 roma-rtty10.wav: [CERTO] RTTY 50 @1507 Hz q=0.97 snr=7 x1 scarto 450 Hz, invertito «YRYRY¶TRYYRYRYRYVYRYR;
 roma-sstv-martin-m2.wav: [CERTO] SSTV Martin M2 @1750 Hz q=1.00 snr=-8 x1 periodo di riga riscontrato;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-1 x1 periodo di riga riscontrato;
 roma-sstv-scottie-s2.wav: [CERTO] CW @996 Hz q=0.73 snr=-8 x1 31 WPM «OCALLTOCALL »;[CERTO] SSTV Scottie S2 @1750 Hz q=1.00 snr=-0 x1 periodo di riga riscontrato;
+slot-machine-8313.wav: [prob] Slot machine @1160 Hz q=1.00 snr=2 x1 marina militare giapponese, cifrata;
 stanag4285-1200-8549.wav: [CERTO] STANAG 4285 @2100 Hz q=0.96 snr=-4 x1 1200 bit/s, intercalatore lungo, flusso senz;
 stanag4285-8123.wav: [CERTO] STANAG 4285 @1450 Hz q=1.00 snr=-2 x1 600 bit/s, intercalatore lungo, telescrivent;
 stanag4285-kw46-8493.wav: [CERTO] STANAG 4285 @1950 Hz q=1.00 snr=-7 x1 600 bit/s, intercalatore lungo, cifrato (sin;
 stanag4285-tagliato.wav: [CERTO] STANAG 4285 @2750 Hz q=1.00 snr=-4 x1 8 fasi o segnale debole: contenuto non leggi;
+uvb76-4625.wav: [CERTO] UVB-76 @657 Hz q=0.79 snr=-1 x1 The Buzzer: ronzio ogni 3.4 s, stazione militare r;
 voce-5450-falso-dsc.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;
 voce-prova-nominativi.wav: [descr] Voce @1500 Hz q=0.00 snr=10 x1 parlato in SSB o AM;
 voce-ssb-3630.wav: [descr] Voce @1500 Hz q=0.00 snr=6 x1 parlato in SSB o AM;

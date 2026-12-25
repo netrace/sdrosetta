@@ -196,7 +196,7 @@ func italiano(_ k: T) -> String {
     // messaggi di errore
     case .audioError: "Errore audio"
     case .inputLost: "Ingresso scollegato: riprendo appena torna disponibile"
-    case .audioDenied: "Accesso all'audio negato: abilita Mode Finder in Impostazioni di Sistema › Privacy e sicurezza › Microfono"
+    case .audioDenied: "Accesso all'audio negato: abilita SDRosetta in Impostazioni di Sistema › Privacy e sicurezza › Microfono"
     case .pickKiwi: "Scegli un KiwiSDR"
     case .pickInput: "Scegli un ingresso audio"
     case .noClipForName: "Non c'è uno spezzone di questo segnale e ora non si sente più: riprova mentre è in aria"
