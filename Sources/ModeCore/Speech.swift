@@ -23,10 +23,10 @@ public final class SpeechWriter {
     private var liveGeneration = 0
 
     public init() {}
-    public static var supported: Bool { if #available(macOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
+    public static var supported: Bool { if #available(macOS 26, iOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
     /// Languages already downloaded by macOS, the only ones used.
     public static func installed() async -> [String] {
-        guard #available(macOS 26, *), SpeechTranscriber.isAvailable else { return [] }
+        guard #available(macOS 26, iOS 26, *), SpeechTranscriber.isAvailable else { return [] }
         let have = Set(await SpeechTranscriber.installedLocales.map { $0.identifier })
         return languages.map(\.0).filter { have.contains($0) }
     }
@@ -60,7 +60,7 @@ public final class SpeechWriter {
     }
     private func cut(at n: Int) {
         var x = Array(buf[0..<n]); let start = Double(base) / rate, r = rate, langs = locales, g = generation; drop(n)
-        guard Double(x.count) > 1.5 * r, #available(macOS 26, *) else { return }
+        guard Double(x.count) > 1.5 * r, #available(macOS 26, iOS 26, *) else { return }
         let top = x.reduce(Float(0)) { max($0, abs($1)) }
         guard top > 0 else { return }
         for i in x.indices { x[i] *= 0.7 / top }
@@ -74,7 +74,7 @@ public final class SpeechWriter {
         }
     }
 
-    @available(macOS 26, *)
+    @available(macOS 26, iOS 26, *)
     private static func best(_ x: [Float], _ r: Double, _ langs: [String]) async -> (String, [SpokenLine.Word], [String: Int])? {
         var all: [(String, [SpokenLine.Word])] = []
         for l in langs { if let w = try? await run(x, r, l) { all.append((l, w)) } }
@@ -101,7 +101,7 @@ public final class SpeechWriter {
         return (pick.0, pick.1, calls)
     }
 
-    @available(macOS 26, *)
+    @available(macOS 26, iOS 26, *)
     private static func run(_ x: [Float], _ r: Double, _ lang: String) async throws -> [SpokenLine.Word] {
         let t = SpeechTranscriber(locale: Locale(identifier: lang), transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
         guard let to = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]),
