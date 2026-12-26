@@ -1,10 +1,10 @@
 #!/bin/zsh
 # Test copy of the app, separate from the installed one: prove/copia.sh apri NAME FOLDER [kiwi-url kHz MODE] | chiudi NAME FOLDER
 set -e; cd "${0:A:h}/.."; N=$2; ID=local.modefinder.prova.$N; A="$3/SDRosetta $N.app"
-[[ $N =~ '^[a-z0-9]+$' && -d $3 ]] || { echo "NOME solo lettere minuscole e cifre, CARTELLA esistente"; exit 1; }
+[[ $N =~ '^[a-z0-9]+$' && -d $3 ]] || { echo "NAME only lower-case letters and digits, FOLDER must exist"; exit 1; }
 pkill -f "SDRosetta $N.app/Contents/MacOS" || true; sleep 1; rm -rf "$A"
-if [[ $1 == chiudi ]]; then defaults delete $ID 2>/dev/null || true; rm -rf "$HOME/Library/Application Support/Mode Finder Prova/$ID"; echo chiusa; exit; fi
+if [[ $1 == chiudi ]]; then defaults delete $ID 2>/dev/null || true; rm -rf "$HOME/Library/Application Support/Mode Finder Prova/$ID"; echo closed; exit; fi
 cp -R "SDRosetta.app" "$A"; plutil -replace CFBundleIdentifier -string $ID "$A/Contents/Info.plist"; plutil -replace CFBundleName -string "SDRosetta $N" "$A/Contents/Info.plist"; codesign --force -s - "$A" 2>/dev/null
 defaults write $ID monitor -bool false
 if [[ -n $4 ]]; then defaults write $ID device kiwisdr; defaults write $ID kiwi -data $(printf '{"url":"%s","name":"Prova","kHz":%s,"mode":"%s","lo":200,"hi":3200}' $4 $5 ${6:-USB} | xxd -p | tr -d '\n'); fi
-open -n "$A"; sleep 3; echo "aperta: $ID"
+open -n "$A"; sleep 3; echo "open: $ID"

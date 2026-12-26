@@ -8,4 +8,4 @@ cc $F -o $T/gen $D/generate_codebook.c -lm; B=$D/codebook
 $T/gen lsp_cb $B/lsp{1..10}.txt > $T/codebook.c; $T/gen lsp_cbd $B/dlsp{1..10}.txt > $T/codebookd.c; $T/gen lsp_cbjmv $B/lspjmv{1..3}.txt > $T/codebookjmv.c
 $T/gen ge_cb $B/gecb.txt > $T/codebookge.c; $T/gen newamp1vq_cb $B/train_120_{1,2}.txt > $T/codebooknewamp1.c; $T/gen newamp1_energy_cb $B/newamp1_energy_q.txt > $T/codebooknewamp1_energy.c
 print -l $D/*.c(N) $T/*.c | grep -v generate_codebook | xargs -P 4 -I{} sh -c 'c=$1; o=$2/$(basename "$1" .c).o; shift 2; cc "$@" -c "$c" -o "$o"' _ {} $T $F
-cc -dynamiclib -mmacosx-version-min=14.0 -install_name @rpath/libcodec2.dylib -o $O $T/*.o -lm; echo "Fatto: $O"
+cc -dynamiclib -mmacosx-version-min=14.0 -install_name @rpath/libcodec2.dylib -o $O $T/*.o -lm; echo "Done: $O"

@@ -6,7 +6,7 @@ s=socket.create_connection((H,P),timeout=12);buf=b''
 s.sendall(f"GET /{int(time.time()*1000)}/W/F HTTP/1.1\r\nHost: {H}:{P}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
 while b'\r\n\r\n' not in buf:
     d=s.recv(4096)
-    if not d: sys.exit('chiuso subito')
+    if not d: sys.exit('closed at once')
     buf+=d
 h,buf=buf.split(b'\r\n\r\n',1)
 if b'101' not in h.split(b'\r\n')[0]: sys.exit(h[:80].decode())
@@ -52,11 +52,11 @@ try:
             start=x0*30000/(1024<<14)
             for i in range(1024):
                 c=sorted(r[i] for r in rows);k=round(start+i*span/1024,2);res[k]=(c[len(c)//2]-255,c[-1]-255)
-        print(f'{cf:.0f} kHz: {len(rows)} righe da {x0 and x0*30000/(1024<<14):.1f}',flush=True)
+        print(f'{cf:.0f} kHz: {len(rows)} rows of {x0 and x0*30000/(1024<<14):.1f}',flush=True)
         cf+=span
-except EOFError: print('collegamento chiuso')
+except EOFError: print('connection closed')
 s.close()
 with open(OUT,'w') as o:
     for k in sorted(res):
         if A<=k<=B: o.write(f'{k} {res[k][0]} {res[k][1]}\n')
-print(len(res),'punti in %.0f s'%(time.time()-t00))
+print(len(res),'points in %.0f s'%(time.time()-t00))
