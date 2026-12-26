@@ -1,36 +1,34 @@
-# Crediti e licenze
+# Credits and licences
 
 **SDRosetta** © 2026 IU2VTP.
 
-È software libero: si può usare, studiare, modificare e ridistribuire secondo la GNU General Public License, versione 3 o (a scelta) successiva. È distribuito senza alcuna garanzia. Il testo completo è nel file `LICENSE`.
+SDRosetta is free software: you can use, study, modify and redistribute it under the GNU General Public License, version 3 or (at your option) any later version. It is distributed without any warranty. The full text is in the `LICENSE` file (`License.txt` inside the app).
 
-*SDRosetta is free software by IU2VTP, released under the GNU GPL version 3 or later, with no warranty. Full text in `LICENSE`.*
+## Programs and libraries it depends on or derives from
 
-## Programmi e librerie da cui dipende o deriva
+The Swift code was written for this project, but several parts came from studying the source code of other programs, which provided formats, constants and tables. Some of them are under the GPL: this is one of the reasons why SDRosetta uses the same licence.
 
-Il codice Swift è scritto per questo progetto, ma più parti sono nate studiando i sorgenti di altri programmi, e da quelli vengono formati, costanti e tabelle. Diversi sono sotto GPL: anche per questo SDRosetta usa la stessa licenza.
-
-| Progetto | Autori | Licenza | Che cosa ne viene |
+| Project | Authors | Licence | What comes from it |
 |---|---|---|---|
-| [codec2 1.3.0](https://github.com/drowe67/codec2) | David Rowe e collaboratori | LGPL 2.1 | voce digitale FreeDV: libreria inclusa, a parte |
-| [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT e collaboratori | GPL 3 | sincronismi, codici e tabelle di WSPR, JT65, JT9, JT4, FST4, FST4W e Q65 |
-| [fldigi](https://github.com/w1hkj/fldigi) | Dave Freese W1HKJ e collaboratori | GPL 3 o successiva | alfabeti di MFSK, DominoEX e THOR; MT63 e Olivia (codice di Pawel Jalocha SP9VRC); Throb, PSK con correzione, RSID, NAVTEX |
-| [dumphfdl](https://github.com/szpajder/dumphfdl) | Tomasz Lemiech | GPL 3 o successiva | formato delle trame HFDL, sequenze note, messaggi ed elenco delle stazioni |
-| [ft8_lib](https://github.com/kgoba/ft8_lib) | Kārlis Goba | MIT | tabelle di FT8 e FT4 |
-| [JS8Core](https://github.com/JS8Call-improved/JS8Core) e [JS8Call](https://github.com/js8call/js8call) | Jordan Sherer e collaboratori | MIT; JS8Call GPL 3 | formato, tabelle e vocabolario di JS8 (dalla versione MIT) |
-| [hf](https://github.com/yarda/hf) | Thomas Sailer | GPL 2 o successiva | verifica della tabella di Huffman di PACTOR-1 |
+| [codec2 1.3.0](https://github.com/drowe67/codec2) | David Rowe and contributors | LGPL 2.1 | FreeDV digital voice: bundled as a separate library |
+| [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT and contributors | GPL 3 | synchronisation patterns, codes and tables for WSPR, JT65, JT9, JT4, FST4, FST4W and Q65 |
+| [fldigi](https://github.com/w1hkj/fldigi) | Dave Freese W1HKJ and contributors | GPL 3 or later | MFSK, DominoEX and THOR alphabets; MT63 and Olivia (code by Pawel Jalocha SP9VRC); Throb, PSK with error correction, RSID, NAVTEX |
+| [dumphfdl](https://github.com/szpajder/dumphfdl) | Tomasz Lemiech | GPL 3 or later | HFDL frame format, known sequences, messages and station list |
+| [ft8_lib](https://github.com/kgoba/ft8_lib) | Kārlis Goba | MIT | FT8 and FT4 tables |
+| [JS8Core](https://github.com/JS8Call-improved/JS8Core) and [JS8Call](https://github.com/js8call/js8call) | Jordan Sherer and contributors | MIT; JS8Call GPL 3 | JS8 format, tables and vocabulary (from the MIT version) |
+| [hf](https://github.com/yarda/hf) | Thomas Sailer | GPL 2 or later | check of the PACTOR-1 Huffman table |
 
-Altri sorgenti e dati consultati, senza includerne i file: libacars (messaggi HFDL), Dire Wolf (posizioni Mic-E), slowrx e colaclanth/sstv (tempi SSTV), openALE e gr-ale (ALE 2G), Rivet (Selcall HF), le estensioni di KiwiSDR di John Seamons ZL4VO/KF6VO (codici orari, Selcall, frequenze), Sigidwiki, priyom.org, UDXF, HFLINK e Wikipedia.
+Other sources and data consulted, without including their files: libacars (HFDL messages), Dire Wolf (Mic-E positions), slowrx and colaclanth/sstv (SSTV timings), openALE and gr-ale (ALE 2G), Rivet (HF Selcall), the KiwiSDR extensions by John Seamons ZL4VO/KF6VO (time codes, Selcall, frequencies), Sigidwiki, priyom.org, UDXF, HFLINK and Wikipedia.
 
 ## codec2
 
-È una libreria a parte, `Contents/Frameworks/libcodec2.dylib`, senza modifiche. Copyright © David Rowe e collaboratori, licenza LGPL 2.1. Si può sostituire con una versione propria: sorgenti, istruzioni e licenza sono in `Librerie/`, dentro i sorgenti di SDRosetta.
+It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Librerie/`, inside the SDRosetta sources.
 
-I suoi file `varicode*` dichiarano invece «GNU General Public License version 2.1», una versione che non esiste: codec2 nel suo insieme è pubblicata sotto LGPL 2.1.
+Its `varicode*` files instead state "GNU General Public License version 2.1", a version that does not exist: codec2 as a whole is published under the LGPL 2.1.
 
-Al suo interno contiene due parti con licenza BSD, riportate qui sotto: KISS FFT, di Mark Borgerding, e `lpcnet_freq`, di Mozilla.
+It contains two parts under a BSD licence, reproduced below: KISS FFT, by Mark Borgerding, and `lpcnet_freq`, by Mozilla.
 
-## Licenza di ft8_lib
+## ft8_lib licence
 
 ```
 MIT License
@@ -56,7 +54,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Licenza di JS8Core
+## JS8Core licence
 
 ```
 MIT License
@@ -84,7 +82,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Licenza di KISS FFT (dentro codec2)
+## KISS FFT licence (inside codec2)
 
 ```
 Copyright (c) 2003-2010, Mark Borgerding
@@ -115,7 +113,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Licenza di lpcnet_freq (dentro codec2)
+## lpcnet_freq licence (inside codec2)
 
 ```
 Copyright (c) 2017-2018 Mozilla

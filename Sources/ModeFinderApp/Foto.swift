@@ -37,7 +37,7 @@ enum Foto {
                 for (i, w) in NSApp.windows.enumerated() where w.isVisible && w !== window() { save(w.contentView, "info-\(i)") }
                 let h = NSHostingView(rootView: SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
                 w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { save(h, "impostazioni"); print("crediti:", Bundle.main.url(forResource: "Crediti", withExtension: "txt") != nil, "licenza:", Bundle.main.url(forResource: "Licenza", withExtension: "txt") != nil); fflush(stdout); NSApp.terminate(nil) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { save(h, "impostazioni"); print("crediti:", Bundle.main.url(forResource: "Credits", withExtension: "txt") != nil, "licenza:", Bundle.main.url(forResource: "License", withExtension: "txt") != nil); fflush(stdout); NSApp.terminate(nil) }
             }
             return
         }

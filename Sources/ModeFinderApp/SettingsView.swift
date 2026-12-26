@@ -27,7 +27,7 @@ struct SettingsView: View {
             } footer: { note(tr(.languageNote)) }
             Section { Toggle(tr(.showUnknown), isOn: $model.showUnknown) }
             Section {
-                LabeledContent("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Crediti") }; Button(tr(.licenseButton)) { About.open("Licenza") } } }
+                LabeledContent("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Credits") }; Button(tr(.licenseButton)) { About.open("License") } } }
             } footer: { note(tr(.freeSoftware)) }
         }
     }
