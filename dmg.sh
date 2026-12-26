@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Fa SDRosetta-VERSIONE.dmg dall'app già compilata da build.sh: l'app, il collegamento ad Applicazioni, i crediti con le licenze
-# e i sorgenti dell'ultimo commit, senza registrazioni: GPL e LGPL li vogliono insieme al programma.
+# Makes SDRosetta-VERSION.dmg from the app already built by build.sh: the app, the link to Applications, the credits with the licences
+# and the sources of the last commit, without recordings: GPL and LGPL want them together with the program.
 set -e; cd "${0:A:h}"; A=SDRosetta.app
 [[ -z $(git status --porcelain) ]] || { echo "ci sono modifiche senza commit: i sorgenti non corrisponderebbero all'app"; exit 1 }
 codesign --verify --deep --strict $A

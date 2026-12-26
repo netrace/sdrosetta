@@ -1,15 +1,15 @@
 import Foundation
 import Accelerate
 
-/// Legge i messaggi FT8, FT4 e JS8 da un flusso audio, senza bisogno dell'orologio: cerca il sincronismo a ogni istante.
-/// Ciò che è letto si sottrae dall'audio, così escono anche le stazioni più deboli che stanno sotto.
+/// Reads FT8, FT4 and JS8 messages from an audio stream, with no need for the clock: it searches for synchronisation at every instant.
+/// What has been read is subtracted from the audio, so the weaker stations underneath come out too.
 final class FtDecoder {
     let ft4: Bool, js: Bool, name: String
     private let sym: Int, nsym: Int, space: Double, tones: Int, sync: [(Int, Int)], text: FtText?, code: Ldpc
     private let dec: Int, spp: Int, win: [Float], spec: Spec, div = 4
     private var buf: [Float] = [], base = 0, seen: [(String, Double)] = []
     private var dur: Int { sym * nsym }
-    private let span = Int(5 * FS)          // ogni istante è cercato due volte: la seconda con più audio attorno
+    private let span = Int(5 * FS)          // each instant is searched twice: the second time with more audio around it
 
     init(_ name: String, text: FtText? = nil) {
         let m = SyncMode.all.first { $0.name == name }!
@@ -23,7 +23,7 @@ final class FtDecoder {
     func push(_ x: [Float]) -> [FtMessage] {
         run(x).compactMap { $0.1 }.sorted { $0.freq < $1.freq }
     }
-    /// Trame JS8: 72 bit di contenuto e 3 di segnalazione.
+    /// JS8 frames: 72 bits of content and 3 of signalling.
     func frames(_ x: [Float]) -> [Js8Frame] { run(x).compactMap { $0.0 }.sorted { $0.start < $1.start } }
 
     private func run(_ x: [Float]) -> [(Js8Frame?, FtMessage?)] {
@@ -64,7 +64,7 @@ final class FtDecoder {
         return (out, n)
     }
 
-    /// Posti dove il sincronismo emerge almeno un po'.
+    /// Places where synchronisation emerges at least a little.
     private func candidates() -> [(Int, Double)] {
         let step = sym / div, lo = 200.0, cols = Int((3200 - lo) / (space / 2)), full = cols + 2 * tones
         let rows = (buf.count - sym) / step + 1, need = (sync.last!.0) * div
@@ -99,12 +99,12 @@ final class FtDecoder {
     private struct Read { var bits: [UInt8], tones: [Int], start: Int, freq: Double, snr: Int, errors: Int, sync: Int }
 
     private func attempt(_ s0: Int, _ f0: Double) -> Read? {
-        // in banda base a 32 campioni per simbolo, con il tono 0 a -tones/2 passi
+        // in baseband at 32 samples per symbol, with tone 0 at -tones/2 steps
         let lead = 2 * sym, a = s0 - lead, n = dur + 4 * sym + win.count, off = Double(tones / 2) * space
         var x = [Float](repeating: 0, count: n)
         for i in max(0, -a)..<min(n, buf.count - a) { x[i] = buf[a + i] }
-        let z = baseband(x, f0 + off, win, step: dec), origin = (lead - win.count / 2) / dec        // campione d'inizio del simbolo 0
-        // riferimenti per ogni tono, con una correzione di frequenza comune
+        let z = baseband(x, f0 + off, win, step: dec), origin = (lead - win.count / 2) / dec        // sample where symbol 0 starts
+        // references for each tone, with a common frequency correction
         func refs(_ df: Double) -> [[C]] { (0..<tones).map { t in (0..<spp).map { i in let p = -2 * Double.pi * (Double(t - tones / 2) + df / space) * Double(i) / Double(spp); return C(re: Float(cos(p)), im: Float(sin(p))) } } }
         func dot(_ at: Int, _ r: [C]) -> C { var re: Float = 0, im: Float = 0; guard at >= 0, at + spp <= z.count else { return C() }; for i in 0..<spp { let v = z[at + i], w = r[i]; re += v.re * w.re - v.im * w.im; im += v.re * w.im + v.im * w.re }; return C(re: re, im: im) }
         func power(_ d: Int, _ r: [[C]]) -> Float { sync.reduce(Float(0)) { $0 + dot(origin + d + $1.0 * spp, r[$1.1]).mag2 } }
@@ -113,7 +113,7 @@ final class FtDecoder {
         var best: Float = 0
         for k in -5...5 { let v = Double(k) * space / 12, p = power(dt, refs(v)); if p > best { best = p; df = v } }
         let r = refs(df); dt = (dt - 2...dt + 2).max { power($0, r) < power($1, r) }!
-        // simboli complessi; la correzione di frequenza vale anche da un simbolo all'altro
+        // complex symbols; the frequency correction also applies from one symbol to the next
         var cs = [[C]](repeating: [], count: nsym)
         for k in 0..<nsym { let p = -2 * Double.pi * df / space * Double(k), w = C(re: Float(cos(p)), im: Float(sin(p))); cs[k] = r.map { dot(origin + dt + k * spp, $0) * w } }
         var hits = 0
@@ -130,7 +130,7 @@ final class FtDecoder {
         return nil
     }
 
-    /// Verosimiglianze dei 174 bit, sommando in fase 1, 2 o più simboli; per ultima quella normalizzata simbolo per simbolo.
+    /// Likelihoods of the 174 bits, summing 1, 2 or more symbols in phase; last the one normalised symbol by symbol.
     private func metrics(_ cs: [[C]]) -> [[Float]] {
         let per = ft4 ? 2 : 3, gray = js ? Array(0..<8) : ft4 ? FtCode.gray4 : FtCode.gray8
         let blocks = ft4 ? [5, 38, 71] : [7, 43]
@@ -155,7 +155,7 @@ final class FtDecoder {
         return out
     }
 
-    /// Forma d'onda GFSK del messaggio.
+    /// GFSK waveform of the message.
     static func wave(_ tn: [Int], sym: Int, f: Double, space: Double, bt: Double) -> (cos: [Float], sin: [Float]) {
         let c = Double.pi * (2 / log(2.0)).squareRoot() * bt
         let pulse = (0..<3 * sym).map { i -> Double in let t = (Double(i) + 0.5) / Double(sym) - 1.5; return 0.5 * (erf(c * (t + 0.5)) - erf(c * (t - 0.5))) }
@@ -167,7 +167,7 @@ final class FtDecoder {
     }
     private func subtract(_ tn: [Int], _ start: Int, _ f: Double) {
         let w = Self.wave(tn, sym: sym, f: f, space: space, bt: ft4 ? 1 : js ? 6 : 2), n = w.cos.count, hop = 160, half = 8
-        // ampiezza e fase lente, stimate su un terzo di secondo
+        // slow amplitude and phase, estimated over a third of a second
         var p = [C](repeating: C(), count: n / hop + 1)
         for i in max(0, -start)..<min(n, buf.count - start) { let v = buf[start + i]; p[i / hop].re += v * w.cos[i]; p[i / hop].im -= v * w.sin[i] }
         let amp = p.indices.map { k -> C in

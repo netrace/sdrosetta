@@ -1,7 +1,7 @@
 import Foundation
 @testable import ModeCore
 
-/// Segnali di prova e lettori per Selcall HF e radiofari IBP.
+/// Test signals and readers for HF Selcall and IBP beacons.
 func callSample(_ mode: String, _ f: Double, _ r: inout RNG) -> (x: [Float], text: String, f: Double)? {
     switch mode {
     case "Selcall HF":
@@ -16,10 +16,10 @@ func callSample(_ mode: String, _ f: Double, _ r: inout RNG) -> (x: [Float], tex
         case 4: end = 119
         default: break
         }
-        let lower = r.i(4) == 0           // ascoltato in LSB i due toni si scambiano
+        let lower = r.i(4) == 0           // heard in LSB the two tones swap
         return (bitsFsk(SelcallHf.encode(m, end: end).map { $0 != lower }, 100, f, 170), SelcallHf.parse(m, end: end)!.text, f)
     case "IBP":
-        // un giro parziale: sette turni di fila, si pretende di leggere il quarto
+        // a partial round: seven turns in a row, the fourth is expected to be read
         let s = r.i(18), x = ibp(from: s, turns: 7, f, silent: [])
         return (x, IbpReader.stations[(s + 3) % 18].call, f)
     default: return nil
@@ -33,7 +33,7 @@ func callReader(_ mode: String) -> (([Float]) -> [Reading])? {
     default: return nil
     }
 }
-/// Catena IBP; `silent`: turni in cui la stazione tace.
+/// IBP chain; `silent`: turns in which the station is silent.
 func ibp(from s: Int, turns: Int, _ f: Double, silent: Set<Int>) -> [Float] {
     var x = [Float](repeating: 0, count: Int(Double(turns) * 10 * fs))
     for k in 0..<turns where !silent.contains(k) {
@@ -44,9 +44,9 @@ func ibp(from s: Int, turns: Int, _ f: Double, silent: Set<Int>) -> [Float] {
     }
     return x
 }
-/// `--chiamate`: l'esempio pubblicato, il rumore, i segnali parenti e il tempo di calcolo.
+/// `--chiamate`: the published example, noise, related signals and computing time.
 func callBench() {
-    // scheda UN: 000000 chiamato da 123456, 32°05,714 S 115°48,037 E, controllo 107
+    // UN sheet: 000000 called by 123456, 32°05.714 S 115°48.037 E, check 107
     let g = [126, 0, 0, 0, 100, 12, 34, 56, 121, 2, 3, 20, 57, 14, 11, 54, 80, 36, 107]
     print("esempio UN:", SelcallHf.parse(g, end: 117)?.text ?? "NO")
     let l = NSLock(), n = Int(opt("--prove") ?? "8")!
@@ -61,7 +61,7 @@ func callBench() {
         case "NAVTEX": put(navtex(f, 190, &r), 1)
         case "RTTY": put(rtty(f, 50, 170, 190, inv: false, &r), 1)
         case "CW":
-            // nominativi dei radiofari dentro un collegamento qualsiasi, alla stessa velocità
+            // beacon callsigns inside any contact, at the same speed
             var at = 1.0; while at < 190 { let c = ["CQ", "DE", "OH2B", "K", "TEST", "4X6TU", "599", "5Z4B"][r.i(8)], key = IbpReader.keying(c)
                 for (j, v) in key.enumerated() where v { put((0..<Int(0.054 * fs)).map { Float(sin(2 * .pi * f / fs * (Double($0) + (at + Double(j) * 0.054) * fs))) }, at + Double(j) * 0.054) }; at += Double(key.count + 7) * 0.054 }
         case "portanti": put((0..<Int(190 * fs)).map { Float(sin(2 * .pi * f / fs * Double($0)) + (($0 / 6400) % 2 == 0 ? 1 : 0) * sin(2 * .pi * (f + 170) / fs * Double($0))) }, 1)

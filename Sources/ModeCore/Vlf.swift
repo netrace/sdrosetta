@@ -1,9 +1,9 @@
 import Foundation
 
-/// MSK a 100 e 200 baud: stazioni navali VLF (cifrate: ci si ferma al nome) e correzioni DGPS fra 283 e 325 kHz, i cui messaggi RTCM SC-104 si leggono.
-/// La prova è nel quadrato del segnale: due righe a distanza esatta di un baud, e niente in mezzo. Nessun'altra modulazione comune le ha.
+/// MSK at 100 and 200 baud: VLF naval stations (encrypted: only the name is given) and DGPS corrections between 283 and 325 kHz, whose RTCM SC-104 messages are read.
+/// The proof is in the square of the signal: two lines exactly one baud apart, and nothing in between. No other common modulation has them.
 final class MskDecoder {
-    struct Found { var f: Double, baud: Double, b: [C], score: Float }        // `b`: 1000 campioni al secondo, centrati su `f`
+    struct Found { var f: Double, baud: Double, b: [C], score: Float }        // `b`: 1000 samples per second, centred on `f`
     private let spec = Spec(8192)
     private var beacons: [(f: Double, id: Int, station: Int, kinds: Set<Int>, sats: Set<Int>, place: String, text: String, last: Double)] = [], count = 0
 
@@ -11,12 +11,12 @@ final class MskDecoder {
         guard x.count >= 72000 else { return ([], []) }
         var hits: [Hit] = [], out: [Reading] = [], c: [(f: Double, baud: Double, r: Double)] = []
         beacons.removeAll { now - $0.last > 120 }
-        // gobbe larghe quanto il segnale e staccate da ciò che hanno attorno
+        // humps as wide as the signal and detached from what surrounds them
         for baud in [200.0, 100] {
             var f = 200 + baud / 2
             while f < 3350 - baud / 2 {
                 let a = psd.avg(f - 0.4 * baud, f + 0.4 * baud), side = max(psd.avg(f - 1.4 * baud, f - 0.95 * baud), psd.avg(f + 0.95 * baud, f + 1.4 * baud))
-                // riempita davvero: una riga sola non è una gobba
+                // really filled: a single line is not a hump
                 if a > 2.2 * side, min(psd.avg(f - 0.4 * baud, f - 0.1 * baud), psd.avg(f + 0.1 * baud, f + 0.4 * baud)) > 0.12 * a { c.append((f, baud, a / side)) }
                 f += 2 * psd.hz
             }
@@ -46,25 +46,25 @@ final class MskDecoder {
     func find(_ x: [Float], _ f0: Double, _ baud: Double) -> Found? {
         let w = hann(baud == 200 ? 40 : 80), g = w.reduce(0, +)
         var b = baseband(x, f0, w.map { $0 / g }, step: 8); guard b.count > 8300 else { return nil }
-        // il quadrato, portato a 250 Hz per usare la trasformata reale; ai lampi si taglia la testa
+        // the square, moved to 250 Hz so as to use the real transform; flashes are clipped
         let top = b.map(\.mag2).pct(0.9), y: [Float] = b.suffix(8192).enumerated().map { i, v in
             let s = v * v, k = v.mag2 > 2 * top ? 2 * top / v.mag2 : 1; return k * [s.re, -s.im, -s.re, s.im][i & 3]
         }
         let p = y.withUnsafeBufferPointer { spec.power($0.baseAddress!, 8192, window: hann(8192)) }, hz = 1000.0 / 8192
         let near = Array(p[Int((250 - baud) / hz)..<Int((250 + baud) / hz)]), mid = near.median
-        // lontano dal centro si guarda anche oltre i bordi dello spettro: lì non c'è niente
+        // far from the centre it also looks beyond the edges of the spectrum: there is nothing there
         func peak(_ f: Double) -> Float { let i = Int((f / hz).rounded()); guard i > 0, i + 1 < p.count else { return 0 }; return max(p[i - 1], p[i], p[i + 1]) }
         var best: (Float, Double) = (0, 0)
         for o in stride(from: -0.7 * baud, through: 0.7 * baud, by: hz) { let v = min(peak(250 + o - baud / 2), peak(250 + o + baud / 2)); if v > best.0 { best = (v, o) } }
         let (v, o) = best, c = 250 + o
-        // due portanti o un FSK con le righe nude ne hanno una anche in mezzo; un PSK solo quella
+        // two carriers or an FSK with bare lines have one in the middle too; a PSK only that one
         guard v > 20 * mid, v > 3 * peak(c), v > 3 * peak(c - baud), v > 3 * peak(c + baud), v > 3 * peak(c - baud / 4), v > 3 * peak(c + baud / 4) else { return nil }
-        // le righe dell'MSK sono ferme come l'orologio che le genera; quelle dei disturbi a pettine ballano
+        // MSK lines are as steady as the clock that generates them; those of comb interference wander
         func thin(_ f: Double) -> Bool { let i = Int((f / hz).rounded()); guard i >= 40, i + 40 < p.count else { return false }; return peak(f) > 8 * (p[i - 40...i - 5].reduce(0, +) + p[i + 5...i + 40].reduce(0, +)) / 72 }
         guard thin(c - baud / 2), thin(c + baud / 2) else { return nil }
-        // e sono due sole: un radar a impulsi ne ha una ogni tanti hertz quanti sono gli impulsi
+        // and there are only two: a pulse radar has one every so many hertz as its pulses
         for i in max(0, Int((c - 0.9 * baud) / hz))...min(p.count - 1, Int((c + 0.9 * baud) / hz)) where abs(abs(Double(i) * hz - c) - baud / 2) > 4 && p[i] > max(v / 2.5, 14 * mid) { return nil }
-        // il segnale stesso non deve avere righe: due note ferme non portano dati
+        // the signal itself must have no lines: two steady tones carry no data
         let z: [Float] = b.suffix(8192).enumerated().map { i, v in [v.re, -v.im, -v.re, v.im][i & 3] }
         let q = z.withUnsafeBufferPointer { spec.power($0.baseAddress!, 8192, window: hann(8192)) }
         let band = q[Int((250 - baud / 2) / hz)..<Int((250 + baud / 2) / hz)]; guard band.max()! < 0.05 * band.reduce(0, +) else { return nil }
@@ -72,7 +72,7 @@ final class MskDecoder {
         return Found(f: f0 + d, baud: baud, b: b, score: v / mid)
     }
 
-    /// Bit dal segnale: le due righe del quadrato danno la fase della portante e l'orologio, poi si integra su due bit come in un OQPSK.
+    /// Bits from the signal: the two lines of the square give the carrier phase and the clock, then integration over two bits as in an OQPSK.
     static func bits(_ m: Found) -> [Bool] {
         let T = 1000 / m.baud, w = Double.pi * m.baud / 1000, n = m.b.count, step = 250, L = 750
         var up: [Double] = [], dn: [Double] = []
@@ -86,7 +86,7 @@ final class MskDecoder {
         func at(_ v: [Double], _ t: Double) -> Double { let u = min(Double(v.count - 1) - 1e-6, max(0, (t - Double(L)) / Double(step))), j = Int(u); return v[j] + (v[j + 1] - v[j]) * (u - Double(j)) }
         var c: [Float] = [], k = 0
         while true {
-            // istante del bit: l'orologio scivola piano, si corregge a ogni passo
+            // bit timing: the clock slides slowly and is corrected at every step
             var t = Double(k) * T; for _ in 0..<2 { t = Double(k) * T + (at(dn, t) - at(up, t)) / 2 / w }
             if t > Double(n) - T - 2 { break }
             let th = (at(up, t) + at(dn, t)) / 4, e = C(re: Float(cos(th)), im: Float(-sin(th))); var s: Float = 0
@@ -97,12 +97,12 @@ final class MskDecoder {
     }
 }
 
-/// RTCM SC-104 versione 2: parole di 30 bit con la parità del GPS.
+/// RTCM SC-104 version 2: 30-bit words with GPS parity.
 enum Rtcm {
     struct Message { var kind: Int, station: Int, z: Double, sats: [Int], place: String, note: String }
     private static let taps: [[Int]] = [[1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 17, 18, 20, 23], [2, 3, 4, 6, 7, 11, 12, 13, 14, 15, 18, 19, 21, 24], [1, 3, 4, 5, 7, 8, 12, 13, 14, 15, 16, 19, 20, 22], [2, 4, 5, 6, 8, 9, 13, 14, 15, 16, 17, 20, 21, 23], [1, 3, 5, 6, 7, 9, 10, 14, 15, 16, 17, 18, 21, 22, 24], [3, 5, 6, 8, 9, 10, 11, 13, 15, 19, 22, 23, 24]]
     private static let masks = taps.map { $0.reduce(0) { $0 | 1 << (24 - $1) } }
-    /// Sei bit di parità dei 24 dati, dati gli ultimi due bit della parola prima.
+    /// Six parity bits of the 24 data bits, given the last two bits of the previous word.
     static func parity(_ d: Int, _ d29: Int, _ d30: Int) -> Int { (0..<6).reduce(0) { p, i in p << 1 | (((d & masks[i]).nonzeroBitCount + ([0, 2, 5].contains(i) ? d29 : d30)) & 1) } }
 
     static func read(_ b: [Bool]) -> [Message] {
@@ -120,7 +120,7 @@ enum Rtcm {
                 guard let a = word(i), a >> 16 == 0x66, let h = word(i + 30) else { i += 1; continue }
                 let n = h >> 3 & 31; var body: [Int] = []
                 for k in 0..<n { if let w = word(i + 60 + 30 * k) { body.append(w) } else { break } }
-                // il messaggio deve starci tutto, con ogni parola giusta: due parole sole possono venire dal caso
+                // the message must fit entirely, with every word right: two words alone may come from chance
                 guard body.count == n, n > 0 || word(i + 60).map({ $0 >> 16 == 0x66 }) == true else { i += 1; continue }
                 out.append(message(a >> 10 & 63, a & 1023, Double(h >> 11) * 0.6, body)); i += 60 + 30 * n
             }
@@ -145,7 +145,7 @@ enum Rtcm {
         }
         return m
     }
-    /// Parole complete di parità, per le prove.
+    /// Words complete with parity, for the tests.
     static func encode(_ d: [Int]) -> [Bool] {
         var o: [Bool] = [], a = 0, b = 0
         for w in d { let p = parity(w, a, b); for k in 0..<24 { o.append((w >> (23 - k) & 1) ^ b == 1) }; for k in 0..<6 { o.append(p >> (5 - k) & 1 == 1) }; a = p >> 1 & 1; b = p & 1 }

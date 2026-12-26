@@ -1,10 +1,10 @@
 import Foundation
 import Accelerate
 
-/// JT4 da A a G: 206 simboli a quattro toni in 47 secondi, messaggio da 72 bit come JT65, codice convoluzionale come WSPR.
-/// Il bit basso di ogni tono è una sequenza nota (rovesciata nei messaggi con rapporto negativo), quello alto porta i dati.
+/// JT4 from A to G: 206 four-tone symbols in 47 seconds, 72-bit message like JT65, convolutional code like WSPR.
+/// The low bit of each tone is a known sequence (inverted in messages with a negative report), the high one carries the data.
 final class Jt4Decoder {
-    static let sym = FS / 4.375, wide = [1, 2, 4, 9, 18, 36, 72]           // distanza fra i toni, in passi da 4,375 Hz
+    static let sym = FS / 4.375, wide = [1, 2, 4, 9, 18, 36, 72]           // distance between the tones, in steps of 4.375 Hz
     static let mark = "00011000110110010100000001100000000000010110110101111101000100100111110001010001111011001000110101010101111101010110101011100101101111000011011000111011101110010001101100100011111100110000110001011011110101".map { $0 == "1" ? 1 : 0 }
     private static let order = Conv.order(206)
 
@@ -40,7 +40,7 @@ final class Jt4Decoder {
         return out
     }
 
-    /// Ogni riga di spettro si somma subito a tutti gli inizi possibili, per ognuna delle sette larghezze.
+    /// Each spectrum row is added at once to all the possible starts, for each of the seven widths.
     private func search() -> [Place] {
         var out: [Place] = []; let len = Int(Self.sym)
         while true {
@@ -79,7 +79,7 @@ final class Jt4Decoder {
         for i in max(0, -a)..<max(max(0, -a), min(n, buf.count - a)) { x[i] = buf[a + i] }
         let win = hann(w).map { $0 * 2 / Float(w) }, lead = Self.sym + Double(w / 2)
         let z = (0..<4).map { t -> [C] in baseband(x, p.f + Double(t) * space, win, step: step) }, mark = Self.mark.map { $0 ^ flip }
-        /// i quattro toni di ogni simbolo, con la fase misurata dall'inizio del messaggio
+        /// the four tones of each symbol, with the phase measured from the start of the message
         func symbols(_ d: Int, _ df: Double, _ dr: Double) -> [[C]] {
             (0..<206).map { k in
                 let i = Int(((Self.sym + Double(k) * Self.sym) / Double(step)).rounded()) + d, u = Double(k) / 205 - 0.5; guard i >= 0, i + len <= z[0].count else { return [C](repeating: C(), count: 4) }
@@ -99,7 +99,7 @@ final class Jt4Decoder {
         if Tune.on { Tune.note(String(format: "prova JT4%@ %.1f Hz griglia %.2f sinc %.2f", String(UnicodeScalar(UInt8(65 + p.sub))), p.f + best.2, p.score, best.0)) }
         guard best.0 > 0.27 else { return nil }
         go([best.1], [best.2], [-2, -1, 1, 2]); go([-2, 2].map { best.1 + $0 }, [-0.25, 0.25].map { best.2 + $0 }, [best.3])
-        // la fase d'avvio di ogni tono dipende da dove comincia il messaggio
+        // the starting phase of each tone depends on where the message begins
         let from = lead + Double(best.1 * step), turn = (0..<4).map { t -> C in let q = 2 * Double.pi * Double(t) * space * from / FS; return C(re: Float(cos(q)), im: Float(sin(q))) }
         let s = symbols(best.1, best.2, best.3).map { v in (0..<4).map { v[$0] * turn[$0] } }
         for g in 1...(p.sub < 2 ? 3 : 1) {
@@ -116,16 +116,16 @@ final class Jt4Decoder {
             guard let d = Conv.decode(Self.order.map { soft[$0] }, bits: 72) else { continue }
             let tn = Self.tones(d.bits, flip: flip == 1); var sg: Float = 0, no: Float = 1e-20
             for i in 0..<206 { sg += s[i][tn[i]].mag2; no += s[i][tn[i] ^ 2].mag2 }
-            // con toni lontani basta un millisecondo d'errore sull'inizio per girare la fase da un tono all'altro: si prova ogni giro possibile
+            // with tones far apart, one millisecond of error on the start is enough to turn the phase from one tone to the next: every possible turn is tried
             let c = (0..<(p.sub == 0 ? 1 : 16)).map { h -> Float in
                 let u = (0..<4).map { t -> C in let q = 2 * Double.pi * Double(h * t) / 16; return C(re: Float(cos(q)), im: Float(sin(q))) }, line = (0..<206).map { s[$0][tn[$0]] * u[tn[$0]] }
                 return Slow.coherence(line, 7) + Slow.coherence(line, 3)
             }.max()!, share = sg / (sg + no)
-            // il sincronismo misura la forza per conto suo: i dati non possono sembrare molto più netti
+            // synchronisation measures the strength on its own: the data cannot look much clearer
             let force = max(0, 2 * share - 1) / max(1 - share, 1e-6), even = best.0 > 0.72 * force / (force + 4), m = JtText.parse(d.bits)
             if Tune.on { Tune.note(String(format: "JT4%@ %d sinc %.2f fit %.2f coer %.2f quota %.2f %@ %@", String(UnicodeScalar(UInt8(65 + p.sub))), g, best.0, d.fit, c, share, even ? "pari" : "-", m?.text ?? "?")) }
-            guard even, c > 0.95, d.fit > 0.85 || (d.fit > 0.80 && c > 1.1), let m, !m.free || d.fit > 0.9 && (p.sub < 2 || c > 1.4) else { continue }      // nei sottomodi larghi un testo libero a caso arriva a 1,2
-            // un segnale così netto non sbaglia simboli: i veri danno 0,98 o più, due toni qualunque mai oltre 0,96
+            guard even, c > 0.95, d.fit > 0.85 || (d.fit > 0.80 && c > 1.1), let m, !m.free || d.fit > 0.9 && (p.sub < 2 || c > 1.4) else { continue }      // in the wide submodes a random free text reaches 1.2
+            // a signal this clear makes no symbol errors: real ones give 0.98 or more, two arbitrary tones never above 0.96
             guard share < 0.85 || d.fit > 0.97 else { continue }
             guard share < 0.99 || d.fit > 0.99 || c > 1.4 else { continue }
             let snr = Int((10 * log10(max(Double(sg / no) - 1, 0.01)) - 10 * log10(2500 / 4.375)).rounded())

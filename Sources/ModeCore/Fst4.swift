@@ -1,19 +1,19 @@
 import Foundation
 import Accelerate
 
-/// Codici di FST4 (77 bit) e FST4W (50 bit): CRC di 24 bit e LDPC (240,101) o (240,74), sincronismo di cinque parole da otto toni.
-/// Le tabelle dei controlli sono quelle del protocollo, pubblicate con WSJT-X; tutto il resto è scritto qui.
+/// Codes of FST4 (77 bits) and FST4W (50 bits): 24-bit CRC and LDPC (240,101) or (240,74), synchronisation of five eight-tone words.
+/// The check tables are those of the protocol, published with WSJT-X; everything else is written here.
 final class Fst4Code {
-    typealias Word = SIMD4<UInt64>              // 240 bit, il primo è il più basso
+    typealias Word = SIMD4<UInt64>              // 240 bits, the first is the lowest
     static let costas = [[0, 1, 3, 2, 1, 0, 2, 3], [2, 3, 1, 0, 3, 2, 0, 1]]
-    /// (simbolo, tono) dei 40 simboli noti su 160.
+    /// (symbol, tone) of the 40 known symbols out of 160.
     static let sync: [(Int, Int)] = (0..<5).flatMap { w in (0..<8).map { (38 * w + $0, costas[w % 2][$0]) } }
     static let data: [Int] = (0..<160).filter { $0 % 38 > 7 }
     static let long = Fst4Code(101, longTable), short = Fst4Code(74, shortTable)
 
     let k: Int, info: Int, ldpc: Ldpc
-    private let parity: [Word]                  // per ogni bit del messaggio, i controlli da invertire
-    private let rows: [Word]                    // generatore per la ricerca ordinata: una parte del CRC fa già da codice
+    private let parity: [Word]                  // for each message bit, the checks to invert
+    private let rows: [Word]                    // generator for the ordered search: part of the CRC already acts as code
 
     private init(_ k: Int, _ hex: String) {
         self.k = k; info = k - 24
@@ -21,7 +21,7 @@ final class Fst4Code {
         var checks = [[Int]](repeating: [], count: m)
         for i in 0..<720 { checks[h[2 * i] * 16 + h[2 * i + 1] - 1].append(i / 3) }
         ldpc = Ldpc(checks, bits: 240, good: { b in b[0..<k].contains(1) && Fst4Code.crc(b[0..<k]) == 0 })
-        // il generatore si ricava dai controlli: si risolve per i bit di parità
+        // the generator is derived from the checks: they are solved for the parity bits
         var a = checks.map { c in c.reduce(into: Word()) { $0[$1 / 64] |= 1 << UInt64($1 % 64) } }
         for i in 0..<m {
             let b = k + i, p = (i..<m).first { Fst4Code.bit(a[$0], b) }!
@@ -31,7 +31,7 @@ final class Fst4Code {
         var par = [Word](repeating: Word(), count: k)
         for i in 0..<m { for j in 0..<k where Fst4Code.bit(a[i], j) { par[j][(k + i) / 64] |= 1 << UInt64((k + i) % 64) } }
         parity = par
-        let free = k == 74 ? 16 : 14            // bit di CRC lasciati a smascherare gli errori
+        let free = k == 74 ? 16 : 14            // CRC bits left to expose the errors
         rows = (0..<info + free).map { i in
             var b = [UInt8](repeating: 0, count: k); b[i] = 1
             if i < k - 24 { let c = Fst4Code.crc(b[...]); for q in free..<24 { b[k - 24 + q] = UInt8(c >> (23 - q) & 1) } }
@@ -40,11 +40,11 @@ final class Fst4Code {
     }
     @inline(__always) private static func bit(_ w: Word, _ i: Int) -> Bool { w[i >> 6] >> UInt64(i & 63) & 1 == 1 }
 
-    /// Resto della divisione per 0x100065B: zero se il CRC in coda è giusto, il CRC stesso se in coda ci sono zeri.
+    /// Remainder of the division by 0x100065B: zero if the trailing CRC is correct, the CRC itself if there are trailing zeros.
     static func crc(_ b: ArraySlice<UInt8>) -> Int {
         var r = 0; for x in b { r = r << 1 | Int(x); if r >> 24 == 1 { r ^= 0x100065B } }; return r
     }
-    /// 240 bit dal contenuto (77 bit già mescolati, o 50).
+    /// 240 bits from the content (77 bits already scrambled, or 50).
     func encode(_ m: [UInt8]) -> [UInt8] {
         let c = Self.crc((m + [UInt8](repeating: 0, count: 24))[...]), b = m + (0..<24).map { UInt8(c >> (23 - $0) & 1) }
         let w = b.indices.reduce(into: Word()) { if b[$1] == 1 { $0 ^= parity[$1] } }
@@ -57,7 +57,7 @@ final class Fst4Code {
         return t
     }
 
-    /// Ricerca ordinata: si prendono per buoni i bit più netti e si provano fino a tre ripensamenti. Vale solo la parola più vicina, e solo se il CRC torna.
+    /// Ordered search: the clearest bits are taken as good and up to three second thoughts are tried. Only the nearest word counts, and only if the CRC matches.
     func search(_ llr: [Float]) -> [UInt8]? {
         let order = (0..<240).sorted { abs(llr[$0]) > abs(llr[$1]) }, n = rows.count
         var g = rows, rank = 0, hard = Word(), pivot = [Int]()
@@ -70,7 +70,7 @@ final class Fst4Code {
         }
         guard rank == n else { return nil }
         let cost = pivot.map { abs(llr[$0]) }
-        let e = (0..<n).reduce(hard) { Self.bit(hard, pivot[$1]) ? $0 ^ g[$1] : $0 }      // dove la parola di partenza contraddice ciò che si è ricevuto
+        let e = (0..<n).reduce(hard) { Self.bit(hard, pivot[$1]) ? $0 ^ g[$1] : $0 }      // where the starting word contradicts what was received
         var tab = [Float](repeating: 0, count: 30 * 256)
         for b in 0..<30 { for v in 1..<256 { let q = v.trailingZeroBitCount; tab[b * 256 + v] = tab[b * 256 + (v & (v - 1))] + abs(llr[8 * b + q]) } }
         var best: (Float, Word) = (.infinity, e)
@@ -85,7 +85,7 @@ final class Fst4Code {
             for a in stride(from: n - 1, through: 0, by: -1) {
                 let x = e ^ g[a]; look(x)
                 for b in stride(from: a - 1, through: 0, by: -1) {
-                    // i bit di base sono in ordine di sicurezza: da qui in poi ripensarci costa più del migliore già trovato
+                    // the base bits are in order of confidence: from here on, changing one's mind costs more than the best already found
                     if cost[a] + cost[b] >= best.0 { break }
                     let y = x ^ g[b]; look(y)
                     for c in stride(from: b - 1, through: 0, by: -1) { if cost[a] + cost[b] + cost[c] >= best.0 { break }; look(y ^ g[c]) }
@@ -118,20 +118,20 @@ final class Fst4Code {
         "32721D31512034531E254D278087178082244C7E21848B225976263A7F1F367D28464B296D742B3C3F2C54562A2F3E2D525A2B2E5B30707A3366853B3D6C4175893842603B456827457761737B6A6F81"
 }
 
-/// FST4 e FST4W: 160 simboli a quattro toni, durate da 15 a 300 secondi. L'inizio del turno è ignoto: si cerca il sincronismo a ogni istante.
+/// FST4 and FST4W: 160 four-tone symbols, durations from 15 to 300 seconds. The start of the slot is unknown: synchronisation is searched at every instant.
 final class Fst4Decoder {
-    /// Un turno: durata nominale, campioni per simbolo a 8 kHz, tratto di banda cercato.
+    /// One slot: nominal duration, samples per symbol at 8 kHz, stretch of band searched.
     struct Turn { let secs: Int, sym: Double, lo: Double, hi: Double, wspr: Bool, plain: Bool }
     static let turns = [Turn(secs: 15, sym: 480, lo: 200, hi: 3200, wspr: false, plain: true), Turn(secs: 30, sym: 1120, lo: 200, hi: 3200, wspr: false, plain: true),
                         Turn(secs: 60, sym: 2592, lo: 200, hi: 3200, wspr: false, plain: true), Turn(secs: 120, sym: 8200 / 1.5, lo: 200, hi: 3200, wspr: true, plain: true),
                         Turn(secs: 300, sym: 14336, lo: 1000, hi: 2000, wspr: true, plain: true)]
-    /// Larghezza occupata (Hz), per il riconoscitore; nil se non è uno di questi modi.
+    /// Occupied width (Hz), for the recogniser; nil if it is not one of these modes.
     static func width(_ mode: String) -> Double? {
         guard mode.hasPrefix("FST4"), let n = mode.split(separator: "-").last.flatMap({ Int($0) }), let t = turns.first(where: { $0.secs == n }) else { return nil }
         return 4 * FS / t.sym
     }
 
-    /// Correlatore di un turno: ogni riga di spettro si somma subito a tutti gli inizi di cui può far parte, così non serve conservarla.
+    /// Correlator for one slot: each spectrum row is added at once to all the starts it may belong to, so it need not be stored.
     private final class Search {
         static let div = 4, span = 159 * div + 1
         let t: Turn, cols: Int, spec: Spec, space: Double
@@ -142,7 +142,7 @@ final class Fst4Decoder {
             acc = [Float](repeating: 0, count: Self.span * cols)
             let hz = spec.hz, step = space / 2; idx = (0..<cols + 6).map { Int(((t.lo + Double($0) * step) / hz).rounded()) }
         }
-        /// Posti (inizio in campioni assoluti, tono 0) dove il sincronismo emerge, dal più forte.
+        /// Places (start in absolute samples, tone 0) where synchronisation emerges, strongest first.
         func run(_ buf: [Float], _ base: Int) -> [(at: Double, f: Double, score: Float)] {
             var out: [(at: Double, f: Double, score: Float)] = []; let len = Int(t.sym), n = vDSP_Length(cols), need = Fst4Decoder.weak * 40
             while true {
@@ -192,7 +192,7 @@ final class Fst4Decoder {
             guard rms > 1e-6 else { continue }
             var tries = 0
             for p in places {
-                // attorno a un messaggio appena letto il sincronismo si ripete
+                // around a message just read the synchronisation repeats
                 if s.tried.contains(where: { abs($0.f - p.f) < 3.5 * s.space && abs($0.at - p.at) < 6 * s.t.sym }) { continue }
                 tries += 1; if tries > 10 { break }
                 guard let r = attempt(s, p.at, p.f) else { continue }
@@ -207,7 +207,7 @@ final class Fst4Decoder {
     }
 
     private func attempt(_ s: Search, _ at: Double, _ f0: Double) -> Reading? {
-        // banda base a circa 32 campioni per simbolo, tono 2 a zero; un simbolo di margine per parte
+        // baseband at about 32 samples per symbol, tone 2 at zero; one symbol of margin on each side
         let sym = s.t.sym, step = Int(sym / 32), rate = FS / Double(step), T = sym / Double(step), len = Int(T), w = 3 * step
         let a = Int(at - sym) - base - w / 2, n = Int(162 * sym) + w + step
         var x = [Float](repeating: 0, count: n)
@@ -215,7 +215,7 @@ final class Fst4Decoder {
         for i in i0..<i1 { x[i] = buf[a + i] }
         let z = baseband(x, f0 + 2 * s.space, hann(w).map { $0 * 2 / Float(w) }, step: step), origin = Int(T.rounded())
         guard z.count >= origin + Int(160 * T) else { return nil }
-        // la fase di ogni tono si misura dall'inizio del messaggio: così i simboli si sommano fra loro
+        // the phase of each tone is measured from the start of the message: this way the symbols add up with each other
         let total = Int(160 * T) + 1, starts = (0..<160).map { Int((Double($0) * T).rounded()) }
         let refs: [[C]] = (0..<4).map { t in (0..<total).map { i in let p = -2 * Double.pi * Double(t - 2) * Double(i) / T; return C(re: Float(cos(p)), im: Float(sin(p))) } }
         func shifted(_ df: Double) -> [C] {
@@ -246,14 +246,14 @@ final class Fst4Decoder {
         for q in [-0.04, 0, 0.04] { let f = c.f + q * s.space, y = shifted(f); for d in c.d - 1...c.d + 1 { let e = strength(y, d); if e > best.e { best = (e, d, f) } } }
         let y = shifted(best.f)
         let cs: [[C]] = y.withUnsafeBufferPointer { y in (0..<160).map { k in (0..<4).map { dot(y, best.d, k, $0) } } }
-        // quanto le parole note, sommate in fase, superano i toni che lì devono tacere
+        // how much the known words, summed in phase, exceed the tones that must be silent there
         var quiet: Float = 1e-20, right = 0
         for (k, t) in Fst4Code.sync { let m = cs[k].map(\.mag2); for q in 0..<4 where q != t { quiet += m[q] / 120 }; if m[t] >= m.max()! { right += 1 } }
         let force = best.e / 40 / quiet
         if Tune.on { Tune.note(String(format: "prova %d s %.1f Hz forza %.2f giusti %d", s.t.secs, f0 + best.f, force, right)) }
         guard force > 7, right >= 16 else { return nil }
         let all = Self.metrics(cs)
-        // la ricerca a fondo trova sempre qualcosa: vale solo su un sincronismo netto (veri da 10,9 e 20 in su, un falso a 8,1 e 16)
+        // the deep search always finds something: it counts only on clear synchronisation (real ones from 10.9 and 20 up, a false one at 8.1 and 16)
         for deep in force > 9.5 && right >= 18 ? [false, true] : [false] { for m in all { for wspr in [true, false] where wspr ? s.t.wspr : s.t.plain {
             let code = wspr ? Fst4Code.short : Fst4Code.long; var soft = m, bits: [UInt8]?
             if !deep { bits = code.ldpc.decode(m) } else {
@@ -278,13 +278,13 @@ final class Fst4Decoder {
         return nil
     }
 
-    /// Verosimiglianze dei 240 bit, sommando in fase 1, 2, 4 e 8 simboli.
+    /// Likelihoods of the 240 bits, summing 1, 2, 4 and 8 symbols in phase.
     static func metrics(_ cs: [[C]]) -> [[Float]] {
         let known = Dictionary(uniqueKeysWithValues: Fst4Code.sync)
-        // toni nell'ordine dei bit; dove il simbolo è noto le quattro ipotesi sono la stessa
+        // tones in bit order; where the symbol is known the four hypotheses are the same
         let v: [[C]] = (0..<160).map { k in FtCode.gray4.map { cs[k][known[k] ?? $0] } }
         func sums(_ a: Int, _ n: Int) -> [C] { (a..<a + n).reduce([C()]) { s, k in s.flatMap { c in v[k].map { c + $0 } } } }
-        func bits(_ m: [Float]) -> [Float] {        // potenze di 4^n ipotesi → differenza fra il meglio con 1 e il meglio con 0
+        func bits(_ m: [Float]) -> [Float] {        // powers of 4^n hypotheses → difference between the best with 1 and the best with 0
             let nb = m.count.trailingZeroBitCount; var one = [Float](repeating: 0, count: nb), nul = one
             for i in m.indices { for b in 0..<nb { if i >> (nb - 1 - b) & 1 == 1 { one[b] = max(one[b], m[i]) } else { nul[b] = max(nul[b], m[i]) } } }
             return (0..<nb).map { one[$0].squareRoot() - nul[$0].squareRoot() }
@@ -293,7 +293,7 @@ final class Fst4Decoder {
             var l: [Float] = []; l.reserveCapacity(320)
             for a in stride(from: 0, to: 160, by: g) {
                 if g < 8 { l += bits(sums(a, g).map(\.mag2)); continue }
-                // 65536 ipotesi: basta il meglio di ogni riga e di ogni colonna
+                // 65536 hypotheses: the best of each row and each column is enough
                 let p = sums(a, 4), q = sums(a + 4, 4); var row = [Float](repeating: 0, count: 256), col = [SIMD16<Float>](repeating: .zero, count: 16)
                 let qr = (0..<16).map { i in SIMD16<Float>((0..<16).map { q[16 * i + $0].re }) }, qi = (0..<16).map { i in SIMD16<Float>((0..<16).map { q[16 * i + $0].im }) }
                 for i in 0..<256 {
@@ -310,7 +310,7 @@ final class Fst4Decoder {
     }
 }
 
-/// Modi a turni che si riconoscono solo leggendoli: larghezza occupata, per il riconoscitore.
+/// Slotted modes recognised only by reading them: occupied width, for the recogniser.
 enum SlowWidth {
     static func has(_ mode: String) -> Bool { mode.hasPrefix("FST4") || mode.hasPrefix("Q65-") || mode == "JT4" }
     static func of(_ r: Reading) -> Double? { r.mode == "JT4" ? Jt4Decoder.width(r.detail) : Q65Decoder.width(r.mode, r.detail) ?? Fst4Decoder.width(r.mode) }

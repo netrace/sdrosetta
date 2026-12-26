@@ -1,8 +1,8 @@
 import Foundation
 
-/// Trasmissioni militari famose tra chi ascolta le onde corte: non portano testo leggibile, ma hanno una forma inconfondibile.
+/// Military transmissions famous among shortwave listeners: they carry no readable text, but have an unmistakable shape.
 enum Strani {
-    /// UVB-76 («The Buzzer»): un ronzio di poco più di un secondo, fatto di righe ogni 107,6 Hz, che torna ogni tre secondi e mezzo.
+    /// UVB-76 ("The Buzzer"): a buzz of just over a second, made of lines every 107.6 Hz, returning every three and a half seconds.
     static func buzzer(_ x: [Float], _ psd: Psd) -> [Hit] {
         let step = 107.6, n = 9; var best = (score: 0.0, f: 0.0, db: [Double]())
         for f in stride(from: 150.0, to: 900, by: psd.hz) {
@@ -13,9 +13,9 @@ enum Strani {
             let s = db.map { min($0, 20) }.reduce(0, +) / Double(n); if s > best.score { best = (s, f, db) }
         }
         guard best.score > 7, best.db.filter({ $0 > 7 }).count >= 6 else { return [] }
-        // il ritmo: si segue la somma delle righe più forti
+        // the rhythm: the sum of the strongest lines is followed
         let w = hann(800), g = w.reduce(0, +), top = best.db.indices.sorted { best.db[$0] > best.db[$1] }.prefix(4); var e: [Float] = []
-        for k in top { let m = baseband(x, best.f + Double(k) * step, w.map { $0 / g }, step: 400).map { $0.mag2 }; let t = m.pct(0.9); if e.isEmpty { e = m.map { $0 / t } } else { for i in e.indices where i < m.count { e[i] += m[i] / t } } }   // 20 valori/s
+        for k in top { let m = baseband(x, best.f + Double(k) * step, w.map { $0 / g }, step: 400).map { $0.mag2 }; let t = m.pct(0.9); if e.isEmpty { e = m.map { $0 / t } } else { for i in e.indices where i < m.count { e[i] += m[i] / t } } }   // 20 values/s
         let hi = e.pct(0.85), lo = e.pct(0.3); guard hi > 6 * lo else { return [] }
         var runs: [(on: Bool, n: Int, at: Int)] = []
         for (i, v) in e.enumerated() { let on = v > 0.25 * hi; if let l = runs.last, l.on == on || (l.n < 3 && runs.count > 1) { runs[runs.count - 1].n += 1 } else { runs.append((on, 1, i)) } }
@@ -26,7 +26,7 @@ enum Strani {
         h.snr = psd.snr(h.lo, h.hi); return [h]
     }
 
-    /// La «slot machine» della marina giapponese: otto portanti ogni 160,9 Hz. Elevando il segnale al quadrato restano righe allo stesso passo.
+    /// The Japanese navy "slot machine": eight carriers every 160.9 Hz. Squaring the signal leaves lines at the same spacing.
     static func slot(_ x: [Float], _ psd: Psd) -> [Hit] {
         let n = 16384, hz = FS / Double(n), d = 160.87, y = x.map { $0 * $0 }, w = hann(n), spec = Spec(n); guard x.count > 2 * n else { return [] }
         var p = [Float](repeating: 0, count: n / 2), best = (0.0, 0.0, 0)
@@ -38,7 +38,7 @@ enum Strani {
         for f in stride(from: 1100.0, to: 3300, by: hz) {
             let m = db(f); guard m > 5 else { continue }
             let s = [-2.0, -1, 1, 2].map { db(f + $0 * d) }, near = [-1.5, -0.5, 0.5, 1.5].map { db(f + $0 * d) }, n = s.filter { $0 > 3.5 }.count
-            // le righe devono stare solo al passo giusto, non a metà strada
+            // the lines must be only at the right spacing, not halfway
             if n == 4, near.max()! < s.min()! - 1, m + s.reduce(0, +) > best.0 { best = (m + s.reduce(0, +), f / 2, n) }
         }
         guard best.2 == 4, best.0 > 45 else { return [] }
@@ -46,12 +46,12 @@ enum Strani {
         h.snr = psd.snr(h.lo, h.hi); return [h]
     }
 
-    /// Una nota sola accesa e spenta a ritmo di telescrivente: è metà di una FSK, l'altra nota cade fuori dalla banda. In Morse gli impulsi da 2 unità non esistono.
+    /// A single tone keyed at teleprinter rhythm: it is half of an FSK, the other tone falls outside the band. In Morse there are no 2-unit pulses.
     static func oneTone(_ x: [Float], _ psd: Psd) -> [Hit] {
         let peaks = (psd.bin(200)..<psd.bin(3250)).filter { psd.p[$0] > 100 * psd.floor[$0] && psd.p[$0] >= psd.p[$0 - 1] && psd.p[$0] > psd.p[$0 + 1] }.sorted { psd.p[$0] > psd.p[$1] }
         var used: [(f: Double, e: [Float])] = []
         for k in peaks where used.count < 6 && !used.contains(where: { abs($0.f - Double(k) * psd.hz) < 60 }) {
-            let f = Double(k) * psd.hz, w = hann(96), g = w.reduce(0, +); used.append((f, baseband(x, f, w.map { $0 / g }, step: 16).map { $0.mag }))       // 500 valori/s
+            let f = Double(k) * psd.hz, w = hann(96), g = w.reduce(0, +); used.append((f, baseband(x, f, w.map { $0 / g }, step: 16).map { $0.mag }))       // 500 values/s
         }
         for (i, u) in used.prefix(3).enumerated() {
             let e = u.e, hi = e.pct(0.85), lo = e.pct(0.15); guard e.count > 3000, hi > 5 * lo else { continue }
@@ -63,7 +63,7 @@ enum Strani {
                 var c = 0.0, s = 0.0; for v in at { c += cos(2 * .pi * v * b); s += sin(2 * .pi * v * b) }
                 let r = (c * c + s * s).squareRoot() / Double(at.count), two = marks.filter { abs($0 * b - 2) < 0.35 }.count, one = marks.filter { abs($0 * b - 1) < 0.35 }.count
                 guard r > 0.7, Double(at.count) > 0.2 * b * Double(e.count) / 500, one * 4 > marks.count, two * 6 > marks.count else { continue }
-                // se l'altra nota c'è, si accende quando questa si spegne: allora ci pensa il riconoscitore della FSK
+                // if the other tone is there, it switches on when this one switches off: then the FSK recogniser takes care of it
                 let m = e.mean, pair = used.enumerated().contains { j, o in
                     guard j != i else { return false }; let q = o.e.mean; var ab: Float = 0, aa: Float = 0, bb: Float = 0
                     for t in 0..<min(e.count, o.e.count) { let p = e[t] - m, z = o.e[t] - q; ab += p * z; aa += p * p; bb += z * z }

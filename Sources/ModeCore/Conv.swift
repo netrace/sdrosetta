@@ -1,9 +1,9 @@
 import Foundation
 
-/// Codice convoluzionale di WSPR e JT9 (memoria 32, metà velocità). Si legge tenendo in gara i percorsi migliori.
+/// Convolutional code of WSPR and JT9 (memory 32, rate one half). Read by keeping the best paths in the race.
 enum Conv {
     static let a: UInt32 = 0xF2D05351, b: UInt32 = 0xE4613C47
-    /// Posti dopo il rimescolamento a bit rovesciati, per `n` bit su 256.
+    /// Positions after bit-reversed shuffling, for `n` bits out of 256.
     static func order(_ n: Int) -> [Int] {
         (0..<256).map { i in (0..<8).reduce(0) { $0 | (i >> $1 & 1) << (7 - $1) } }.filter { $0 < n }
     }
@@ -17,7 +17,7 @@ enum Conv {
     }
     private struct Path { var r: UInt32 = 0, hi: UInt64 = 0, lo: UInt64 = 0, s: Float = 0 }
 
-    /// `soft` > 0 vuol dire 1. Restituisce i bit e quanto il codice spiega i simboli (1 = tutto).
+    /// `soft` > 0 means 1. Returns the bits and how well the code explains the symbols (1 = everything).
     static func decode(_ soft: [Float], bits n: Int, keep: Int = 3000) -> (bits: [UInt8], fit: Float)? {
         guard soft.count == 2 * (n + 31) else { return nil }
         var live = [Path()], next: [Path] = []
@@ -34,7 +34,7 @@ enum Conv {
                     next.append(q)
                 }
             }
-            // con poche prove si scarta solo quando serve; nella coda la gara si stringe da sola
+            // with few trials, discarding happens only when needed; in the tail the race narrows by itself
             let cap = k < n ? keep : max(1, keep >> min(12, (k - n) / 2))
             if next.count > cap {
                 let cut = next.map(\.s).pct(1 - Double(cap) / Double(next.count))

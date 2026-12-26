@@ -1,7 +1,7 @@
-/// Italiano: la lingua di partenza.
+/// Italian: the source language.
 func italiano(_ k: T) -> String {
     switch k {
-    // pagine e finestra
+    // pages and window
     case .contents: "Contenuti"
     case .messages: "Messaggi"
     case .texts: "Testi"
@@ -46,7 +46,7 @@ func italiano(_ k: T) -> String {
     case .gripBook: "Larghezza della colonna dei nominativi"
     case .fallLabel: "Cascata dello spettro audio con i segnali riconosciuti"
     case .showSignal: "Mostra i dettagli del segnale"
-    // comandi
+    // commands
     case .listen: "Ascolta"
     case .stop: "Ferma"
     case .listenHelp: "Comincia ad ascoltare (⌘R)"
@@ -84,7 +84,7 @@ func italiano(_ k: T) -> String {
     case .menuClear: "Azzera segnali e contenuti"
     case .menuTune: "Ricevitore e sintonia KiwiSDR…"
     case .showUnknown: "Mostra anche i segnali sconosciuti"
-    // barra in basso
+    // bottom bar
     case .stopped: "Fermo"
     case .listening: "In ascolto"
     case .connecting: "Mi collego al KiwiSDR…"
@@ -94,7 +94,7 @@ func italiano(_ k: T) -> String {
     case .noClips: "Nessuno spezzone"
     case .clipsOff: "Spezzoni spenti"
     case .openClips: "Apri la cartella degli spezzoni"
-    // segnali
+    // signals
     case .waitSignals: "In ascolto: servono 6-10 secondi per riconoscere un modo, di più per FT8 e WSPR"
     case .pressListen: "Scegli l'ingresso della radio e premi Ascolta"
     case .nStations: "%@ stazioni"
@@ -116,7 +116,7 @@ func italiano(_ k: T) -> String {
     case .stationsHeard: "Stazioni"
     case .lastHeard: "Sentito"
     case .seeMessages: "Vedi i messaggi"
-    // messaggi
+    // messages
     case .onlyCQ: "Solo CQ"
     case .copyShown: "Copia i messaggi in vista"
     case .copyMessage: "Copia il messaggio"
@@ -127,7 +127,7 @@ func italiano(_ k: T) -> String {
     case .uncertain: "incerto"
     case .noMessages: "Nessun messaggio"
     case .noMessagesText: "Qui arrivano i messaggi FT8, FT4, JS8, WSPR, JT65, JT9 e DSC, le chiamate selettive e i radiofari IBP mentre vengono letti."
-    // testi
+    // texts
     case .textsNote: "ricevuti dai modi digitali e dal CW"
     case .receiving: "in arrivo"
     case .noTexts: "Nessun testo"
@@ -139,7 +139,7 @@ func italiano(_ k: T) -> String {
     case .hellLabel: "Testo Feld Hell disegnato"
     case .hellHelp: "Le righe sono doppie: leggi quella intera. Clic destro per copiare"
     case .copyImage: "Copia immagine"
-    // voce
+    // voice
     case .voiceNote: "automatica, in grigio le parole incerte"
     case .speechLanguage: "Trascrizione della voce"
     case .speechAuto: "Italiano o inglese"
@@ -152,16 +152,16 @@ func italiano(_ k: T) -> String {
     case .hearing: "Sento parlare…"
     case .noVoice: "Nessuna voce"
     case .noVoiceText: "Quando qualcuno parla il testo arriva a pezzi, ogni 10-20 secondi."
-    // aerei
+    // aircraft
     case .planesNote: "messaggi HFDL"
     case .clearPlanes: "Svuota registro"
-    // immagini
+    // images
     case .noImages: "Nessuna immagine"
     case .noImagesText: "Qui compaiono le immagini SSTV e i fax, riga per riga mentre arrivano."
     case .arriving: "In arrivo: %@ righe su %@"
     case .imageLabel: "Immagine %@ delle %@"
     case .saveImage: "Salva…"
-    // nominativi
+    // callsigns
     case .exportShort: "Esporta…"
     case .exportHelp: "File ADIF con i nominativi che hai spuntato"
     case .onlyTicked: "Solo i nominativi con la spunta"
@@ -220,7 +220,7 @@ func italiano(_ k: T) -> String {
     case .browserOnly: "questo ricevitore accetta solo il browser: scegline un altro"
     case .nowFree: "adesso %@ posti liberi su %@"
     case .maxApps: "(massimo %@ per i programmi)"
-    // frequenze note
+    // known frequencies
     case .known: "Frequenze note"
     case .knownOpen: "Frequenze note…"
     case .knownSearch: "Cerca nome, modo o kHz"
@@ -232,7 +232,7 @@ func italiano(_ k: T) -> String {
     case .knownTune: "Sintonizza %@ kHz %@"
     case .usually: "Qui di solito: %@"
     case .usuallyHelp: "È un indizio preso dall'elenco delle frequenze note, non un riconoscimento del segnale"
-    // messaggi di errore
+    // error messages
     case .audioError: "Errore audio"
     case .inputLost: "Ingresso scollegato: riprendo appena torna disponibile"
     case .audioDenied: "Accesso all'audio negato: abilita SDRosetta in Impostazioni di Sistema › Privacy e sicurezza › Microfono"
@@ -241,7 +241,7 @@ func italiano(_ k: T) -> String {
     case .noClipForName: "Non c'è uno spezzone di questo segnale e ora non si sente più: riprova mentre è in aria"
     case .fileUnreadable: "Non riesco a leggere il file: %@"
     case .exportVoice: "Voce (trascritta in automatico, può contenere errori)"
-    // impostazioni
+    // settings
     case .about: "Informazioni su SDRosetta"
     case .madeBy: "di IU2VTP"
     case .freeSoftware: "Software libero, licenza GNU GPL 3 o successiva, senza alcuna garanzia. La voce FreeDV usa codec2, © David Rowe e collaboratori, licenza LGPL 2.1."

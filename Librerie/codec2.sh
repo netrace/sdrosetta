@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compila codec2 (voce digitale FreeDV) in .build/libcodec2.dylib. Non rifà niente se la libreria è più nuova dei sorgenti.
+# Builds codec2 (FreeDV digital voice) into .build/libcodec2.dylib. Does nothing if the library is newer than the sources.
 set -e; cd "${0:A:h}/.."; D=$PWD/Librerie/codec2; O=$PWD/.build/libcodec2.dylib; T=$PWD/.build/codec2
 [[ -f $O && -z $(find $D $0 -newer $O -type f) ]] && exit 0
 rm -rf $T; mkdir -p $T/codec2; F=(-O3 -std=gnu11 -fPIC -w -mmacosx-version-min=14.0 -DGIT_HASH='"1.3.0"' -I$D -I$T)

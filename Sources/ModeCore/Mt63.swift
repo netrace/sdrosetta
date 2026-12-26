@@ -1,23 +1,23 @@
 import Foundation
 import Accelerate
 
-/// MT63 (SP9VRC): 64 portanti DBPSK, ogni lettera è una sequenza di Walsh di 64 bit sparsa nel tempo su 32 o 64 simboli.
-/// Le portanti dispari cambiano fase mezzo simbolo dopo le pari: è l'impronta che lo distingue da tutto il resto.
+/// MT63 (SP9VRC): 64 DBPSK carriers, each letter is a 64-bit Walsh sequence spread in time over 32 or 64 symbols.
+/// Odd carriers change phase half a symbol after the even ones: this is the fingerprint that tells it from everything else.
 enum Mt63 {
     static let widths = [500, 1000, 2000]
-    /// Durata di simbolo e lunghezza dell'impulso (campioni a 8 kHz), passo fra le portanti (Hz).
+    /// Symbol duration and pulse length (samples at 8 kHz), spacing between carriers (Hz).
     static func plan(_ w: Int) -> (T: Int, N: Int, df: Double) { (800_000 / w, 2_048_000 / w, Double(w) / 64) }
-    /// Forma dell'impulso, come somma di coseni: simboli e portanti vicini non si disturbano.
+    /// Pulse shape, as a sum of cosines: neighbouring symbols and carriers do not disturb each other.
     static func shape(_ n: Int) -> [Float] {
         let c = [0.24878, 0.41643, 0.2108, 0.04597, 0.03448, 0.04368, 0.01095, -0.00458, -0.00512, -0.00109]
         return (0..<n).map { i in let p = 2 * Double.pi * (Double(i) - Double(n) / 2) / Double(n); return Float(c.indices.reduce(0.0) { $0 + c[$1] * cos(Double($1) * p) }) }
     }
-    /// Di quanti simboli viaggia in ritardo ogni bit della lettera.
+    /// By how many symbols each bit of the letter is delayed.
     static let delays: [Int: [Int]] = [32: delay(32) { 4 + $0 % 4 }, 64: delay(64) { ($0 + 1) % 64 }]
     private static func delay(_ L: Int, _ step: (Int) -> Int) -> [Int] {
         var p = 0; return (0..<64).map { i in defer { p = (p + step(i)) % L }; return (L - p) % L }
     }
-    /// Lettera più vicina a 64 valori morbidi (`d` > 0: nessun salto di fase) e quanto spicca: 64 perfetta, circa 6 sul rumore.
+    /// Letter nearest to 64 soft values (`d` > 0: no phase jump) and how much it stands out: 64 perfect, about 6 on noise.
     static func letter(_ d: [Float]) -> (code: Int, fit: Float) {
         var w = d, e: Float = 1e-20; for v in d { e += v * v }
         var h = 1
@@ -27,13 +27,13 @@ enum Mt63 {
         return (neg ? k + 64 : k, w[k] * w[k] / e)
     }
 
-    struct Found { var width: Int, f0: Double, at: Int, q: Float }      // f0: prima portante; at: inizio di un simbolo delle portanti pari
-    /// Cerca per una larghezza: coerenza delle fasi raddoppiate su 64 portanti, meno quella che si ha scambiando pari e dispari.
+    struct Found { var width: Int, f0: Double, at: Int, q: Float }      // f0: first carrier; at: start of a symbol of the even carriers
+    /// Searches one width: coherence of the doubled phases over 64 carriers, minus that obtained by swapping even and odd.
     static func search(_ x: [Float], _ w: Int, near: Double? = nil) -> Found? {
         let (T, N, df) = plan(w), n = 2 * N, step = T / 8, hz = FS / Double(n), K = (x.count - N) / step - 8
         guard K > 8 * 12 else { return nil }
         let win = shape(N), fft = CFft(n), top = min(n / 2, Int(3500 / hz)), low = Int(200 / hz)
-        // passo doppio della FFT: mezza riga di precisione; le portanti distano 8 righe
+        // double FFT step: half-line precision; the carriers are 8 lines apart
         var hist = [[C]](), sum = [[C]](repeating: [C](repeating: C(), count: top), count: 8), num = [Int](repeating: 0, count: 8)
         let turn = (0..<top).map { b -> C in let a = -4 * Double.pi * Double(b * T % n) / Double(n); return C(re: Float(cos(a)), im: Float(sin(a))) }
         x.withUnsafeBufferPointer { b in
@@ -59,7 +59,7 @@ enum Mt63 {
             }
         }
         guard best.0 > 4.6 / Float(64 * num.min()!).squareRoot() else { return nil }
-        // la coerenza deve venire da tutta la banda, non da un angolo
+        // the coherence must come from the whole band, not from one corner
         var part = 0
         for q in 0..<4 {
             var a = C(), c = C()
@@ -68,12 +68,12 @@ enum Mt63 {
         }
         guard part >= 3 else { return nil }
         let off = Double(atan2(best.3.im, best.3.re)) / (4 * Double.pi * Double(T) / FS)
-        // ultimo simbolo intero del tratto
+        // last whole symbol of the stretch
         let last = (K + 7 - best.1) / 8 * 8 + best.1
         return Found(width: w, f0: Double(best.2) * hz + off, at: last * step, q: best.0)
     }
-    /// L'MT63 trasmette senza pause. Un treno di impulsi al passo dei simboli ha le fasi in ordine, ma la potenza sta in pochi istanti:
-    /// secondo per secondo, quanta ne tiene il quinto più forte dei tratti di 10 ms (circa un terzo per l'MT63, tutta per gli impulsi).
+    /// MT63 transmits without pauses. A pulse train at the symbol rate has orderly phases, but its power sits in a few instants:
+    /// second by second, how much of it is held by the strongest fifth of the 10 ms stretches (about a third for MT63, all of it for pulses).
     static func steady(_ x: [Float]) -> Bool {
         let e = stride(from: 0, to: x.count - 80, by: 80).map { i -> Float in var s: Float = 0; for v in x[i..<i + 80] { s += v * v }; return s }
         let share = stride(from: 0, to: e.count - 99, by: 100).map { i -> Float in let v = e[i..<i + 100].sorted(by: >), all = v.reduce(0, +); return all > 0 ? v.prefix(20).reduce(0, +) / all : 0 }
@@ -85,7 +85,7 @@ enum Mt63 {
         guard let f = best else { return [] }
         let df = plan(f.width).df
         var h = Hit(mode: "MT63-\(f.width)", lo: f.f0 - df / 2, hi: f.f0 + 63.5 * df, certainty: .probable, score: 1.2 + Double(f.q), detail: "64 portanti in fase")
-        // le portanti sono tutte ugualmente forti: se la potenza sta in un quarto della banda è altro (un PSK veloce, per esempio)
+        // the carriers are all equally strong: if the power sits in a quarter of the band it is something else (a fast PSK, for example)
         let W = h.hi - h.lo, part = (0...6).map { k in psd.avg(h.lo + Double(k) * W / 8, h.lo + Double(k + 2) * W / 8) }
         guard part.max()! < 3.4 * psd.avg(h.lo, h.hi) else { return [] }
         guard steady(x) else { return [] }
@@ -94,7 +94,7 @@ enum Mt63 {
     }
 }
 
-/// FFT di un tratto reale con finestra e zeri in coda, che conserva la fase.
+/// FFT of a real stretch with window and trailing zeros, preserving the phase.
 final class CFft {
     let n: Int; private let lg: vDSP_Length, setup: FFTSetup
     private var buf: [Float], re: [Float], im: [Float]
@@ -116,7 +116,7 @@ final class CFft {
 final class Mt63Reader: LiveText {
     private(set) var mode: String, over = false
     var band: (Double, Double) { let f = f0 + Double(off) * df; return (f - df / 2, f + 63.5 * df) }
-    private static let M = 8                        // portanti in più per lato: la prima non si sa con certezza
+    private static let M = 8                        // extra carriers on each side: the first one is not known for certain
     private let id: Int, T: Int, N: Int, df: Double, width: Int
     private var f0: Double, turn = 0.0, wave: [(c: [Float], s: [Float])] = []
     private var buf: [Float], base: Int, at = 0, first = 0
@@ -131,7 +131,7 @@ final class Mt63Reader: LiveText {
         let tail = min(audio.count, 80_000)
         guard let f = Mt63.search(Array(audio.suffix(tail)), w, near: hit.lo + df / 2) else { return nil }
         f0 = f.f0; tune()
-        // all'indietro finché le fasi tengono, correggendo l'orologio
+        // backwards as long as the phases hold, correcting the clock
         let lock = now - tail + f.at - 8 * T
         var p = lock, back: [[[Float]]] = [], miss = 0
         at = lock
@@ -152,7 +152,7 @@ final class Mt63Reader: LiveText {
             return ((0..<N).map { win[$0] * Float(cos(w * Double($0))) }, (0..<N).map { -win[$0] * Float(sin(w * Double($0))) })
         }
     }
-    /// Otto simboli da `p` (inizio di quello prima del primo): differenze di fase e quanto sono coerenti.
+    /// Eight symbols from `p` (start of the one before the first): phase differences and how coherent they are.
     private func block(_ p: Int) -> (rows: [[Float]], q: Float, turn: Double) {
         let n = wave.count; var prev = [C](repeating: C(), count: n), u = [[C]](), s = C()
         var spin = [C](); for j in 0..<n { let a = -2 * Double.pi * (((f0 + Double(j - Self.M) * df) * Double(T) / FS).truncatingRemainder(dividingBy: 1)) - turn; spin.append(C(re: Float(cos(a)), im: Float(sin(a)))) }
@@ -168,7 +168,7 @@ final class Mt63Reader: LiveText {
                 if k > 0 { u.append(r) }
             }
         }
-        // peso con la radice dell'ampiezza: le portanti affievolite contano meno
+        // weighted by the square root of the amplitude: faded carriers count less
         let out = u.map { r in r.map { $0.re / max($0.mag, 1e-30).squareRoot() } }
         return (out, s.mag / 512, Double(atan2(s.im, s.re)) / 2)
     }
@@ -182,7 +182,7 @@ final class Mt63Reader: LiveText {
             let b = best(at); rows += b.rows
             if b.q > 0.12 { at = b.at; turn = b.turn; weak = 0 } else { weak += 1 }
             at += 8 * T
-            // lo scarto di frequenza si riporta nelle portanti di prova quando pesa
+            // the frequency offset is moved into the trial carriers when it matters
             let hz = turn / (2 * Double.pi) * FS / Double(T)
             if abs(hz) > df / 40 { f0 += hz; turn = 0; tune() }
         }
@@ -193,20 +193,20 @@ final class Mt63Reader: LiveText {
         for i in 0..<64 { v[i] = rows[n + dl[i] + (s & 1 == 1 && i & 1 == 1 ? 1 : 0)][Self.M + s + i] }
         return Mt63.letter(v)
     }
-    /// Intercalatore e prima portante: vince la lettura le cui lettere spiccano di più.
+    /// Interleaver and first carrier: the reading whose letters stand out most wins.
     private func lockOn() -> Bool {
         var top: (Float, Int, Int) = (0, 0, 0), next: Float = 0
         for l in [32, 64] {
             let ready = rows.count - l; guard ready >= 16 else { continue }
             for s in -Self.M...Self.M {
-                // un segnale a riposo torna con ogni intercalatore: servono lettere vere
+                // an idle signal matches with every interleaver: real letters are needed
                 let c = (max(0, ready - 60)..<ready).map { read($0, l, s) }, real = c.filter { $0.code > 0 }
                 guard real.count >= 8, Set(real.map(\.code)).count >= 4, real.map(\.fit).mean > 10.5 else { continue }
                 let f = c.map(\.fit).mean
                 if f > top.0 { next = top.0; top = (f, l, s) } else { next = max(next, f) }
             }
         }
-        // spostandosi di quattro portanti il codice torna quasi uguale: se non c'è distacco si aspetta
+        // shifting by four carriers the code matches almost equally well: if there is no clear lead, wait
         guard top.0 > 1.04 * next else { return false }
         L = top.1; off = top.2
         return true
@@ -215,7 +215,7 @@ final class Mt63Reader: LiveText {
     func push(_ x: [Float]) -> Reading? {
         buf += x; if !x.isEmpty { advance() }
         let had = text.count; over = Double(weak * 8 * T) > 8 * FS
-        // la prima scelta si fa con poche lettere: si ricontrolla, e se era sbagliata si rilegge tutto da capo
+        // the first choice is made on few letters: it is checked again, and if it was wrong everything is re-read from the start
         if weak == 0, !trimmed, rows.count > check {
             check = rows.count + (check < 300 ? 48 : 400); let old = (L, off)
             if lockOn(), old != (L, off) { mode = "MT63-\(width)" + (L == 64 ? "L" : "S"); text = ""; near = []; gone = 0; fits = 0; count = 0 }
@@ -233,13 +233,13 @@ final class Mt63Reader: LiveText {
         r.checked = fits / Float(max(1, count)) > 16; r.done = over
         return r
     }
-    /// Una lettera vale se spicca lei con le vicine: da sola potrebbe uscire dal rumore.
+    /// A letter counts if it stands out together with its neighbours: alone it could come from the noise.
     private func emit(_ i: Int) {
         let around = near[max(0, i - Self.look)...min(near.count - 1, i + Self.look)].map(\.fit), c = near[i]
         guard around.count > Self.look, around.reduce(0, +) / Float(around.count) > 10.5 else { high = false; lead = -1; return }
         fits += c.fit; count += 1
         if c.fit < 10 { if !text.isEmpty { text += "·" }; high = false; lead = -1; return }
-        // 127 annuncia una lettera oltre le 128: Latin-1, o UTF-8 in due pezzi
+        // 127 announces a letter beyond 128: Latin-1, or UTF-8 in two pieces
         if c.code == 127 { high = true; return }
         let k = c.code + (high ? 128 : 0); high = false
         if k == 0xC2 || k == 0xC3 { lead = k; return }

@@ -1,12 +1,12 @@
 import Foundation
 
-/// Registrazione voluta dall'utente, a qualità piena. Tiene sempre da parte gli ultimi secondi:
-/// quando si preme il pulsante il segnale strano di solito è già cominciato. Da usare sempre dalla stessa coda.
+/// Recording requested by the user, at full quality. It always keeps the last seconds aside:
+/// when the button is pressed the strange signal has usually already started. Always use it from the same queue.
 public final class Recorder {
     public static let before = 30.0, longest = 300.0
     public struct Sheet: Codable {
-        public var date: Date                   // istante del primo campione
-        public var seconds: Double, sampleRate: Double, before: Double      // secondi precedenti alla pressione del pulsante
+        public var date: Date                   // time of the first sample
+        public var seconds: Double, sampleRate: Double, before: Double      // seconds before the button was pressed
         public var source: String, radioKHz: Double?, radioMode: String?, signals: [String]
         public init(source: String, radioKHz: Double?, radioMode: String?, signals: [String]) {
             date = Date(); seconds = 0; sampleRate = 0; before = 0
@@ -17,20 +17,20 @@ public final class Recorder {
     public private(set) var on = false
     public init() {}
 
-    /// Falso quando la registrazione in corso è arrivata alla durata massima.
+    /// False when the current recording has reached the maximum duration.
     public func push(_ s: [Float], _ r: Double) -> Bool {
         if r != rate { guard !on else { return false }; x = []; rate = r }
         x += s; last = Date()
         if on { return Double(x.count - lead) < Self.longest * r }
-        // si taglia ogni tanto, non a ogni blocco
+        // trimmed now and then, not at every block
         if Double(x.count) > (Self.before + 10) * r { x.removeFirst(x.count - Int(Self.before * r)) }
         return true
     }
     public func start() { x = Array(x.suffix(Int(Self.before * rate))); lead = x.count; on = true }
-    /// Altra frequenza o altro ingresso: ciò che è passato non c'entra più.
+    /// Another frequency or another input: what went by no longer matters.
     public func forget() { x = []; on = false; lead = 0 }
 
-    /// Chiude e scrive WAV a 16 bit e scheda JSON con lo stesso nome.
+    /// Closes and writes a 16-bit WAV and a JSON sheet with the same name.
     public func finish(_ folder: URL, _ sheet: Sheet) throws -> URL? {
         defer { on = false; lead = 0; x = Array(x.suffix(Int(Self.before * rate))) }
         guard on, !x.isEmpty else { return nil }

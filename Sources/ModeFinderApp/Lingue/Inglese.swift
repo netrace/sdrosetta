@@ -1,9 +1,9 @@
 import Foundation
 
-/// Inglese.
+/// English.
 func inglese(_ k: T) -> String {
     switch k {
-    // pagine e finestra
+    // pages and window
     case .contents: "Contents"
     case .messages: "Messages"
     case .texts: "Texts"
@@ -48,7 +48,7 @@ func inglese(_ k: T) -> String {
     case .gripBook: "Callsign column width"
     case .fallLabel: "Audio spectrum waterfall with the recognised signals"
     case .showSignal: "Show signal details"
-    // comandi
+    // commands
     case .listen: "Listen"
     case .stop: "Stop"
     case .listenHelp: "Start listening (⌘R)"
@@ -86,7 +86,7 @@ func inglese(_ k: T) -> String {
     case .menuClear: "Clear Signals and Contents"
     case .menuTune: "KiwiSDR Receiver and Tuning…"
     case .showUnknown: "Show Unknown Signals Too"
-    // barra in basso
+    // bottom bar
     case .stopped: "Stopped"
     case .listening: "Listening"
     case .connecting: "Connecting to the KiwiSDR…"
@@ -96,7 +96,7 @@ func inglese(_ k: T) -> String {
     case .noClips: "No clips"
     case .clipsOff: "Clips off"
     case .openClips: "Open the clips folder"
-    // segnali
+    // signals
     case .waitSignals: "Listening: it takes 6-10 seconds to recognise a mode, longer for FT8 and WSPR"
     case .pressListen: "Choose the radio input and press Listen"
     case .nStations: "%@ stations"
@@ -118,7 +118,7 @@ func inglese(_ k: T) -> String {
     case .stationsHeard: "Stations"
     case .lastHeard: "Heard"
     case .seeMessages: "See Messages"
-    // messaggi
+    // messages
     case .onlyCQ: "CQ only"
     case .copyShown: "Copy the messages shown"
     case .copyMessage: "Copy Message"
@@ -129,7 +129,7 @@ func inglese(_ k: T) -> String {
     case .uncertain: "uncertain"
     case .noMessages: "No messages"
     case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages, selective calls and IBP beacons appear here as they are read."
-    // testi
+    // texts
     case .textsNote: "received from digital modes and CW"
     case .receiving: "receiving"
     case .noTexts: "No text"
@@ -141,7 +141,7 @@ func inglese(_ k: T) -> String {
     case .hellLabel: "Drawn Feld Hell text"
     case .hellHelp: "The lines are printed twice: read the whole one. Right-click to copy"
     case .copyImage: "Copy Image"
-    // voce
+    // voice
     case .voiceNote: "automatic, uncertain words in grey"
     case .speechLanguage: "Voice transcription"
     case .speechAuto: "Italian or English"
@@ -154,16 +154,16 @@ func inglese(_ k: T) -> String {
     case .hearing: "Hearing speech…"
     case .noVoice: "No voice"
     case .noVoiceText: "When someone speaks the text arrives in pieces, every 10-20 seconds."
-    // aerei
+    // aircraft
     case .planesNote: "HFDL messages"
     case .clearPlanes: "Clear Log"
-    // immagini
+    // images
     case .noImages: "No images"
     case .noImagesText: "SSTV pictures and faxes appear here, line by line as they arrive."
     case .arriving: "Receiving: %@ of %@ lines"
     case .imageLabel: "%@ image, %@"
     case .saveImage: "Save…"
-    // nominativi
+    // callsigns
     case .exportShort: "Export…"
     case .exportHelp: "ADIF file with the callsigns you ticked"
     case .onlyTicked: "Ticked callsigns only"
@@ -222,7 +222,7 @@ func inglese(_ k: T) -> String {
     case .browserOnly: "this receiver accepts browsers only: choose another"
     case .nowFree: "%@ of %@ slots free now"
     case .maxApps: "(at most %@ for programs)"
-    // frequenze note
+    // known frequencies
     case .known: "Known Frequencies"
     case .knownOpen: "Known Frequencies…"
     case .knownSearch: "Search name, mode or kHz"
@@ -234,7 +234,7 @@ func inglese(_ k: T) -> String {
     case .knownTune: "Tune to %@ kHz %@"
     case .usually: "Usually here: %@"
     case .usuallyHelp: "A hint from the list of known frequencies, not an identification of the signal"
-    // messaggi di errore
+    // error messages
     case .audioError: "Audio error"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
     case .audioDenied: "Audio access denied: enable SDRosetta in System Settings › Privacy & Security › Microphone"
@@ -243,7 +243,7 @@ func inglese(_ k: T) -> String {
     case .noClipForName: "There is no clip of this signal and it is no longer heard: try again while it is on the air"
     case .fileUnreadable: "Cannot read the file: %@"
     case .exportVoice: "Voice (transcribed automatically, may contain errors)"
-    // impostazioni
+    // settings
     case .about: "About SDRosetta"
     case .madeBy: "by IU2VTP"
     case .freeSoftware: "Free software under the GNU GPL 3 or later, with no warranty. FreeDV voice uses codec2, © David Rowe and contributors, LGPL 2.1 licence."
@@ -300,11 +300,11 @@ func inglese(_ k: T) -> String {
     }
 }
 
-/// Testi che il motore scrive in italiano. Chi ne aggiunge uno in ModeCore aggiunge qui la sua riga: senza, resta in italiano.
+/// Texts that the engine writes in Italian. Whoever adds one in ModeCore adds its line here: without it, it stays in Italian.
 let ingleseMotore = CoreWords([
-    // modi
+    // modes
     "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
-    // dettagli
+    // details
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",
     "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",
     "messaggi letti, CRC corretto": "messages read, CRC correct", "CRC corretto": "CRC correct", "dati degli aerei di linea, CRC corretto": "airliner data, CRC correct",
@@ -312,7 +312,7 @@ let ingleseMotore = CoreWords([
     "17,5 colonne al secondo": "17.5 columns per second", "modem PSK 2400 baud, trama riscontrata": "2400 baud PSK modem, frame confirmed", "8 fasi o segnale debole: contenuto non leggibile": "8 phases or weak signal: content cannot be read", "velocità non riconosciuta, contenuto non leggibile": "speed not recognised, content cannot be read", "trama da 106,7 ms, ma il sincronismo non si riconosce": "106.7 ms frame, but the sync is not recognised", "testo varicode valido": "valid varicode text",
     "a riposo (nessun testo)": "idle (no text)", "chiamata selettiva navale": "maritime selective calling", "codice di Walsh valido": "valid Walsh code", "parole ripetute tre volte": "words repeated three times",
     "salti di tono tipici della famiglia": "tone hops typical of this family", "32 toni, 7,8 baud": "32 tones, 7.8 baud", "codice 4 su 7 valido": "valid 4-of-7 code", "codice 4 su 7 in parte": "partly valid 4-of-7 code",
-    // ingresso, spezzoni e KiwiSDR
+    // input, clips and KiwiSDR
     "Ingresso audio non utilizzabile": "Audio input cannot be used",
     "Disco quasi pieno: non salvo altri spezzoni": "Disk almost full: no more clips are being saved", "Archivio pieno di spezzoni con nome tuo: non salvo altro": "The archive is full of clips you named: nothing else is being saved",
     "Indirizzo del KiwiSDR non valido": "Invalid KiwiSDR address", "non risponde": "no answer", "al rientro i posti sono occupati": "all slots were taken on reconnecting",
@@ -322,9 +322,9 @@ let ingleseMotore = CoreWords([
     "Questo KiwiSDR è spento per manutenzione": "This KiwiSDR is down for maintenance", "Hai raggiunto il limite di tempo giornaliero di questo KiwiSDR": "You have reached this KiwiSDR's daily time limit",
     "Il KiwiSDR ha chiuso il collegamento per limite di tempo: premi Ascolta per riprendere": "The KiwiSDR closed the connection because of its time limit: press Listen to resume",
     "Questo KiwiSDR rimanda a un altro indirizzo non valido": "This KiwiSDR redirects to an invalid address", "Questo KiwiSDR rimanda di continuo ad altri indirizzi": "This KiwiSDR keeps redirecting to other addresses",
-    // lingue del parlato
+    // speech languages
     "Italiano": "Italian", "Inglese": "English", "Francese": "French", "Spagnolo": "Spanish", "Tedesco": "German",
-    // gruppi e nomi delle frequenze note
+    // groups and names of the known frequencies
     "Radioamatori": "Amateur radio", "Radiofari": "Beacons", "Segnali orari": "Time signals", "Onde lunghe": "Long wave", "Navi": "Maritime", "Aerei": "Aviation", "Meteo": "Weather", "Militari": "Military",
     "SSTV e immagini": "SSTV and images", "Telegrafia a bassa potenza": "Low-power Morse", "Voce a bassa potenza": "Low-power voice", "Emergenza radioamatori": "Amateur emergency traffic",
     "Radiofari IBP": "IBP beacons", "DK0WCY, avvisi di aurora": "DK0WCY, aurora alerts", "Radiofari russi a una lettera": "Russian letter beacons",
@@ -336,19 +336,19 @@ let ingleseMotore = CoreWords([
     "HFDL Canarie": "HFDL Canaries", "HFDL Bahrein": "HFDL Bahrain", "VOLMET Shannon, voce": "VOLMET Shannon, voice", "VOLMET RAF, voce": "VOLMET RAF, voice", "VOLMET Russia, voce": "VOLMET Russia, voice", "Rotte atlantiche, voce": "North Atlantic routes, voice", "Ricerca e soccorso, voce": "Search and rescue, voice",
     "Fax DWD, Amburgo": "DWD fax, Hamburg", "Fax Northwood, Regno Unito": "Northwood fax, United Kingdom", "Fax Atene": "Athens fax", "Fax Boston": "Boston fax", "RTTY DWD, Amburgo": "DWD RTTY, Hamburg",
     "ALE radioamatori": "ALE amateur radio", "ALE aeronautica USA": "ALE US Air Force", "Aeronautica USA (HFGCS), voce": "US Air Force (HFGCS), voice", "UVB-76, il ronzio russo": "UVB-76, the Russian Buzzer", "STANAG 4285, marina francese": "STANAG 4285, French Navy", "RTTY, marina olandese": "RTTY, Dutch Navy",
-    // Selcall HF e radiofari IBP
+    // HF Selcall and IBP beacons
     "chiamata selettiva letta": "selective call read", "catena di radiofari, passo di dieci secondi riscontrato": "beacon chain, ten-second steps confirmed",
     "chiamata": "call", "prova di canale": "channel test", "fine collegamento": "end of contact", "chiede la posizione": "asks for position", "chiede lo stato della radio": "asks for radio status", "comando di blocco della radio": "radio lock command",
     "chiamata telefonica": "telephone call", "messaggio in codice": "coded message", "posizione in codice": "coded position", "posizione non disponibile": "position not available", "EMERGENZA": "EMERGENCY",
     "Nazioni Unite, New York": "United Nations, New York", "Madera": "Madeira", "Perù": "Peru", "0,1": "0.1",
-    // paesi
+    // countries
     "Italia": "Italy", "Francia": "France", "Regno Unito": "United Kingdom", "Germania": "Germany", "Spagna": "Spain", "Stati Uniti": "United States", "Brasile": "Brazil", "Portogallo": "Portugal", "Svizzera": "Switzerland",
     "Belgio": "Belgium", "Paesi Bassi": "Netherlands", "Lussemburgo": "Luxembourg", "Cechia": "Czechia", "Slovacchia": "Slovakia", "Polonia": "Poland", "Ungheria": "Hungary", "Croazia": "Croatia",
     "Macedonia del Nord": "North Macedonia", "Grecia": "Greece", "Turchia": "Turkey", "Ucraina": "Ukraine", "Bielorussia": "Belarus", "Lituania": "Lithuania", "Lettonia": "Latvia", "Finlandia": "Finland",
     "Svezia": "Sweden", "Norvegia": "Norway", "Danimarca": "Denmark", "Irlanda": "Ireland", "Islanda": "Iceland", "Vaticano": "Vatican", "Cipro": "Cyprus", "Israele": "Israel", "Giappone": "Japan",
     "Nuova Zelanda": "New Zealand", "Sudafrica": "South Africa", "Marocco": "Morocco", "Egitto": "Egypt",
-    // modi nuovi
-    // onde lunghe
+    // new modes
+    // longwave
     "codice orario": "time code", "ora legale": "daylight saving time", "ora solare": "standard time", "anomalia al trasmettitore": "transmitter fault", "cambio d'ora alla fine dell'ora": "clock change at the end of the hour", "cambio d'ora entro un'ora": "clock change within an hour", "secondo intercalare alla fine dell'ora": "leap second at the end of the hour", "secondo intercalare a fine mese": "leap second at the end of the month", "domani festivo": "public holiday tomorrow", "oggi festivo": "public holiday today", "ora legale negli USA": "daylight saving time in the USA", "ora solare negli USA": "standard time in the USA", "oggi negli USA comincia l'ora legale": "daylight saving time starts today in the USA", "oggi negli USA finisce l'ora legale": "daylight saving time ends today in the USA", "telecomando di rete, somma di controllo corretta": "power-grid remote control, correct checksum", "ora trasmessa, ora legale": "broadcast time, daylight saving", "ora trasmessa, ora solare": "broadcast time, standard time", "telegramma": "telegram",
     "Telegrafia": "Morse", "Immagini": "Pictures", "MT63 e Throb": "MT63 and Throb", "PSK con correzione": "PSK with error correction", "Telescrivente": "Teleprinter", "codice di correzione riscontrato": "error-correcting code confirmed", "coppie di toni a tempo": "timed tone pairs",
     "indirizzi letti": "addresses read", "testo letto": "text read", "voce decodificata": "voice decoded", "Segnale orario": "Time signal", "FSK a metà": "Half-heard FSK", "Slot machine": "Slot machine", "OFDM a 17 portanti, voce digitale": "17-carrier OFDM, digital voice", "OFDM a 21 portanti, voce digitale": "21-carrier OFDM, digital voice", "OFDM a 31 portanti, voce digitale": "31-carrier OFDM, digital voice", "trama di 287 simboli a 2400 baud, contenuto non leggibile": "287-symbol frame at 2400 baud, content not readable", "trama di 213,3 ms a 1200 baud, contenuto non leggibile": "213.3 ms frame at 1200 baud, content not readable", "17 portanti a 50 baud, voce digitale": "17 carriers at 50 baud, digital voice", "portanti ogni 120 Hz a 100 baud, contenuto non leggibile": "carriers every 120 Hz at 100 baud, content not readable", "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile": "12 carriers every 200 Hz at 120 baud, usually encrypted: content not readable", "compressione sconosciuta": "unknown compression", "dati compressi o binari, CRC corretto": "compressed or binary data, CRC correct", "pacchetti letti, CRC corretto": "packets read, CRC correct", "blocchi da 3 caratteri ogni 450 ms": "3-character blocks every 450 ms", "8 fasi, codice non riconosciuto: contenuto non leggibile": "8 phases, code not recognised: content not readable", "segnale debole: contenuto non leggibile": "weak signal: content not readable", "ora campione dal Canada": "standard time from Canada", "CHU, codice orario letto": "CHU, time code read", "chiamata selettiva aeronautica": "aeronautical selective calling", "un impulso al secondo": "one tick per second", "un impulso al secondo, come WWV e BPM": "one tick per second, like WWV and BPM", "un impulso al secondo, come WWVH": "one tick per second, like WWVH", "un impulso al secondo, come CHU": "one tick per second, like CHU", "un impulso al secondo, come RWM": "one tick per second, like RWM", "chiamata selettiva": "selective call", "soccorso": "distress", "radiofaro IBP": "IBP beacon", "marina militare giapponese, cifrata": "Japanese Navy, encrypted", "ottetti ASCII": "ASCII octets", "segnale debole": "weak signal", "voce digitale: non leggibile": "digital voice: not readable", "2400 bit/s, voce digitale": "2400 bit/s, digital voice", "telescrivente a 5 bit": "5-bit teleprinter", "a riposo": "idle", "flusso senza caratteri riconoscibili, probabilmente cifrato": "no recognisable characters, probably encrypted",
@@ -374,7 +374,7 @@ let ingleseMotore = CoreWords([
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),
     ("Non riesco a salvare lo spezzone: (.+)", "Cannot save the clip: $1"),
-    // Selcall HF e radiofari IBP
+    // HF Selcall and IBP beacons
     ("([A-Z0-9]+) (.+), sentito a 100 W", "$1 $2, heard at 100 W"), ("([A-Z0-9]+) (.+), sentito fino a (.+) W", "$1 $2, heard down to $3 W"),
     ("A tutti \\((\\d+)\\) da (\\d+), (.+)", "To all ($1) from $2, $3"), ("Al gruppo (\\d+) da (\\d+), (.+)", "To group $1 from $2, $3"), ("A (\\d+) da (\\d+), (.+)", "To $1 from $2, $3"),
     ("chiamata telefonica al numero (.+)", "telephone call to number $1"), ("messaggio: (.*)", "message: $1"), ("comando (\\d+) non noto", "unknown command $1"), ("EMERGENZA, (.+)", "EMERGENCY, $1"),
@@ -392,7 +392,7 @@ let ingleseMotore = CoreWords([
     ("(\\d+) bit/s, intercalatore lungo, (.+)", "$1 bit/s, long interleaving, $2"),
     ("(\\d+) bit/s, intercalatore corto, (.+)", "$1 bit/s, short interleaving, $2"),
     ("ASCII a (\\d) bit", "$1-bit ASCII"),
-    // onde lunghe
+    // longwave
     ("telegramma, indirizzo (.+)", "telegram, address $1"), ("radiofaro di navigazione, nota a (.+) Hz, ogni (.+) s", "navigation beacon, $1 Hz tone, every $2 s"), ("radiofaro ([A-Z0-9]+)", "beacon $1"),
     ("(\\d+) baud, usata dalle stazioni navali VLF \\(cifrate\\) e dal DGPS", "$1 baud, used by naval VLF stations (encrypted) and by DGPS"), ("correzioni GPS, (\\d+) baud, parità corretta", "GPS corrections, $1 baud, correct parity"),
     ("correzioni GPS per la navigazione, (\\d+) baud", "GPS corrections for navigation, $1 baud"), ("((?:ora|oggi|domani|cambio|secondo|anomalia)[^,]*), (.+)", "$1, $2"),

@@ -1,7 +1,7 @@
 import Foundation
 import Accelerate
 
-/// Parti comuni ai modi lenti (WSPR, JT65, JT9): memoria audio e posti dove il sincronismo emerge.
+/// Parts shared by the slow modes (WSPR, JT65, JT9): audio memory and places where the sync emerges.
 class SlowReader {
     let m: SyncMode, search: SyncSearch, tail: Int
     private(set) var buf: [Float] = [], base = 0
@@ -11,7 +11,7 @@ class SlowReader {
     init(_ name: String, weak: Float) {
         m = SyncMode.all.first { $0.name == name }!; search = SyncSearch(m); search.weakLimit = weak; tail = Int(6 * FS)
     }
-    /// Restituisce ciò che trova il sincronismo da solo; `read` riceve i posti da provare, dal più forte.
+    /// Returns what the sync finds on its own; `read` receives the places to try, strongest first.
     func push(_ x: [Float], _ read: (SyncSearch.Found) -> Bool) -> [SyncSearch.Found] {
         buf += x
         let keep = dur + tail
@@ -21,14 +21,14 @@ class SlowReader {
         var got: [SyncSearch.Found] = []
         for w in search.weak {
             if got.contains(where: { abs($0.f - w.f) < 0.8 * m.width && abs($0.end - w.end) < 5 }) { continue }
-            // lo stesso posto torna a ogni passo: si riprova solo se il sincronismo è cresciuto
+            // the same place returns at every step: it is retried only if the sync has grown
             if tried.contains(where: { abs($0.f - w.f) < 1.1 * m.spacing && abs($0.end - w.end) < 1.1 * m.sym && w.score < $0.score + 0.01 }) { continue }
             tried.append((w.f, w.end, w.score))
             if read(w) { got.append(w) }
         }
         return found
     }
-    /// Banda base attorno a `f`, con `lead` secondi in più prima e dopo. Campioni a FS/step.
+    /// Baseband around `f`, with `lead` extra seconds before and after. Samples at FS/step.
     func cut(_ f: Double, from: Double, seconds: Double, step: Int, win: [Float]) -> [C] {
         let a = Int(from * FS) - base - win.count / 2, n = Int(seconds * FS) + win.count
         var x = [Float](repeating: 0, count: n)
@@ -38,7 +38,7 @@ class SlowReader {
 }
 
 enum Slow {
-    /// Prova che non dipende dal codice: se i toni sono quelli giusti, `n` simboli vicini si sommano in fase (1); con toni inventati no (1/n).
+    /// Proof that does not depend on the code: if the tones are the right ones, `n` neighbouring symbols add up in phase (1); with invented tones they do not (1/n).
     static func coherence(_ c: [C], _ n: Int) -> Float {
         var a: Float = 0, b: Float = 1e-20, k = 0
         while k + n <= c.count { var s = C(); for j in k..<k + n { s = s + c[j]; b += c[j].mag2 }; a += s.mag2; k += n }
@@ -46,12 +46,12 @@ enum Slow {
     }
 }
 
-/// WSPR: 50 bit in 110 secondi. Il codice non ha un CRC, quindi si accetta solo ciò che spiega bene tutti i simboli.
+/// WSPR: 50 bits in 110 seconds. The code has no CRC, so only what explains all the symbols well is accepted.
 final class WsprDecoder: SlowReader {
     private static let order = Conv.order(162), rate = 100.0
-    private var heard: [Int: String] = [:]                       // nominativi composti, per codice
+    private var heard: [Int: String] = [:]                       // compound callsigns, by code
     private var told: [(String, Double)] = []
-    private var nextID = 5_000_001            // ogni modo ha i suoi numeri: l'interfaccia li mette in un solo elenco
+    private var nextID = 5_000_001            // each mode has its own numbers: the interface puts them in a single list
     init() { super.init("WSPR", weak: 0.572) }
 
     func push(_ x: [Float]) -> (found: [SyncSearch.Found], read: [Reading]) {
@@ -69,7 +69,7 @@ final class WsprDecoder: SlowReader {
         let T = m.sym * Self.rate, lead = 2.0, t0 = w.end - Double(m.nsym) * m.sym, len = Int(T)
         let z = cut(w.f + 1.5 * m.spacing, from: t0 - lead, seconds: Double(m.nsym) * m.sym + 2 * lead, step: 80, win: hann(120).map { $0 / 60 })
         guard z.count > Int(Double(m.nsym) * T) else { return nil }
-        // toni di ogni simbolo, con scarto `df` e deriva `dr` (Hz da un capo all'altro)
+        // tones of each symbol, with offset `df` and drift `dr` (Hz from one end to the other)
         func symbols(_ dt: Int, _ df: Double, _ dr: Double) -> [[C]] {
             var ph = 0.0
             return (0..<m.nsym).map { k in
@@ -80,7 +80,7 @@ final class WsprDecoder: SlowReader {
                     let a = -2 * Double.pi * ((Double(t) - 1.5) * m.spacing + f) / Self.rate, d = C(re: Float(cos(a)), im: Float(sin(a)))
                     var r = C(re: 1, im: 0), s = C()
                     for i in 0..<len { s = s + z[at + i] * r; r = r * d }
-                    // da un simbolo all'altro resta solo la fase dovuta allo scarto e al mezzo passo dei toni
+                    // from one symbol to the next only the phase due to the offset and to the half tone step remains
                     let p = -2 * Double.pi * (ph + (Double(t) - 1.5) * Double(k)); o[t] = s * C(re: Float(cos(p)), im: Float(sin(p)))
                 }
                 ph += f * m.sym
@@ -109,15 +109,15 @@ final class WsprDecoder: SlowReader {
             var tone = [Int](repeating: 0, count: 162); for (i, p) in Self.order.enumerated() { tone[p] = SyncMode.wspr[p] + 2 * Int(code[i]) }
             var sg: Float = 0, no: Float = 1e-20
             for k in 0..<162 { sg += s[k][tone[k]].mag2; no += s[k][tone[k] ^ 2].mag2 }
-            // quota dell'energia nel tono giusto fra i due possibili: a caso, con il percorso migliore, resta bassa
+            // share of the energy in the right tone of the two possible: by chance, with the best path, it stays low
             let share = sg / (sg + no)
             let right = (0..<162).map { s[$0][tone[$0]] }, c = Slow.coherence(right, 7) + Slow.coherence(right, 3) + d.fit
-            // il sincronismo misura la forza del segnale per conto suo: se i dati sembrano molto più netti, è un falso allineamento
+            // the sync measures the signal strength on its own: if the data look much clearer, it is a false alignment
             let force = max(0, 2 * share - 1) / max(1 - share, 1e-6), even = best.0 > 0.72 * force / (force + 4)
             let fs = 4 * best.0 / max(1 - best.0, 1e-6), low = share < 0.92 * (fs + 1) / (fs + 2)
-            // col fading la fase non tiene: allora serve un codice quasi perfetto, e nessun vicino forte che possa sbavare fin qui
+            // with fading the phase does not hold: then an almost perfect code is needed, and no strong neighbour that could splatter this far
             guard even, !low, c > 1.87 || (d.fit > 0.86 && share > 0.80 && !crowded(z, best, T, len, 1.5 * sg)), let l = text(d.bits) else { continue }
-            // le stazioni WSPR stanno fra 1400 e 1600 Hz: altrove si crede solo a un segnale netto
+            // WSPR stations sit between 1400 and 1600 Hz: elsewhere only a clear signal is believed
             let hz = w.f + 1.5 * m.spacing + best.2; guard (1380...1620).contains(hz) || c > 2 || d.fit > 0.92 else { continue }
             let snr = 10 * log10(max(Double(sg / no) - 1, 0.01)) - 10 * log10(2500 / m.spacing)
             defer { nextID += 1 }
@@ -127,7 +127,7 @@ final class WsprDecoder: SlowReader {
         }
         return nil
     }
-    /// Vero se lì accanto (±15 Hz) c'è una stazione più forte.
+    /// True if there is a stronger station right next to it (±15 Hz).
     private func crowded(_ z: [C], _ b: (Float, Int, Double, Double), _ T: Double, _ len: Int, _ limit: Float) -> Bool {
         for q in stride(from: -10.0, through: 10, by: 1) where abs(q) > 2.4 {
             let a = -2 * Double.pi * (q * m.spacing + b.2) / Self.rate, d = C(re: Float(cos(a)), im: Float(sin(a))); var p: Float = 0
@@ -139,7 +139,7 @@ final class WsprDecoder: SlowReader {
         }
         return false
     }
-    /// Bit morbidi, sommando in fase `g` simboli alla volta.
+    /// Soft bits, summing `g` symbols at a time in phase.
     private static func soft(_ s: [[C]], _ g: Int) -> [Float] {
         var o = [Float](repeating: 0, count: 162), k = 0
         while k < 162 {
@@ -154,7 +154,7 @@ final class WsprDecoder: SlowReader {
         return o
     }
 
-    // MARK: testo
+    // MARK: text
 
     private static let an = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ ")
     private func text(_ b: [UInt8]) -> (text: String, call: String?, grid: String?, dbm: Int)? {
@@ -164,7 +164,7 @@ final class WsprDecoder: SlowReader {
         for i in [5, 4, 3] { c[i] = Self.an[n % 27 + 10]; n /= 27 }
         c[2] = Self.an[n % 10]; n /= 10; c[1] = Self.an[n % 36]; n /= 36
         guard n < 37 else { return nil }; c[0] = Self.an[n]
-        if p < 0 {              // locatore a sei lettere, nominativo ridotto a un codice
+        if p < 0 {              // six-letter locator, callsign reduced to a code
             let q = String([c[5], c[0], c[1], c[2], c[3], c[4]]), dbm = -(p + 1), l = Array(q)
             guard Self.power(dbm), l[0] >= "A", l[0] <= "R", l[1] >= "A", l[1] <= "R", l[2].isNumber, l[3].isNumber, l[4] >= "A", l[4] <= "X", l[5] >= "A", l[5] <= "X" else { return nil }
             let who = heard[g]; return ("\(who.map { "<\($0)>" } ?? "<…>") \(q) \(dbm)", who, q, dbm)
@@ -179,7 +179,7 @@ final class WsprDecoder: SlowReader {
             heard[Self.hash(call)] = call
             return ("\(call) \(q) \(p)", call, q, p)
         }
-        // nominativo con prefisso o suffisso
+        // callsign with prefix or suffix
         let u = p % 10, add = u > 7 ? u - 7 : u > 3 ? u - 3 : u, dbm = p - add
         guard Self.power(dbm), SpokenCalls.valid(call) else { return nil }
         var x = g + 32768 * (add - 1); let full: String
@@ -198,7 +198,7 @@ final class WsprDecoder: SlowReader {
     }
     private static func power(_ d: Int) -> Bool { d >= 0 && d <= 60 && [0, 3, 7].contains(d % 10) }
 
-    /// Codice a 15 bit del nominativo: la funzione «lookup3» di Bob Jenkins, di pubblico dominio.
+    /// 15-bit code of the callsign: Bob Jenkins's public domain "lookup3" function.
     static func hash(_ s: String) -> Int {
         let k = Array(s.utf8); func rot(_ x: UInt32, _ n: UInt32) -> UInt32 { x << n | x >> (32 - n) }
         var a = 0xdeadbeef &+ UInt32(k.count) &+ 146, b = a, c = a, i = 0
@@ -214,7 +214,7 @@ final class WsprDecoder: SlowReader {
         return Int(c & 32767)
     }
 
-    // MARK: scrittura, per i segnali di prova
+    // MARK: writing, for the test signals
     static func encode(_ call: String, _ grid: String, _ dbm: Int) -> [Int] {
         var c = Array(call); if !c[2].isNumber { c.insert(" ", at: 0) }; while c.count < 6 { c.append(" ") }
         let x = c.map { an.firstIndex(of: $0)! }, g = Array(grid).map { Int($0.asciiValue!) }
@@ -227,7 +227,7 @@ final class WsprDecoder: SlowReader {
     }
 }
 
-/// Misure interne stampate dal banco con --misure.
+/// Internal measurements printed by the bench with --misure.
 enum Tune {
     nonisolated(unsafe) static var on = false
     static func note(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }

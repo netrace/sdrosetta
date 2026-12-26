@@ -3,7 +3,7 @@ import AVFoundation
 import CWCore
 import Accelerate
 
-// Generatore casuale riproducibile
+// Reproducible random generator
 struct RNG { var s: UInt64
     mutating func u() -> Double { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Double(s >> 11) / 9007199254740992 }
     mutating func g() -> Double { (-2 * log(max(u(), 1e-300))).squareRoot() * cos(2 * .pi * u()) }
@@ -14,14 +14,14 @@ struct Scenario {
     var name: String, wpm = 20.0, snr = 10.0, jitter = 0.0, tone = 650.0
     var qsb = 0.0, qsbHz = 0.2, qrn = 0.0, crash = false, carrier = 0.0, qrm = 0.0, qrmHz = 120.0
     var drift = 0.0, agc = false, wpm2: Double? = nil, filter = false, dahRatio = 3.0, lock = false
-    var band: (Double, Double)? = nil      // filtro ripido della radio (Hz)
+    var band: (Double, Double)? = nil      // the radio's steep filter (Hz)
 }
 let sr = 48000.0
 let args = CommandLine.arguments
 let trace = args.contains("--trace")
 
 func key(_ text: String, _ sc: Scenario, _ rng: inout RNG, lead: Double) -> [Double] {
-    // sequenza di (acceso, durata)
+    // sequence of (on, duration)
     var env = [Double](repeating: 0, count: Int(lead * sr))
     let chars = Array(text)
     for (ci, c) in chars.enumerated() {
@@ -39,7 +39,7 @@ func key(_ text: String, _ sc: Scenario, _ rng: inout RNG, lead: Double) -> [Dou
         add(false, 3 * u)
     }
     env += [Double](repeating: 0, count: Int(1.5 * sr))
-    // fronti da 5 ms
+    // 5 ms edges
     let r = Int(0.005 * sr); var acc = 0.0; var out = env
     for i in env.indices { acc += env[i] - (i >= r ? env[i - r] : 0); out[i] = acc / Double(r) }
     return out
@@ -49,7 +49,7 @@ func synth(_ text: String, _ sc: Scenario, seed: UInt64) -> [Float] {
     var rng = RNG(s: seed &* 0x9E3779B97F4A7C15 | 1)
     for _ in 0..<10 { _ = rng.u() }
     let env = key(text, sc, &rng, lead: 1.0)
-    let sigma = 0.05                                  // rumore bianco su 24 kHz
+    let sigma = 0.05                                  // white noise over 24 kHz
     let n2500 = sigma * sigma * 2500 / (sr / 2)
     let A = (2 * n2500 * pow(10, sc.snr / 10)).squareRoot()
     var qrmEnv: [Double] = []
@@ -60,7 +60,7 @@ func synth(_ text: String, _ sc: Scenario, seed: UInt64) -> [Float] {
     var out = [Float](repeating: 0, count: env.count)
     var ph = 0.0, ph2 = 0.0, crashLeft = 0, crashAmp = 0.0, imp = 0.0, gain = 1.0
     let ph0 = rng.u() * 6.28
-    // filtro radio: due biquad passa-banda in cascata
+    // radio filter: two cascaded band-pass biquads
     let f0 = 650.0, Q = 1.6, w0 = 2 * Double.pi * f0 / sr, al = sin(w0) / (2 * Q)
     var z = [Double](repeating: 0, count: 8)
     func bp(_ x: Double, _ o: Int) -> Double {
@@ -94,7 +94,7 @@ func synth(_ text: String, _ sc: Scenario, seed: UInt64) -> [Float] {
         out[i] = Float(x)
     }
     if let (lo, hi) = sc.band {
-        // FIR ripido (bordi ~60 Hz, ~-75 dB fuori banda) + fruscio della scheda audio
+        // steep FIR (edges ~60 Hz, ~-75 dB out of band) + sound card hiss
         let n = 4801, c = n / 2
         let h = (0..<n).map { k -> Float in
             let t = Double(k - c), w = 0.42 - 0.5 * cos(2 * .pi * Double(k) / Double(n - 1)) + 0.08 * cos(4 * .pi * Double(k) / Double(n - 1))
@@ -132,7 +132,7 @@ func decode(_ x: [Float], _ rate: Double, windows: [Double] = [36], lock: Double
 }
 
 if args.count > 1, !args[1].hasPrefix("-") {
-    // decodifica un file audio
+    // decodes an audio file
     let f = try AVAudioFile(forReading: URL(fileURLWithPath: args[1]))
     guard f.length > 0 else { print("File audio vuoto"); exit(1) }
     let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length))!
@@ -161,7 +161,7 @@ if args.contains("--wav") {
     exit(0)
 }
 if args.contains("--long") {
-    // sessione lunga: stazioni diverse per tono/velocità, separate da silenzi, in un solo decodificatore
+    // long session: stations of different tone/speed, separated by silences, in a single decoder
     let d = CWDecoder(sampleRate: sr); var got = ""; d.onText = { got += $0 }
     var errs: [Double] = []; let t0 = Date(); var secs = 0.0, worst = 0.0
     for k in 0..<24 {
@@ -208,7 +208,7 @@ let seeds = args.contains("--full") ? 9 : 3
 let t0 = Date()
 let workers = trace ? 1 : max(1, ProcessInfo.processInfo.activeProcessorCount - 2)
 
-/// Esegue i lavori in parallelo lasciando due core liberi; i risultati restano in ordine.
+/// Runs the jobs in parallel leaving two cores free; the results stay in order.
 func parallel<R>(_ n: Int, _ f: @escaping (Int) -> R) -> [R] {
     var out = [R?](repeating: nil, count: n); let lock = NSLock()
     let q = OperationQueue(); q.maxConcurrentOperationCount = workers
@@ -240,7 +240,7 @@ for (i, sc) in scenarios.enumerated() {
     say(line + detail)
 }
 say("Errore medio " + tot.map { String(format: "%.2f%%", $0 / Double(scenarios.count) * 100) }.joined(separator: "  "))
-// falsi positivi: nessun segnale CW
+// false positives: no CW signal
 let noise = [("solo rumore", Scenario(name: "", snr: -80)), ("rumore, filtro 250-650", Scenario(name: "", snr: -80, band: (250, 650))), ("rumore, filtro 150", Scenario(name: "", snr: -80, band: (420, 580))), ("rumore+QRN+scariche", Scenario(name: "", snr: -80, qrn: 10, crash: true))]
 let ghosts = parallel(16) { j -> String in
     decode(synth(texts[1], noise[j / 4].1, seed: UInt64(100 + j)), sr).0

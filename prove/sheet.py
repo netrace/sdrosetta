@@ -1,4 +1,4 @@
-# una riga per registrazione: tempo in orizzontale, 0-3400 Hz in verticale
+# one row per recording: time horizontally, 0-3400 Hz vertically
 import sys,math
 from concurrent.futures import ProcessPoolExecutor
 from sp import load,png,fft

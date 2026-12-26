@@ -1,21 +1,21 @@
 import Foundation
 import Accelerate
 
-/// Chiamata selettiva HF (CCIR 493-4): la usano reti di soccorso, ONG e viaggiatori australiani con radio Codan, Barrett e simili.
-/// Stessi caratteri del DSC, 100 baud e 170 Hz, ma indirizzi di 4 o 6 cifre e nessun controllo sull'insieme.
-/// Formato: scheda «UN open 6-digit selcall» pubblicata da HFLINK. Lavora di continuo: una chiamata corta dura sei secondi.
+/// HF selective calling (CCIR 493-4): used by relief networks, NGOs and Australian travellers with Codan, Barrett and similar radios.
+/// Same characters as DSC, 100 baud and 170 Hz, but addresses of 4 or 6 digits and no check on the whole.
+/// Format: the "UN open 6-digit selcall" sheet published by HFLINK. Works continuously: a short call lasts six seconds.
 final class SelcallHf {
     struct Call: Equatable { var text = "", from = "", to = "", detail = "", checked = true }
 
-    /// Ogni carattere torna 5 posti dopo; nei posti pari la prima copia, nei dispari la seconda.
-    /// Qui le 12 parole che precedono il messaggio: 125 e, alternato, il conto alla rovescia da 109 a 104.
+    /// Each character returns 5 places later; even places hold the first copy, odd ones the second.
+    /// Here the 12 words that precede the message: 125 and, alternating, the countdown from 109 to 104.
     private static let phasing: [Float] = (0..<6).flatMap { Dsc.words[125] + Dsc.words[109 - $0] }
-    private static let hop = 10, bitHop = 8, lowBin = 12, bins = 200, shiftBins = 11      // 512 punti: 15,6 Hz per riga
+    private static let hop = 10, bitHop = 8, lowBin = 12, bins = 200, shiftBins = 11      // 512 points: 15.6 Hz per line
     private static let head = 120 * bitHop
     private let spec = Spec(512)
-    private var tail: [Float] = [], mags: [Float] = [], first = 0, searched = 0      // `first`: numero assoluto della prima colonna in `mags`
+    private var tail: [Float] = [], mags: [Float] = [], first = 0, searched = 0      // `first`: absolute number of the first column in `mags`
     private var origin: Double?, waiting: [(q: Float, at: Int, bin: Int)] = [], told: [(text: String, at: Int)] = [], count = 0
-    private(set) var heard = (at: -99.0, freq: 0.0)            // ultima chiamata letta
+    private(set) var heard = (at: -99.0, freq: 0.0)            // last call read
 
     func push(_ x: [Float], now: Double) -> [Reading] {
         if origin == nil { origin = now - Double(x.count) / FS }
@@ -30,10 +30,10 @@ final class SelcallHf {
         var out: [Reading] = []
         let have = first + mags.count / Self.bins
         waiting.removeAll { w in
-            // le parole vicine si somigliano: prima di credere a un aggancio si aspetta che non ne arrivi uno migliore
+            // neighbouring words look alike: before trusting a lock, wait in case a better one arrives
             guard searched > w.at + 900 else { return false }
             switch read(w, have) {
-            case nil: return have - w.at < 1200 * Self.bitHop       // il messaggio continua, ma non all'infinito
+            case nil: return have - w.at < 1200 * Self.bitHop       // the message continues, but not forever
                 ? false : true
             case .some(nil): return true
             case .some(.some(let c)):
@@ -44,7 +44,7 @@ final class SelcallHf {
                 r.detail = c.0.detail; r.checked = c.0.checked; count += 1; heard = (now, f); out.append(r); return true
             }
         }
-        // bastano gli ultimi secondi, più ciò che serve ai messaggi in attesa
+        // the last seconds are enough, plus what the pending messages need
         let keep = min(searched, waiting.map(\.at).min() ?? Int.max) - 8
         if keep > first { mags.removeFirst((keep - first) * Self.bins); first = keep }
         return out
@@ -74,12 +74,12 @@ final class SelcallHf {
     }
 
     private static let ends = [117, 119, 122, 127]
-    /// nil: manca ancora un pezzo; .some(nil): non è una chiamata.
+    /// nil: a piece is still missing; .some(nil): it is not a call.
     private func read(_ w: (q: Float, at: Int, bin: Int), _ have: Int) -> (Call, Int)?? {
         let pol: Float = w.q > 0 ? 1 : -1
         func word(_ i: Int) -> [Float]? {
             let a = w.at + i * 10 * Self.bitHop; guard a + 9 * Self.bitHop < have else { return nil }
-            // pesata con la forza: fra due copie conta di più quella arrivata fuori dall'evanescenza
+            // weighted by strength: of two copies the one that arrived outside the fade counts more
             var v = [Float](repeating: 0, count: 10), e: Float = 1e-12
             for j in 0..<10 { let k = (a + j * Self.bitHop - first) * Self.bins + w.bin; let p = mags[k], q = mags[k + Self.shiftBins]; v[j] = pol * (q - p) / max(p + q, 1e-12); e += p + q }
             return v + [e * e]
@@ -93,15 +93,15 @@ final class SelcallHf {
             for k in 0..<128 { var q: Float = 0; for j in 0..<10 { q += v[j] * Dsc.words[k][j] }; if q > top.0 { second = top.0; top = (q, k) } else if q > second { second = q } }
             return (top.1, top.0 - second)
         }
-        /// Le due copie, lette ciascuna per conto suo, sono caratteri validi e diversi.
+        /// The two copies, each read on its own, are valid and different characters.
         func clash(_ a: [Float], _ b: [Float]) -> Bool { let x = best(sum(a)), y = best(sum(b)); return x.v != y.v && min(x.margin, y.margin) > 1.6 && max(a[10], b[10]) < 9 * min(a[10], b[10]) }
         var msg: [Int] = [], margin: [Float] = [], doubt = false
         for i in 0..<52 {
-            // la fine sono tre caratteri uguali: del secondo e del terzo arriva una copia sola
+            // the end is three identical characters: only one copy of the second and third arrives
             guard let a = word(12 + 2 * i), let b = word(17 + 2 * i), let c = word(14 + 2 * i), let d = word(16 + 2 * i) else { return nil }
             let s = best(sum(a, b))
             if i >= 6, Self.ends.contains(s.v), best(sum(c, d)).v == s.v {
-                // rivelatore di fine: anche l'ultima copia deve somigliargli
+                // end detector: the last copy must look like it too
                 let last = best(sum(a, b, c, d))
                 guard last.v == s.v else { return .some(nil) }
                 if Tune.on { Tune.note("selcall \(msg) fine \(s.v) margine \(margin.min() ?? 0) aggancio \(w.q)") }
@@ -121,23 +121,23 @@ final class SelcallHf {
         return Int((10 * log10(max(0.05, hi / lo - 1) * 100 / 2500)).rounded())
     }
 
-    // MARK: significato
+    // MARK: meaning
 
     private static let formats: Set<Int> = [120, 123, 125, 126], categories = [100: "", 106: "servizio", 108: "sicurezza", 110: "urgenza", 112: "soccorso"]
-    /// Indicatore, due o tre coppie di cifre, categoria.
+    /// Specifier, two or three pairs of digits, category.
     private static func opening(_ m: [Int]) -> Bool {
         guard m.count >= 5, formats.contains(m[0]), m[1] < 100, m[2] < 100 else { return false }
         return categories[m[3]] != nil && m[4] < 100 || m[3] < 100 && categories[m[4]] != nil
     }
     private static func digits(_ a: ArraySlice<Int>) -> String { a.map { String(format: "%02d", $0) }.joined() }
 
-    /// `m`: dall'indicatore all'ultimo carattere prima della chiusura `end`.
+    /// `m`: from the specifier to the last character before the closing `end`.
     static func parse(_ m: [Int], end: Int) -> Call? {
         guard opening(m) else { return nil }
         let n = m[3] < 100 ? 3 : 2, to = digits(m[1...n]), rest = Array(m[(n + 2)...]), k = rest.prefix { $0 < 100 }.count
         guard k == 2 || k == 3 else { return nil }
         var c = Call(from: digits(rest[0..<k]), to: to), d = Array(rest[k...])
-        // un indirizzo tutto a zeri nella parte finale vale per molti
+        // an address all zeros in the final part stands for many
         let whom = to.hasSuffix("000") ? "A tutti (\(to))" : to.hasSuffix("00") ? "Al gruppo \(to)" : "A \(to)"
         var what: String
         switch d.first {
@@ -157,7 +157,7 @@ final class SelcallHf {
             let plain = d.count >= 1 && d.allSatisfy { $0 >= 32 && $0 < 127 } && d.filter { $0 == 32 || $0 >= 48 && $0 <= 57 || $0 >= 65 && $0 <= 90 || $0 >= 97 && $0 <= 122 }.count * 4 >= d.count * 3
             what = plain ? "messaggio: " + String(decoding: d.map { UInt8($0) }, as: UTF8.self) : "messaggio in codice"
         case 121 where d.count > 1 && d[1] == 110:
-            // variante Codan: cifre come nel DSC, ma il quadrante non è affidabile
+            // Codan variant: digits as in DSC, but the quadrant is not reliable
             what = "posizione"
             let s = digits(d[2...].prefix(7).prefix { $0 < 100 }), v = { (a: Int, b: Int) in Int(s.dropFirst(a).prefix(b))! }
             if s.count == 14, v(1, 2) <= 90, v(3, 2) < 60, v(5, 3) <= 180, v(8, 2) < 60, v(10, 2) < 24, v(12, 2) < 60 {
@@ -172,24 +172,24 @@ final class SelcallHf {
         if what.hasPrefix("EMERGENZA") { c.detail = "soccorso" }
         c.text = "\(whom) da \(c.from), \(what)"; return c
     }
-    /// Stato, quattro coppie di latitudine, quattro di longitudine, controllo.
+    /// Status, four latitude pairs, four longitude pairs, check.
     private static func position(_ d: [Int]) -> String? {
         guard d.count >= 10 else { return nil }
-        let sum = d[1...8].reduce(0, ^); guard d[9] == sum || d[9] == sum ^ d[0] else { return nil }      // le due versioni della scheda: con o senza lo stato
+        let sum = d[1...8].reduce(0, ^); guard d[9] == sum || d[9] == sum ^ d[0] else { return nil }      // the two versions of the sheet: with or without the status
         if d[0] & 0x30 != 0 { return "posizione non disponibile" }
         guard d[1...8].allSatisfy({ $0 < 100 }) else { return nil }
-        let a = Int(digits(d[1...4]))!, o = Int(digits(d[5...8]))!          // gradi, minuti e millesimi
+        let a = Int(digits(d[1...4]))!, o = Int(digits(d[5...8]))!          // degrees, minutes and thousandths
         guard a / 100_000 <= 90, a % 100_000 < 60_000, o / 100_000 <= 180, o % 100_000 < 60_000 else { return nil }
         func show(_ v: Int, _ w: Int) -> String { String(format: "%0\(w)d°%02d,%03d′", v / 100_000, v % 100_000 / 1000, v % 1000) }
         return "posizione \(show(a, 2))\(d[0] & 1 == 1 ? "N" : "S") \(show(o, 3))\(d[0] & 2 == 2 ? "E" : "W")"
     }
 
-    // MARK: scrittura, per i segnali di prova
-    /// `m`: dall'indicatore all'ultimo carattere prima della chiusura.
+    // MARK: writing, for the test signals
+    /// `m`: from the specifier to the last character before the closing.
     static func encode(_ m: [Int], end: Int, dots: Int = 200) -> [Bool] {
         let msg = m + [end, end, end], dx = [Int](repeating: 125, count: 6) + msg, rx = [109, 108, 107, 106, 105, 104, m[0], m[0]] + msg
         var b: [Bool] = (0..<dots).map { $0 % 2 == 1 }
-        // si chiude col terzo carattere di fine nella fila di sopra e il primo in quella di sotto
+        // it closes with the third end character in the upper row and the first in the lower one
         for k in 0..<dx.count { for w in [dx[k], rx[k]] { b += Dsc.words[w].map { $0 > 0 } } }
         return b
     }

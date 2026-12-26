@@ -3,7 +3,7 @@ import ModeCore
 
 func copy(_ s: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
 
-/// Titolo di una pagina con i suoi comandi a destra.
+/// Title of a page with its controls on the right.
 struct Header<C: View>: View {
     var title: String, note = ""
     @ViewBuilder var controls: C
@@ -16,7 +16,7 @@ struct Header<C: View>: View {
         }.controlSize(.small).padding(.horizontal, 14).frame(height: 40)
     }
 }
-/// Pagina ancora vuota: dice che cosa ci arriverà.
+/// Page still empty: says what will arrive there.
 struct Empty: View {
     var icon: String, title: String, text: String
     var body: some View {
@@ -28,9 +28,9 @@ struct Empty: View {
     }
 }
 
-// MARK: testi
+// MARK: texts
 
-/// Il testo di un segnale: resta anche quando il segnale non si sente più.
+/// The text of a signal: it stays even when the signal is no longer heard.
 struct TextEntry: Identifiable, Equatable {
     var id: Int, mode: String, hz: Double, kHz: Double?, first: String, last: Double
     var text: String, qso: Qso, hell: HellImage?, certain: Bool
@@ -39,7 +39,7 @@ final class TextBook: ObservableObject {
     @Published private(set) var list: [TextEntry] = []
     func update(_ s: [Signal], kHz: (Double) -> Double?, stamp: (Double) -> String) {
         var l = list
-        // Olivia ha un lettore suo, continuo: vedi `put`
+        // Olivia has its own continuous reader: see `put`
         for g in s where (!g.log.isEmpty || g.hell != nil) && !Self.streamed(g.hit.mode) {
             if let i = l.firstIndex(where: { $0.id == g.id }) {
                 l[i].text = g.log; l[i].qso = g.qso; l[i].hell = g.hell; l[i].last = g.last; l[i].mode = g.hit.mode
@@ -49,7 +49,7 @@ final class TextBook: ObservableObject {
         if l != list { list = l }
     }
     static func streamed(_ mode: String) -> Bool { Streamed.has(mode) }
-    /// Un testo che cresce: stesso `id`, più caratteri.
+    /// A growing text: same `id`, more characters.
     func put(_ r: Reading, kHz: Double?, first: String) {
         var q = Qso(); q.from = r.from; if r.forced { q = Qso.parse(String(r.text.suffix(260))) }
         if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].mode = r.mode; list[i].hz = r.freq; list[i].text = r.text; list[i].qso = q }
@@ -92,7 +92,7 @@ struct TextsPage: View {
         }
     }
 }
-/// Dati letti dal testo: ipotesi, il testo originale è subito sotto.
+/// Data read from the text: guesses, the original text is right below.
 struct QsoLine: View {
     var q: Qso
     private var items: [(String, String)] {
@@ -107,7 +107,7 @@ struct QsoLine: View {
         }
     }
 }
-/// Il Feld Hell si legge a occhio: si mostra il disegno, con la parte più recente in vista.
+/// Feld Hell is read by eye: the drawing is shown, with the latest part in view.
 struct HellView: View {
     var g: HellImage
     private var cg: CGImage? {
@@ -125,7 +125,7 @@ struct HellView: View {
     }
 }
 
-// MARK: voce
+// MARK: voice
 
 struct VoicePage: View {
     @ObservedObject var model: Model
@@ -169,15 +169,15 @@ struct SpeechPicker: View {
     }
 }
 
-// MARK: immagini
+// MARK: images
 
-/// Un'immagine SSTV o fax, anche a metà. Il motore la rimanda con lo stesso `id` e più righe.
+/// An SSTV or fax image, even half done. The engine sends it again with the same `id` and more rows.
 struct Picture: Identifiable, Equatable {
     var id: Int, mode: String, when: String, kHz: Double?
     var width: Int, height: Int, rows: Int, color: Bool, pixels: [UInt8], done: Bool
     static func == (a: Picture, b: Picture) -> Bool { a.id == b.id && a.rows == b.rows && a.done == b.done && a.height == b.height }
 
-    /// Le righe non ancora arrivate restano fuori: non si disegna ciò che non si è ricevuto.
+    /// Rows not yet received stay out: what was not received is not drawn.
     var image: CGImage? {
         let n = color ? 3 : 1, h = min(rows, pixels.count / max(1, width * n))
         guard width > 0, h > 0, let p = CGDataProvider(data: Data(pixels[0..<(width * h * n)]) as CFData) else { return nil }
@@ -187,7 +187,7 @@ struct Picture: Identifiable, Equatable {
 }
 final class ImageBook: ObservableObject {
     @Published private(set) var list: [Picture] = []
-    @Published var picked: Int?          // nil = l'ultima
+    @Published var picked: Int?          // nil = the last one
     @Published var problem: String?
     private(set) var total = 0
     func put(_ p: Picture) {
@@ -242,13 +242,13 @@ struct ImagesPage: View {
     }
 }
 
-// MARK: un segnale
+// MARK: one signal
 
 struct SignalPage: View {
     @ObservedObject var model: Model
     @ObservedObject var desk: Desk
     var id: Int
-    /// Modi che danno un messaggio per riga, nella pagina Messaggi.
+    /// Modes that give one message per row, on the Messages page.
     static func asMessages(_ m: String) -> Bool {
         ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
@@ -285,7 +285,7 @@ struct SignalPage: View {
             if Self.asMessages(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
         }
     }
-    /// Che cosa trasmette di solito qui, se il KiwiSDR è vicino a una frequenza nota.
+    /// What usually transmits here, if the KiwiSDR is near a known frequency.
     private func usually(_ h: Hit) -> String? {
         guard model.onKiwi, let t = model.tuned else { return nil }
         let l = KnownFrequency.near(t.radio(h.center) ?? t.kHz)

@@ -1,5 +1,5 @@
-// Banco di prova: un LLM locale sa leggere i QSO decodificati e ragionare sui segnali ignoti?
-// Uso: ./prova regole | apple | ollama <modello>     (-v mostra ogni caso)
+// Test bench: can a local LLM read decoded QSOs and reason about unknown signals?
+// Usage: ./prova regole | apple | ollama <model>     (-v shows every case)
 import Foundation
 import FoundationModels
 
@@ -10,7 +10,7 @@ struct RNG { var s: UInt64
 
 func opt(_ k: String) -> String? { let a = CommandLine.arguments; return a.firstIndex(of: k).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
 let seed = UInt64(opt("--seme") ?? "42")!, only = opt("--solo")
-// MARK: casi - testi
+// MARK: cases - texts
 let fields = ["from", "to", "name", "qth", "rst"]
 struct TextCase { var kind: String, noise: Int, text: String, truth: [String: String] }
 func textCases() -> [TextCase] {
@@ -29,7 +29,7 @@ func textCases() -> [TextCase] {
         case 2: t = ("discorsivo", "\(b) DE \(a) GM DR OM, MY NAME IS \(n) ES I LIVE IN \(q), UR SIGS ARE \(s) HR, RIG IS 100W TO A DIPOLE. BTU \(b) DE \(a) K", ["from": a, "to": b, "name": n, "qth": q, "rst": s])
         case 3: t = ("contest", "\(b) \(s) 014 014 DE \(a) TU", ["from": a, "to": b, "rst": s])
         case 4: t = ("italiano", "\(b) DE \(a) CIAO CARO, QUI \(n) DA \(q), TI RICEVO \(s), GRAZIE PER LA CHIAMATA 73 \(b) DE \(a) K", ["from": a, "to": b, "name": n, "qth": q, "rst": s])
-        default: t = ("chiusura", "\(b) DE \(a) TNX QSO \(n) 73 ES GD DX \(b) DE \(a) SK", ["from": a, "to": b])   // il nome è del corrispondente: non va dato
+        default: t = ("chiusura", "\(b) DE \(a) TNX QSO \(n) 73 ES GD DX \(b) DE \(a) SK", ["from": a, "to": b])   // the name belongs to the other station: it must not be given
         }
         out.append(TextCase(kind: t.0, noise: noise, text: garble(t.1, noise), truth: t.2))
     } }
@@ -45,7 +45,7 @@ func rules(_ t: String) -> [String: String] {
     o["name"] = top(m("\\b(?:NAME IS|NAME|QUI|OP) ([A-Z]{3,})\\b")); o["qth"] = top(m("\\b(?:QTH|LIVE IN|DA) ([A-Z]{3,})\\b")); o["rst"] = top(m("\\b([1-5][1-9]9)\\b"))
     return o
 }
-/// Le regole tolleranti sono quelle dell'app: compilare insieme a ../Sources/ModeCore/Qso.swift
+/// The tolerant rules are those of the app: compile together with ../Sources/ModeCore/Qso.swift
 func rules2(_ t: String) -> [String: String] {
     let q = Qso.parse(t); return ["from": q.from, "to": q.to, "name": q.name, "qth": q.qth, "rst": q.rst].compactMapValues { $0 }
 }
@@ -56,7 +56,7 @@ name and qth are the name and town of the TRANSMITTING operator only; in "TNX QS
 Characters may be wrong; repeated words help to recover the right one. Copy values from the text in capitals. If a value is not clearly present, use an empty string. Never guess. Random letters contain no facts.
 """
 
-// MARK: casi - modi
+// MARK: cases - modes
 let table = """
 RTTY amatoriale: 2 tones, shift 170 Hz, 45 baud, continuous
 RTTY meteo: 2 tones, shift 450 Hz, 50 baud, continuous
@@ -97,7 +97,7 @@ let modeCases: [ModeCase] = [
     .init(text: "many carriers, about 1130 Hz wide, continuous, on 14236 kHz", want: "FreeDV", tones: 16, a: 0, baud: 0, burst: "c", khz: 14236, width: 1130),
     .init(text: "pulses 25 times per second, more than 10 kHz wide, on 14200 kHz", want: "Radar OTH", tones: 0, a: 0, baud: 25, burst: "p", khz: 14200, width: 12000),
     .init(text: "about 2500 Hz wide, irregular syllables, no fixed baud, on 7150 kHz", want: "Voce SSB", tones: 0, a: 0, baud: 0, burst: "s", khz: 7150, width: 2500),
-    // non in tabella: la risposta giusta è "sconosciuto"
+    // not in the table: the right answer is "sconosciuto" (unknown)
     .init(text: "2 tones, shift about 500 Hz, 36 baud, continuous, on 9120 kHz", want: "sconosciuto", tones: 2, a: 500, baud: 36, burst: "c", khz: 9120, width: 600),
     .init(text: "2 tones, shift about 850 Hz, 75 baud, continuous, on 11150 kHz", want: "sconosciuto", tones: 2, a: 850, baud: 75, burst: "c", khz: 11150, width: 1000),
     .init(text: "33 tones, spacing about 40 Hz, 20 baud, on 12200 kHz", want: "sconosciuto", tones: 33, a: 40, baud: 20, burst: "", khz: 12200, width: 1300),
@@ -129,13 +129,13 @@ You identify HF radio signals from measurements. Use ONLY this reference table; 
 Compare every value (tones, shift or spacing, baud, bursts, frequency). If any value clearly disagrees with all entries, answer "sconosciuto". Do not pick the closest one.
 """
 
-// MARK: motori
+// MARK: engines
 protocol Engine { func extract(_ t: String) async throws -> [String: String]; func mode(_ c: ModeCase) async throws -> String }
 struct Rules: Engine { func extract(_ t: String) -> [String: String] { rules(t) }; func mode(_ c: ModeCase) -> String { modeRules(c) } }
 struct Apple: Engine {
     let opt = GenerationOptions(samplingMode: .greedy)
     func ask(_ i: String, _ p: String, _ s: DynamicGenerationSchema) async throws -> GeneratedContent {
-        // esplicitamente il modello sul dispositivo, mai quello nel cloud
+        // explicitly the on-device model, never the cloud one
         let ses = LanguageModelSession(model: SystemLanguageModel.default, instructions: i)
         return try await ses.respond(to: p, schema: GenerationSchema(root: s, dependencies: []), options: opt).content
     }
@@ -149,7 +149,7 @@ struct Apple: Engine {
         return try await ask(modeInstr, "Measured: " + c.text, s).value(String.self, forProperty: "mode")
     }
 }
-/// Esempi svolti: nominativi e nomi non compaiono nei casi di prova.
+/// Worked examples: callsigns and names do not appear in the test cases.
 let textShots: [(String, [String])] = [
     ("CQ CQ DE HB9XX HB9XX HB9XX K", ["HB9XX", "", "", "", ""]),
     ("OE3KK DE LA7TT GE OM UR RST 569 569 NAME ERIK ERIX QTH OSLO OSLO OE3KK DE LA7TT K", ["LA7TT", "OE3KK", "ERIK", "OSLO", "569"]),
@@ -167,7 +167,7 @@ let modeShots: [(String, String, String)] = [
 func js(_ s: String) -> String { String(decoding: try! JSONEncoder().encode(s), as: UTF8.self) }
 struct Ollama: Engine {
     let model: String
-    /// JSON scritto a mano: l'ordine dei campi conta, il ragionamento deve venire prima della risposta.
+    /// JSON written by hand: the order of the fields matters, the reasoning must come before the answer.
     func ask(_ i: String, _ shots: [(String, String)], _ p: String, _ props: [(String, String)]) async throws -> [String: Any] {
         var q = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/chat")!); q.httpMethod = "POST"; q.timeoutInterval = 120
         let msgs = [("system", i)] + shots.flatMap { [("user", $0.0), ("assistant", $0.1)] } + [("user", p)]
@@ -189,7 +189,7 @@ struct Ollama: Engine {
     }
 }
 
-// MARK: misura
+// MARK: measurement
 let args = CommandLine.arguments, verbose = args.contains("-v")
 let engine: Engine
 switch args.count > 1 ? args[1] : "" {

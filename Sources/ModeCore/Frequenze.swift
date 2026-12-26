@@ -1,19 +1,19 @@
 import Foundation
 
-/// Una frequenza dove di solito si sente qualcosa di preciso.
+/// A frequency where something specific is usually heard.
 public struct KnownFrequency: Identifiable, Equatable, Sendable {
     public enum Group: String, CaseIterable, Sendable, Identifiable {
         case ham = "Radioamatori", beacons = "Radiofari", time = "Segnali orari", longwave = "Onde lunghe", sea = "Navi", air = "Aerei", weather = "Meteo", ale = "ALE", military = "Militari"
         public var id: String { rawValue }
     }
-    /// Quella pubblicata, che per molti servizi è il centro del segnale.
+    /// The published one, which for many services is the centre of the signal.
     public let kHz: Double
-    /// Quella da impostare sul ricevitore.
+    /// The one to set on the receiver.
     public let dial: Double
     public let mode: KiwiMode, name: String, group: Group
     public var id: String { "\(name) \(kHz)" }
 
-    /// Dove cade il segnale: un tratto stretto se si conosce il centro, altrimenti tutto il canale.
+    /// Where the signal falls: a narrow stretch if the centre is known, otherwise the whole channel.
     var span: ClosedRange<Double> {
         if dial != kHz { return kHz - 0.5...kHz + 0.5 }
         switch mode {
@@ -23,7 +23,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         default: return kHz - 4.5...kHz + 4.5
         }
     }
-    /// Che cosa c'è di solito a questa frequenza radio: al massimo due nomi, dal più preciso. È un indizio, non un riconoscimento.
+    /// What is usually on this radio frequency: two names at most, most precise first. It is a hint, not a recognition.
     public static func near(_ kHz: Double) -> [KnownFrequency] {
         var names = Set<String>()
         return Array(all.filter { $0.span.contains(kHz) }.sorted { ($0.span.upperBound - $0.span.lowerBound, abs($0.kHz - kHz)) < ($1.span.upperBound - $1.span.lowerBound, abs($1.kHz - kHz)) }.filter { names.insert($0.name).inserted }.prefix(2))
@@ -36,8 +36,8 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
             return p[2].split(separator: " ").map { let k = Double($0)!; return KnownFrequency(kHz: k, dial: ((k + shift) * 1000).rounded() / 1000, mode: KiwiMode(rawValue: String(m[0]))!, name: p[1], group: g) }
         }
     }
-    /// Modo (e scarto fra sintonia e centro pubblicato) | nome | kHz. Scelta nostra, limitata a ciò che si può sentire dall'Europa.
-    /// Fonti: piani di banda IARU Regione 1, HFLINK, NCDXF, DWD e NOAA (rfax), AirNav Ireland, tabella HFDL di ARINC, ITU per il soccorso, priyom.org e UDXF per i militari.
+    /// Mode (and offset between dial and published centre) | name | kHz. Our own selection, limited to what can be heard from Europe.
+    /// Sources: IARU Region 1 band plans, HFLINK, NCDXF, DWD and NOAA (rfax), AirNav Ireland, ARINC HFDL table, ITU for distress, priyom.org and UDXF for the military.
     private static let table: [(Group, String)] = [
         (.ham, """
         USB | FT8 | 1840 3573 5357 7074 10136 14074 18100 21074 24915 28074

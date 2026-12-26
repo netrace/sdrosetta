@@ -1,13 +1,13 @@
 import Foundation
 @testable import ModeCore
 
-// MARK: segnali
+// MARK: signals
 
-/// MT63: 64 simboli di riposo o quasi in testa e in coda, come fanno i programmi veri. `f` è il centro.
+/// MT63: 64 idle or nearly idle symbols at head and tail, as real programs do. `f` is the centre.
 func mt63(_ w: Int, long: Bool, _ f: Double, _ text: String) -> [Float] {
     let (T, N, df) = Mt63.plan(w), L = long ? 64 : 32, dl = Mt63.delays[L]!, win = Mt63.shape(N)
     let codes = [Int](repeating: 0, count: L) + text.utf8.flatMap { $0 > 127 ? [127, Int($0) & 127] : [Int($0)] } + [Int](repeating: 0, count: L)
-    // bit 1: la fase prosegue; bit 0: si rovescia
+    // bit 1: the phase continues; bit 0: it inverts
     let bits = codes.map { c in (0..<64).map { i in ((c & 63 & ~i).nonzeroBitCount + c >> 6) & 1 == 1 } }
     var o = [Float](repeating: 0, count: (codes.count + 1) * T + N), g = RNG(s: UInt64(f * 100))
     for i in 0..<64 {
@@ -47,7 +47,7 @@ func throbWave(_ mode: String, _ f: Double, _ text: String) -> [Float] {
         return (0..<p.T).map { w[$0] * Float(sin(a[0] * Double($0)) + sin(a[1] * Double($0))) }
     }
 }
-/// Segnale di `mode` che dura circa `dur` secondi, con il testo mandato.
+/// Signal of `mode` lasting about `dur` seconds, with the text sent.
 func multi(_ mode: String, _ f: Double, _ dur: Double, _ r: inout RNG) -> (x: [Float], text: String) {
     let rate: Double = mode.hasPrefix("MT63") ? Double(mode.dropFirst(5).prefix { $0.isNumber })! / 100 : mode.hasPrefix("PSK") ? PskR.plan(mode)!.R / 16 : fs / Double(Throb.plan(mode)!.T)
     let s = Array(String(repeating: quotes, count: 12)), i = r.i(60), t = String(s[i..<i + max(20, Int(dur * rate))])
@@ -55,7 +55,7 @@ func multi(_ mode: String, _ f: Double, _ dur: Double, _ r: inout RNG) -> (x: [F
     return (mode.hasPrefix("PSK") ? pskR(mode, f, t) : throbWave(mode, f, t), t)
 }
 
-// MARK: misure
+// MARK: measurements
 
 func hear(_ x: [Float]) -> (reads: [Reading], names: [Signal]) {
     let d = ModeDetector(sampleRate: fs); var got: [Int: Reading] = [:], sig: [Int: Signal] = [:]
@@ -63,13 +63,13 @@ func hear(_ x: [Float]) -> (reads: [Reading], names: [Signal]) {
     for k in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[k..<min(x.count, k + 4000)])); for s in d.signals where s.hit.certainty > .described { sig[s.id] = s } }
     return (got.values.sorted { $0.id < $1.id }, sig.values.sorted { $0.id < $1.id })
 }
-/// Caratteri di `t` che stanno in pezzi di almeno 6 uguali all'originale.
+/// Characters of `t` found in pieces of at least 6 identical to the original.
 func matched(_ t: String, _ whole: String) -> Int {
     let t = Array(t); var ok = 0, k = 0
     while k < t.count { var n = 0; while k + n < t.count, whole.contains(String(t[k...k + n])) { n += 1 }; if n >= 6 { ok += n }; k += max(1, n) }
     return ok
 }
-/// `--sens MULTI [--only MODO] [--prove N] [--rumore] [-v]`: testo giusto su quello mandato, e lettere sbagliate su quelle scritte.
+/// `--sens MULTI [--only MODE] [--prove N] [--rumore] [-v]`: correct text over that sent, and wrong letters over those written.
 func multiBench() {
     let only = opt("--only"), n = opt("--prove").flatMap(Int.init) ?? 4, talk = args.contains("-v"), l = NSLock()
     if args.contains("--rumore") { multiNoise(n); return }
@@ -96,7 +96,7 @@ func multiBench() {
         print(v.0.padding(toLength: 11, withPad: " ", startingAt: 0), fade == 1 ? "fading" : "      ", zip(v.1, s).map { String(format: "%+3d dB: %3d%% (sbagliati %d, nome %d/%d)", $0, 100 * $1.ok / max(1, $1.sent), $1.wrote - $1.ok, $1.named, n) }.joined(separator: "  "), o.isEmpty ? "" : "ALTRI \(o.map { "\($0.key)×\($0.value)" }.sorted().joined(separator: ", "))")
     } }
 }
-/// Rumore, voce finta e altri modi: nessun testo e nessun nome dei nostri.
+/// Noise, fake voice and other modes: no text and none of our names.
 func multiNoise(_ n: Int) {
     let l = NSLock(); var bad = 0, secs = 0.0
     let kinds: [(String, (inout RNG) -> [Float])] = [("rumore", { _ in [] }), ("Olivia", { r in olivia(1500, 32, 1000, 90, contestia: false, &r) }), ("PSK125", { r in psk(1200, 125, 90, mode: 0, &r) }), ("PSK63 riposo", { r in psk(1200, 62.5, 90, mode: 1, &r) }), ("PSK250", { r in psk(1200, 250, 90, mode: 0, &r) }), ("QPSK125", { r in psk(1200, 125, 90, mode: 2, &r) }),
@@ -111,7 +111,7 @@ func multiNoise(_ n: Int) {
     }
     print("inventati \(bad) in \(Int(secs)) s")
 }
-/// Dentro il riconoscitore del Throb e le soglie, per capire dove si perde.
+/// Inside the Throb recogniser and its thresholds, to understand where it gets lost.
 func multiProbe(_ m: String, _ db: Double) {
     var r = RNG(s: 3); let s = multi(m, 1371.3, 40, &r), x = channel(s.x, pre: 2, total: Double(s.x.count) / fs + 4, Chan(snr: db, fade: false, filter: nil), &r)
     if m.hasPrefix("MT63") {
@@ -123,7 +123,7 @@ func multiProbe(_ m: String, _ db: Double) {
     for f in [1371.3, 1368, 1360, 1380] { print(f, Throb.plan(m).flatMap { Throb.test(y, f, $0) } as Any) }
     print(Multi.find(Array(y.suffix(80_000)), psd) { _ in y })
 }
-/// Bontà del codice sul rumore puro, a pezzi come nel lettore, e delle lettere dell'MT63.
+/// Quality of the code on pure noise, in pieces as in the reader, and of the MT63 letters.
 func multiFloor() {
     var r = RNG(s: 1), c = ConvStream(), f: [Float] = []
     for _ in 0..<4000 { let v = c.push((0..<120).map { _ in Float(r.g() * r.g()) }); if !v.bits.isEmpty { f.append(v.fit) } }

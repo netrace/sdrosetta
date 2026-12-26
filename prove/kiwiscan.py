@@ -1,5 +1,5 @@
-# spettro medio di un tratto di banda da un KiwiSDR: python3 prove/kiwiscan.py host porta kHz_da kHz_a file.txt [secondi per tratto]
-# una sola connessione, solo la cascata: poche decine di kB/s. Scrive righe "kHz dB(mediana) dB(massimo)"
+# average spectrum of a stretch of band from a KiwiSDR: python3 prove/kiwiscan.py host port kHz_from kHz_to file.txt [seconds per stretch]
+# a single connection, waterfall only: a few tens of kB/s. Writes lines "kHz dB(median) dB(maximum)"
 import socket,os,struct,sys,time,base64
 H,P,A,B,OUT=sys.argv[1],int(sys.argv[2]),float(sys.argv[3]),float(sys.argv[4]),sys.argv[5];SEC=float(sys.argv[6]) if len(sys.argv)>6 else 8
 s=socket.create_connection((H,P),timeout=12);buf=b''

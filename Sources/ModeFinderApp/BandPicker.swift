@@ -1,17 +1,17 @@
 import SwiftUI
 import ModeCore
 
-/// Banda scelta a mano sulla cascata e modo da imporle.
+/// Hand-picked band on the waterfall and mode to impose on it.
 final class BandModel: ObservableObject {
     struct Band: Equatable { var lo: Double, hi: Double; var width: Double { hi - lo } }
     @Published var band: Band?
-    @Published var mode: String?                    // nullo: trova tu
+    @Published var mode: String?                    // nil: find it yourself
     @Published private(set) var on = false
     @Published private(set) var state = ForcedReader.State.searching
     @Published private(set) var text = ""
     @Published private(set) var picture = false
     private(set) var id = 5_000_001
-    /// Avvia o ferma il lettore nel motore.
+    /// Starts or stops the reader in the engine.
     var start: ((Int, String?, Double, Double) -> Void)?, stop: (() -> Void)?
     static let least = 20.0, limits = ModeDetector.specLow...ModeDetector.specHigh
 
@@ -19,12 +19,12 @@ final class BandModel: ObservableObject {
         let w = min(max(b.width, Self.least), Self.limits.upperBound - Self.limits.lowerBound), lo = min(max(b.lo, Self.limits.lowerBound), Self.limits.upperBound - w)
         return Band(lo: lo.rounded(), hi: (lo + w).rounded())
     }
-    /// Una banda nuova è un lavoro nuovo: il testo di quella di prima resta fra i testi.
+    /// A new band is a new job: the text of the previous one stays among the texts.
     func pick(_ b: Band, mode m: String?) { halt(); band = clip(b); mode = m }
     func pick(_ s: Signal) { let h = s.hit, m = max(8, 0.06 * (h.hi - h.lo)); pick(Band(lo: h.lo - m, hi: h.hi + m), mode: ForcedReader.offer(h.mode)) }
-    /// Un clic su un modo plausibile: banda del segnale, quel modo, e si legge subito.
+    /// A click on a plausible mode: the signal's band, that mode, and reading starts at once.
     func attempt(_ s: Signal, _ m: String) { let b = Plausibili.band(s.hit, m); pick(Band(lo: b.lo, hi: b.hi), mode: m); go() }
-    /// I modi plausibili per ciò che sta nella banda; se lì non c'è un segnale riconosciuto decide la larghezza.
+    /// The plausible modes for what is in the band; if there is no recognised signal there, the width decides.
     func likely(_ signals: [Signal]) -> [Likely] {
         guard let b = band else { return [] }
         func shared(_ s: Signal) -> Double { max(0, min(b.hi, s.hit.hi) - max(b.lo, s.hit.lo)) / max(b.width, s.hit.hi - s.hit.lo) }
@@ -35,16 +35,16 @@ final class BandModel: ObservableObject {
     func go() { guard let b = band else { return }; if !on { id += 1 }; on = true; text = ""; picture = false; state = .searching; start?(id, mode, b.lo, b.hi) }
     func halt() { if on { on = false; stop?() }; text = ""; picture = false }
     func close() { halt(); band = nil }
-    /// Dopo aver corretto i bordi o il modo mentre legge, si riparte dallo stesso audio.
+    /// After correcting the edges or the mode while reading, it restarts from the same audio.
     func changed() { if on { go() } }
     func heard(_ s: ForcedReader.State) { if on, s != state { state = s } }
     func heard(_ t: String) { if on, t != text { text = t } }
     func seen() { if on, !picture { picture = true } }
-    /// L'ascolto è ricominciato da capo: la banda resta disegnata, la lettura no.
+    /// Listening has started over: the band stays drawn, the reading does not.
     func forget() { on = false; text = ""; picture = false }
 }
 
-/// Il riquadro sulla cascata: si trascina intero o per i bordi. Trascinando altrove se ne disegna uno nuovo.
+/// The box on the waterfall: drag it whole or by its edges. Dragging elsewhere draws a new one.
 struct BandLayer: View {
     @ObservedObject var pick: BandModel
     var signals: [Signal]
@@ -60,7 +60,7 @@ struct BandLayer: View {
     private func part(_ px: Double) -> Part {
         guard let b = pick.band else { return .new }
         let a = x(b.lo), z = x(b.hi), reach = 7.0
-        // su una banda strettissima i bordi si prendono da fuori, così resta un centro da spostare
+        // on a very narrow band the edges are grabbed from outside, so a centre to move is left
         if abs(px - a) <= reach, px < (a + z) / 2 { return .lo }; if abs(px - z) <= reach { return .hi }
         return px > a && px < z ? .body : .new
     }
@@ -86,7 +86,7 @@ struct BandLayer: View {
                 .onContinuousHover { p in
                     if case .active(let q) = p { switch part(q.x) { case .lo, .hi: NSCursor.resizeLeftRight.set(); case .body: NSCursor.openHand.set(); case .new: NSCursor.crosshair.set() } } else { NSCursor.arrow.set() }
                 }
-                // doppio clic su un segnale: la banda parte da quella trovata dal programma
+                // double click on a signal: the band starts from the one found by the program
                 .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { t in
                     let q = f(t.location.x); if let s = signals.filter({ q > $0.hit.lo - 15 && q < $0.hit.hi + 15 }).min(by: { $0.hit.hi - $0.hit.lo < $1.hit.hi - $1.hit.lo }) { pick.pick(s) }
                 })
@@ -105,12 +105,12 @@ struct BandLayer: View {
     }
 }
 
-/// Sotto la cascata: limiti, modo, avvio e ciò che si legge.
+/// Below the waterfall: limits, mode, start and what is being read.
 struct BandBar: View {
     @ObservedObject var pick: BandModel
     var active: Bool
     var signals: [Signal]
-    var open: () -> Void          // dove si vede tutto il testo o l'immagine
+    var open: () -> Void          // where the whole text or image can be seen
     private var note: String {
         guard pick.on else { return active ? tr(.bandHint) : tr(.bandIdle) }
         if pick.picture { return tr(.bandPicture) }
@@ -152,7 +152,7 @@ struct BandBar: View {
     }
 }
 
-/// I modi plausibili di un segnale, da provare con un clic. Stella piena: un riconoscitore l'ha trovato lì; vuota: ha la larghezza giusta.
+/// The plausible modes of a signal, to try with one click. Filled star: a recogniser found it there; empty star: the width is right.
 struct LikelyChips: View {
     @ObservedObject var pick: BandModel
     var signal: Signal, active: Bool
@@ -175,7 +175,7 @@ struct LikelyChips: View {
         }
     }
 }
-/// Le stesse scelte nel menu del tasto destro.
+/// The same choices in the right-click menu.
 struct LikelyMenu: View {
     var pick: BandModel, signal: Signal, active: Bool
     var body: some View {

@@ -1,9 +1,9 @@
 import Foundation
 @testable import ModeCore
 
-// Segnali di prova per Packet, SELCAL e segnali orari.
+// Test signals for Packet, SELCAL and time signals.
 
-/// Trama AX.25 completa: indirizzi con SSID (`*` = già ripetuta), UI, CRC, riempimento, NRZI.
+/// Complete AX.25 frame: addresses with SSID (`*` = already repeated), UI, CRC, stuffing, NRZI.
 func ax25(_ from: String, _ to: String, _ via: [String], _ info: [UInt8], flags: Int = 40) -> [Bool] {
     var by: [UInt8] = []; let all = [to, from] + via
     for (i, a) in all.enumerated() {
@@ -26,7 +26,7 @@ func selcalWave(_ code: String) -> [Float] {
     func pulse(_ f: [Double]) -> [Float] { (0..<8000).map { k -> Float in var v = 0.0; for h in f { v += sin(2 * Double.pi * h * Double(k) / fs) }; return Float(v) } }
     return pulse(p[0]) + [Float](repeating: 0, count: 1600) + pulse(p[1])
 }
-/// Un minuto di CHU dal secondo 25 al 43: tono di 0,3 s a 1000 Hz e codice nei secondi 31-39.
+/// One minute of CHU from second 25 to 43: 0.3 s tone at 1000 Hz and code in seconds 31-39.
 func chuWave(day: Int, h: Int, m: Int, year: Int) -> [Float] {
     func burst(_ d: [Int], _ inv: Bool) -> [(Double, Double)] {
         var by = stride(from: 0, to: 10, by: 2).map { d[$0] | d[$0 + 1] << 4 }; by += by.map { inv ? $0 ^ 255 : $0 }
@@ -45,7 +45,7 @@ func chuWave(day: Int, h: Int, m: Int, year: Int) -> [Float] {
     }
     return o
 }
-/// Battiti: `ms` di tono a `f` a ogni secondo, sopra un eventuale tono fisso.
+/// Ticks: `ms` of tone at `f` every second, on top of an optional steady tone.
 func ticksWave(_ f: Double, _ ms: Double, _ dur: Double, hum: Double) -> [Float] {
     (0..<Int(dur * fs)).map { k -> Float in
         let t = Double(k % 8000); var v = 0.0
@@ -82,14 +82,14 @@ func utilityPush(_ mode: String) -> (([Float]) -> [Reading])? {
     }
 }
 
-/// `--utility`: esempi delle specifiche e sensibilità ai battiti; `--rumore SECONDI`: falsi dei soli lettori nuovi.
+/// `--utility`: examples from the specifications and sensitivity to ticks; `--rumore SECONDS`: false alarms of the new readers alone.
 func utilityBench() {
     if args.contains("--utility") {
         func ok(_ n: String, _ v: Bool, _ s: Any = "") { print(v ? "ok " : "NO ", n, s) }
-        // tabella 2-1 del manuale ASRI
+        // table 2-1 of the ASRI manual
         let hz = [312.6, 329.2, 346.7, 365.2, 384.6, 405.0, 426.6, 449.3, 473.2, 498.3, 524.8, 552.7, 582.1, 613.1, 645.7, 680.0, 716.1, 754.2, 794.3, 836.6, 881.0, 927.9, 977.2, 1029.2, 1083.9, 1141.6, 1202.3, 1266.2, 1333.5, 1404.4, 1479.1, 1557.8]
         ok("toni SELCAL", zip(hz, SelcalDecoder.tones).allSatisfy { abs($0 - $1.hz) < 0.1 } && String(SelcalDecoder.tones.map(\.name)) == "ATBUCVDWEXFYGZH1J2K3L4M5P6Q7R8S9")
-        // esempi della specifica APRS 1.0.1
+        // examples from the APRS 1.0.1 specification
         func a(_ s: String, _ d: String = "APRS") -> String { let r = Aprs.read(Array(s.utf8), dest: d); return r.text + " | " + (r.grid ?? "-") + " | " + (r.to ?? "-") }
         func eq(_ s: String, _ w: String, _ d: String = "APRS") { let g = a(s, d); ok(s, g == w, g == w ? g : "\(g)  ATTESO  \(w)") }
         eq("!4903.50N/07201.75W-Test /A=001234", "49.0583°N 72.0292°W · 376 m · Test | FN39xb | -")
@@ -104,7 +104,7 @@ func utilityBench() {
         eq("!4903.50N/07201.75W_220/004g005t077r000p000P000h50b.....wRSW", "49.0583°N 72.0292°W · vento 220° 6 km/h, raffiche 8 · 25 °C · umidità 50% · wRSW | FN39xb | -")
         eq("=/5L!!<*e7_7P[g005t077r000p000P000h50b09900wRSW", "49.5000°N 72.7500°W · vento 88° 67 km/h, raffiche 8 · 25 °C · umidità 50% · 990.0 hPa · wRSW | FN39om | -")
         eq(";LEADER   *092345z4903.50N/07201.75W>088/036", "[LEADER] 49.0583°N 72.0292°W · 67 km/h 88° | - | -")
-        // raffiche vere pubblicate nella guida del ricevitore CHU di NTP (driver 7), byte come arrivano dalla linea
+        // real bursts published in the guide to NTP's CHU receiver (driver 7), bytes as they arrive from the line
         for (raw, b, w) in [("06851292930685129293", false, [6, 0, 5, 8, 2, 1, 2, 9, 3, 9]), ("1091891300ef6e76ecff", true, [0, 1, 1, 9, 9, 8, 3, 1, 0, 0])] {
             let h = Array(raw), by = stride(from: 0, to: 20, by: 2).map { Int(String(h[$0...$0 + 1]), radix: 16)! }
             let v: [Float] = by.flatMap { x -> [Float] in [-1] + (0..<8).map { x >> $0 & 1 == 1 ? 1 : -1 } + [1, 1] }
@@ -117,7 +117,7 @@ func utilityBench() {
                 var good = 0
                 for k in 0..<5 {
                     var r = RNG(s: UInt64(k * 31 + 7)); let clean = ticksWave(f, ms, 30, hum: h)
-                    // SNR del tono mentre è acceso, in 2,5 kHz
+                    // SNR of the tone while it is on, in 2.5 kHz
                     let sg = (0.5 / pow(10, Double(db) / 10) * 4000 / 2500).squareRoot()
                     let x = clean.map { $0 + Float(sg * r.g()) }, d = TickFinder(); var hit = false
                     for i in stride(from: 0, to: x.count, by: 20000) { if d.push(Array(x[i..<min(x.count, i + 20000)])).contains(where: { abs($0.center - f) <= 100 }) { hit = true } }
@@ -127,7 +127,7 @@ func utilityBench() {
             }
             print(t)
         }
-        // il PD240 ha una riga al secondo, con 20 ms di sincronismo
+        // PD240 has one line per second, with a 20 ms sync
         var bad = 0
         for k in 0..<20 {
             var r = RNG(s: UInt64(k + 3)); let sg = [0.03, 0.2, 0.6][k % 3], x = sstv(1000, 20, 30, vis: nil, &r).map { $0 + Float(sg * r.g()) }, d = TickFinder()
@@ -151,7 +151,7 @@ func utilityBench() {
     }
 }
 
-/// Casi e trappole per la tabella generale.
+/// Cases and traps for the general table.
 func utilityCases() -> [Case] {
     var o: [Case] = []
     o.append(Case(name: "Packet 1200", want: ["Packet 1200"], len: 8) { r in utilitySample("Packet 1200", 0, &r)!.x })
@@ -165,7 +165,7 @@ func utilityTraps() -> [Case] {
     var o: [Case] = []
     func add(_ n: String, _ f: @escaping (inout RNG) -> [Float]) { o.append(Case(name: n, want: [], len: 60, make: f)) }
     func two(_ a: Double, _ b: Double, _ n: Int) -> [Float] { (0..<n).map { k -> Float in let t = 2 * Double.pi * Double(k) / fs; return Float(sin(a * t) + sin(b * t)) } }
-    // coppie di toni della durata giusta ma fuori tabella o fuori tempo
+    // pairs of tones of the right duration but outside the table or out of time
     add("coppie fuori tempo") { r in var x: [Float] = []; while x.count < 440000 { let t = (0..<2).map { _ in SelcalDecoder.tones[r.i(32)].hz }; x += two(t[0], t[1] + 0.1, [2400, 4000, 14000, 20000][r.i(4)]) + [Float](repeating: 0, count: [400, 1600, 6000][r.i(3)]) }; return x }
     add("toni DTMF") { r in let a = [697.0, 770, 852, 941], b = [1209.0, 1336, 1477]; var x: [Float] = []; while x.count < 440000 { x += two(a[r.i(4)], b[r.i(3)], 8000) + [Float](repeating: 0, count: 1600) }; return x }
     add("fischio") { r in var p = 0.0, f = 900.0; return (0..<480000).map { k -> Float in if k % 80 == 0 { f = min(1500, max(400, f + 4 * r.g())) }; p += 2 * Double.pi * f / fs; return Float(sin(p)) } }

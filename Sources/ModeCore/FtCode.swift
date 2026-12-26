@@ -1,14 +1,14 @@
 import Foundation
 
-/// Codice correttore LDPC(174,91) e CRC di FT8 e FT4.
-/// Le tabelle vengono da ft8_lib, (c) 2018 Kārlis Goba, licenza MIT; il resto è scritto qui.
+/// LDPC(174,91) error-correcting code and CRC of FT8 and FT4.
+/// The tables come from ft8_lib, (c) 2018 Kārlis Goba, MIT licence; the rest is written here.
 enum FtCode {
     static let costas8 = [3, 1, 4, 0, 6, 5, 2], gray8 = [0, 1, 3, 2, 5, 6, 4, 7], gray4 = [0, 1, 3, 2]
     static let mask4: [UInt8] = {
         let m: [UInt8] = [0x4A, 0x5E, 0x89, 0xB4, 0xB0, 0x8A, 0x79, 0x55, 0xBE, 0x28]
         return (0..<77).map { i -> UInt8 in m[i / 8] >> UInt8(7 - i % 8) & 1 }
     }()
-    /// Bit di ogni controllo di parità.
+    /// Bits of each parity check.
     static let checks: [[Int]] = [
         [3,30,58,90,91,95,152], [4,31,59,92,114,145], [5,23,60,93,121,150], [6,32,61,94,95,142], [7,24,62,82,92,95,147], [5,31,63,96,125,137], [4,33,64,77,97,106,153], [8,34,65,98,138,145],
         [9,35,66,99,106,125], [10,36,66,86,100,138,157], [11,37,67,101,104,154], [12,38,68,102,148,161], [7,39,69,81,103,113,144], [13,40,70,87,101,122,155], [14,41,58,105,122,158], [0,32,71,105,106,156],
@@ -21,7 +21,7 @@ enum FtCode {
         [22,33,70,93,126,152], [10,48,87,91,141,156], [28,33,86,96,146,161], [29,49,59,85,136,141,161], [9,52,65,83,111,127,164], [21,56,84,92,139,158], [27,31,71,102,131,165], [27,28,83,87,116,142,149],
         [0,25,44,79,127,146], [16,26,88,102,115,152], [50,56,97,162,164,171], [20,36,72,137,151,168], [15,46,75,129,136,153], [2,23,29,71,103,138], [8,39,89,105,133,150], [14,57,59,73,110,149,162],
         [17,41,78,143,145,151], [24,37,64,98,121,159], [16,41,74,128,169,171]]
-    /// Righe del generatore: 91 bit per ogni bit di parità.
+    /// Generator rows: 91 bits for each parity bit.
     static let generator: [[UInt8]] = """
         8329ce11bf31eaf509f27fc0 761c264e25c2593354931320 dc265902fb277c6410a1bdc0 1b3f417858cd2dd33ec7f620 09fda4fee04195fd034783a0 077cccc11b8873ed5c3d48a0 \
         29b62afe3ca036f4fe1a9da0 6054faf5f35d96d3b0c8c3e0 e20798e4310eed27884ae900 775c9c08e80e26ddae563180 b0b811028c2bf997213487c0 18a0c9231fc60adf5c5ea320 \
@@ -39,7 +39,7 @@ enum FtCode {
         a534433029eac15f322e34c0 c989d9c7c3d3b8c55d751300 7bb38b2f0186d46643ae9620 2644ebadeb44b9467d1f42c0 608cc857594bfbb55d696000
         """.split(separator: " ").map { h in Array(h.flatMap { c -> [UInt8] in let v = c.hexDigitValue!; return (0..<4).map { UInt8(v >> (3 - $0) & 1) } }.prefix(91)) }
 
-    static func crc(_ b: ArraySlice<UInt8>) -> Int {      // 77 bit, allungati a 82 con zeri
+    static func crc(_ b: ArraySlice<UInt8>) -> Int {      // 77 bits, extended to 82 with zeros
         var r = 0
         for x in Array(b) + [UInt8](repeating: 0, count: 5) { let t = (r >> 13 & 1) ^ Int(x); r = (r << 1) & 0x3FFF; if t == 1 { r ^= 0x2757 } }
         return r
@@ -73,16 +73,16 @@ enum FtCode {
     }
 }
 
-/// Lettore di codici a controlli sparsi: comune a FT8, FT4 e JS8.
+/// Reader of sparse-check codes: shared by FT8, FT4 and JS8.
 struct Ldpc {
-    // archi del grafo in fila: per ogni controllo i suoi bit
+    // graph edges in a row: for each check, its bits
     private let edges: [Int], starts: [Int], n: Int, m: Int
     let good: ([UInt8]) -> Bool
     init(_ checks: [[Int]], bits: Int, good: @escaping ([UInt8]) -> Bool) {
         edges = checks.flatMap { $0 }; starts = checks.reduce(into: [0]) { $0.append($0.last! + $1.count) }; n = bits; m = checks.count; self.good = good
     }
-    /// Somma-prodotto. `llr` > 0 vuol dire 1. Restituisce i bit se tutti i controlli e il CRC tornano.
-    /// `each` riceve le verosimiglianze aggiornate a ogni giro.
+    /// Sum-product. `llr` > 0 means 1. Returns the bits if all the checks and the CRC match.
+    /// `each` receives the updated likelihoods at every round.
     func decode(_ llr: [Float], rounds: Int = 30, each: (([Float]) -> Void)? = nil) -> [UInt8]? {
         let ne = edges.count
         var up = [Float](repeating: 0, count: ne), z = llr, th = up, hard = [UInt8](repeating: 0, count: n), best = 99, stuck = 0

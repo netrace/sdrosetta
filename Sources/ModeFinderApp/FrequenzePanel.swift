@@ -1,11 +1,11 @@
 import SwiftUI
 import ModeCore
 
-/// Ricerca e gruppo scelti nella finestra delle frequenze note.
+/// Search and group chosen in the known frequencies window.
 final class KnownModel: ObservableObject {
     @Published var search = ""
     @Published var group: KnownFrequency.Group?
-    /// Le parole si cercano nel nome, nel gruppo e nel modo; un numero anche come inizio della frequenza.
+    /// Words are searched in the name, group and mode; a number also as the start of the frequency.
     var shown: [(KnownFrequency.Group, [KnownFrequency])] {
         let w = search.lowercased().replacingOccurrences(of: ",", with: ".").split(separator: " ").map(String.init)
         return KnownFrequency.Group.allCases.compactMap { g in
@@ -57,7 +57,7 @@ struct KnownWindow: View {
         }.buttonStyle(.plain).help(tr(.knownTune, num(f.dial, 2), f.mode.rawValue)).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
-/// Apre la finestra: dal riquadro di sintonia e dal menu Radio.
+/// Opens the window: from the tuning panel and the Radio menu.
 struct KnownButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View { Button(tr(.knownOpen)) { openWindow(id: KnownWindow.id) } }

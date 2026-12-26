@@ -2,16 +2,16 @@ import Foundation
 @testable import ModeCore
 import CWCore
 
-/// Lettura del contenuto: `--contenuto FILE… [--immagini CARTELLA] [--solo MODO]` passa i file dal riconoscitore intero e stampa ciò che consegna;
-/// `--sens MODO [--da -34 --a -24 --passo 2 --prove 20]` misura quanti messaggi sintetici si leggono a ogni SNR.
+/// Content reading: `--contenuto FILE… [--immagini FOLDER] [--solo MODE]` passes the files through the whole recogniser and prints what it delivers;
+/// `--sens MODE [--da -34 --a -24 --passo 2 --prove 20]` measures how many synthetic messages are read at each SNR.
 func readBench() {
     Tune.on = args.contains("--misure"); if let w = opt("--weak").flatMap(Float.init) { Fst4Decoder.weak = w }
-    forcedBench()                   // banda e modo scelti a mano, in GenForzato.swift
-    utilityBench()                  // Packet, SELCAL e segnali orari, in GenUtility.swift
+    forcedBench()                   // band and mode picked by hand, in GenForzato.swift
+    utilityBench()                  // Packet, SELCAL and time signals, in GenUtility.swift
     if args.contains("--contenuto") {
         for p in args.dropFirst() where p.hasSuffix(".wav") {
             guard let (x, r) = load(p) else { continue }
-            if let m = opt("--solo") {          // un solo decodificatore: secondi invece di minuti
+            if let m = opt("--solo") {          // a single decoder: seconds instead of minutes
                 let q = Resampler(inRate: r); var y: [Float] = []; x.withUnsafeBufferPointer { q.process($0) { y.append($0) } }
                 print("==", (p as NSString).lastPathComponent); for g in readOnly(m, y + [Float](repeating: 0, count: 56000)) { print("#\(g.id)", line(g)) }
                 continue
@@ -20,9 +20,9 @@ func readBench() {
         }
         exit(0)
     }
-    freeDvBench()                   // voce digitale, in GenFreeDv.swift
-    lfBench()                       // sotto i 500 kHz, in GenLf.swift
-    modemBench()                    // MIL-110, STANAG 8 fasi, PACTOR, SITOR-A: in GenModem.swift
+    freeDvBench()                   // digital voice, in GenFreeDv.swift
+    lfBench()                       // below 500 kHz, in GenLf.swift
+    modemBench()                    // MIL-110, 8-phase STANAG, PACTOR, SITOR-A: in GenModem.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
     if args.contains("--chiamate") { callBench(); exit(0) }
     if args.contains("--codici") { codes(); exit(0) }
@@ -48,13 +48,13 @@ func contents(_ x: [Float], _ rate: Double, _ name: String) {
         if let dir = opt("--immagini") { try! save(i, dir + "/" + n) }
     }
 }
-/// PPM o PGM, solo le righe pronte.
+/// PPM or PGM, only the finished rows.
 func save(_ i: RadioImage, _ p: String) throws {
     try (Data("P\(i.color ? 6 : 5) \(i.width) \(i.rows) 255\n".utf8) + Data(i.pixels.prefix(i.width * i.rows * (i.color ? 3 : 1)))).write(to: URL(fileURLWithPath: p))
 }
 
 let callPool = ["IK4MRT", "G4XYZ", "DL1HBC", "W3LPL", "EA5KLM", "I1DON", "9A2AB", "K1ABC"], gridPool = ["JN54", "IO91", "JO31", "FM19", "IM98", "JN45"]
-/// Un messaggio di prova: la forma d'onda e il testo che ci si aspetta.
+/// A test message: the waveform and the expected text.
 func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Double)? {
     let f = 500 + 2000 * r.u()
     switch mode {
@@ -84,7 +84,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
     default: return Wsjt.sample(mode, &r) ?? utilitySample(mode, f, &r) ?? callSample(mode, f, &r)
     }
 }
-/// Legge con il solo decodificatore del modo, a blocchi di 2,5 s come dal vivo.
+/// Reads with the mode's decoder alone, in 2.5 s blocks as when live.
 func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     let push: ([Float]) -> [Reading]
     switch mode {
@@ -123,7 +123,7 @@ func sensitivity(_ mode: String) {
     print(mode, dbs.map { "\($0) dB: \((ok[$0] ?? 0) * 100 / n)%" }.joined(separator: "  "), "sbagliati \(wrong)", String(format: "(%.0f s)", Date().timeIntervalSince(t0)))
 }
 
-/// Figura di prova a colori: sfumature, un cerchio, barre e righe oblique.
+/// Colour test picture: gradients, a circle, bars and slanted lines.
 func testCard(_ w: Int, _ h: Int) -> [[Double]] {
     (0..<w * h).map { k in
         let x = Double(k % w) / Double(w), y = Double(k / w) / Double(h), d = hypot((x - 0.5) * 1.3, y - 0.5)
@@ -133,7 +133,7 @@ func testCard(_ w: Int, _ h: Int) -> [[Double]] {
         return [255 * x, 255 * y, 255 * (1 - x)]
     }
 }
-/// Trasmissione intera, con codice VIS facoltativo; `from` righe saltate in testa (immagine presa a metà).
+/// Whole transmission, with optional VIS code; `from` rows skipped at the top (image caught midway).
 func sstvWave(_ m: SstvDecoder.Mode, _ img: [[Double]], vis: Bool, skip: Int = 0) -> [Float] {
     var q: [(Double, Double)] = []; let w = m.width
     if vis {
@@ -161,7 +161,7 @@ func sstvWave(_ m: SstvDecoder.Mode, _ img: [[Double]], vis: Bool, skip: Int = 0
     }
     return fsk(q)
 }
-/// Per ogni modo: righe consegnate su righe trasmesse, errore medio dei pixel (0…255) e secondi di calcolo; con VIS, senza, a metà immagine.
+/// For each mode: rows delivered over rows transmitted, average pixel error (0…255) and seconds of computation; with VIS, without, midway through the image.
 
 func sstvBench() {
     let dbs = [20, 6, 0, -4], cases = SstvDecoder.modes.filter { opt("--only") == nil || $0.name == opt("--only") }.flatMap { m in (0..<6).map { (m, $0) } }
@@ -181,7 +181,7 @@ func sstvBench() {
         }
         var t = got.isEmpty ? "niente" : ""
         for g in got.values.sorted(by: { $0.id < $1.id }) {
-            // l'immagine presa a metà comincia dalla prima riga sentita
+            // the image caught midway starts from the first row heard
             let off = skip * m.perLine; var e = 1e9
             for o in (skip == 0 ? [0, 1, 2] : [0, 1, 2]) where g.width == m.width { var a = 0.0, n = 1.0; for y in stride(from: 0, to: min(g.rows, m.height - off - o), by: 3) { for i in stride(from: 0, to: m.width, by: 3) { for c in 0..<3 { a += abs(Double(g.pixels[(y * m.width + i) * 3 + c]) - card[(y + off + o) * m.width + i][c]); n += 1 } } }; e = min(e, a / n) }
             t += String(format: "%@%d/%d ±%.0f%@", g.mode == "SSTV " + m.name ? "" : g.mode + " ", g.rows, m.height - off, e, g.done ? "" : "…")
@@ -193,7 +193,7 @@ func sstvBench() {
     for i in stride(from: 0, to: cases.count, by: 6) { print(cases[i].0.name.padding(toLength: 11, withPad: " ", startingAt: 0), out[i..<i + 6].joined(separator: " | ")) }
 }
 
-/// Carta di prova: cornice, isobare e lettere; true = nero.
+/// Test chart: frame, isobars and letters; true = black.
 func chart(_ w: Int, _ h: Int) -> [[Bool]] {
     var a = [[Bool]](repeating: [Bool](repeating: false, count: w), count: h); let word = Array("GENOA LOW 995")
     for y in 0..<h { for x in 0..<w {
@@ -204,7 +204,7 @@ func chart(_ w: Int, _ h: Int) -> [[Bool]] {
         for y in 0..<3 { for x in 0..<5 { a[top + r * 3 + y][w / 10 + (i * 6 + q) * 5 + x] = true } } } } } }
     return a
 }
-/// Righe ricevute, errore dell'inizio di riga e della pendenza, punti sbagliati.
+/// Rows received, error of the line start and of the slant, wrong points.
 func faxBench() {
     struct K { var lpm = 120, ppm = 0.0, head = true, db = 20, end = true }
     let cases = [K(), K(ppm: 90), K(ppm: -150), K(head: false), K(ppm: 60, head: false), K(lpm: 60), K(lpm: 90), K(lpm: 240), K(ppm: 40, db: 6), K(ppm: 40, db: 3), K(ppm: 40, db: 0), K(ppm: 40, db: -2), K(ppm: 40, db: -3), K(ppm: 40, db: -5), K(head: false, db: 0), K(ppm: 40, db: 6, end: false), K(ppm: 40, db: 0, end: false)]
@@ -213,7 +213,7 @@ func faxBench() {
         let k = cases[c]; if let o = opt("--db"), Int(o) != k.db { return }
         let art = chart(W, H), line = 60 / Double(k.lpm) * (1 + k.ppm * 1e-6), d = FaxDecoder(), psdSpec = Spec(Psd.n)
         var r = RNG(s: UInt64(c + 5)), q: [(Double, Double)] = [], cpu: UInt64 = 0, last: RadioImage?, many = Set<Int>()
-        if k.head {              // come sulla carta vera di Northwood l'impulso di fase finisce dove comincia la riga
+        if k.head {              // as on the real Northwood chart, the phasing pulse ends where the line begins
             for _ in 0..<1500 { q += [(1500, 1 / 600.0), (2300, 1 / 600.0)] }
             for _ in 0..<Int(20 / line) { q += [(1500, 0.95 * line), (2300, 0.05 * line)] }
         }
@@ -230,7 +230,7 @@ func faxBench() {
         }
         var t = "\(k.lpm) righe/min, orologio \(Int(k.ppm)) ppm, \(k.head ? "con" : "senza") fase\(k.end ? "" : " né arresto"), \(k.db) dB: "
         if let g = last {
-            // si cerca lo spostamento che combacia meglio
+            // the shift that matches best is searched
             var best = (1.0, 0, 0)
             func miss(_ dy: Int, _ dx: Int, _ st: Int) -> Double { var bad = 0, n = 0; for y in stride(from: 0, to: H, by: 5) where y + dy >= 0 && y + dy < g.rows { for x in stride(from: 0, to: W, by: st) { n += 1; if (g.pixels[(y + dy) * W + (x + dx + W) % W] < 128) != art[y][x] { bad += 1 } } }; return n < 5000 ? 1 : Double(bad) / Double(n) }
             for dy in max(-20, g.rows - H - 30)...max(20, g.rows - H + 5) { for dx in stride(from: k.head ? -40 : -900, to: k.head ? 41 : 900, by: 4) { let m = miss(dy, dx, 7); if m < best.0 { best = (m, dy, dx) } } }
@@ -243,7 +243,7 @@ func faxBench() {
     out.filter { !$0.isEmpty }.forEach { print($0) }
 }
 
-/// Codici confrontati con gli esempi pubblicati nei manuali di `jt65code` e `jt9code` (messaggio G0XYZ K1ABC FN42).
+/// Codes compared with the examples published in the `jt65code` and `jt9code` manuals (message G0XYZ K1ABC FN42).
 func codes() {
     let b = JtText.pack("G0XYZ K1ABC FN42"), nine = "0073032540177780488221011354568706018337811245815200860585105877204666760188572515040".map { Int(String($0))! }
     let data = [56,40,8,40,51,47,50,34,44,53,22,53,28,31,13,60,46,2,14,58,43,41,58,35,8,35,3,24,1,21,41,43,0,25,54,9,41,54,7,25,21,9,62,59,7,43,31,21,57,13,59,41,17,49,19,54,21,39,33,42,18,2,60]
@@ -255,7 +255,7 @@ func codes() {
     print("Reed-Solomon", ok, "su 200")
 }
 
-/// Olivia e Contestia: quota del testo trasmesso (40 s) che torna, in ordine; il rumore da solo non deve dare nulla.
+/// Olivia and Contestia: share of the transmitted text (40 s) that comes back, in order; noise alone must give nothing.
 func oliviaBench() {
     let kinds: [(Int, Double, Bool, [Int])] = [(8, 250, false, [-8, -11, -13, -15]), (32, 1000, false, [-6, -10, -12, -14]), (16, 500, false, [-6, -10, -12, -14]), (4, 250, true, [-2, -6, -8, -10]), (8, 500, true, [-2, -6, -8, -10])]
     var out = [String](repeating: "", count: kinds.count * 5); let l = NSLock()
@@ -265,7 +265,7 @@ func oliviaBench() {
         d.onRead = { got[$0.id] = $0 }
         for k in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[k..<min(x.count, k + 4000)])) }
         let q = Array(String(repeating: c ? quotes.uppercased() : quotes, count: 3)), t = Array(got.values.sorted { $0.id < $1.id }.map(\.text).joined())
-        // quanti caratteri stanno in pezzi di almeno 6 uguali all'originale
+        // how many characters are in pieces of at least 6 identical to the original
         var ok = 0, k = 0; let whole = String(q)
         while k < t.count { var n = 0; while k + n < t.count, whole.contains(String(t[k...k + n])) { n += 1 }; if n >= 6 { ok += n }; k += max(1, n) }
         l.lock(); out[i] = "\(db) dB: \(ok)/\(t.count)" + (i % 5 == 0 ? " «\(String(t.prefix(50)))»" : ""); l.unlock()

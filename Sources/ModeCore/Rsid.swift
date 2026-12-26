@@ -1,6 +1,6 @@
 import Foundation
 
-/// RSID: identificativo che fldigi e altri mandano prima della trasmissione. 15 simboli, 16 toni a 10,77 Hz.
+/// RSID: identifier that fldigi and others send before the transmission. 15 symbols, 16 tones at 10.77 Hz.
 enum Rsid {
     static let sym = 1024 / 11025.0, spacing = 11025 / 1024.0
     static let table: [Int: String] = {
@@ -31,7 +31,7 @@ enum Rsid {
     }
     static let codes: [(Int, [Int])] = table.keys.sorted().map { ($0, encode($0)) }
 
-    /// Cerca in un tratto di audio. Restituisce (modo, centro).
+    /// Searches a stretch of audio. Returns (mode, centre).
     static func find(_ x: [Float], _ spec: Spec) -> [(String, Double, Double)] {
         let len = Int(sym * FS), step = sym * FS / 4, lo = 250.0, half = spacing / 2
         let cols = Int((3300 - lo) / half), nr = Int((Double(x.count - len)) / step)
@@ -43,7 +43,7 @@ enum Rsid {
                 rows.append((0..<cols + 32).map { let k = Int(((lo + Double($0) * half) / spec.hz).rounded()); return k < p.count ? p[k] : 0 })
             }
         }
-        // tono vincente e suo peso per ogni riga e posizione
+        // winning tone and its weight for each row and position
         var win = [[UInt8]](), wt = [[Float]]()
         for r in rows {
             var w = [UInt8](repeating: 0, count: cols), q = [Float](repeating: 0, count: cols)
@@ -63,7 +63,7 @@ enum Rsid {
                 for (code, s) in codes {
                     var bad = 0, i = 0
                     while i < 15, bad <= 3 { if Int(win[t0 + 4 * i][c]) != s[i] { bad += 1 }; i += 1 }
-                    if bad <= 3 {   // con 5 sbagli una folla di toni ne imita uno ogni pochi minuti; con 3, ogni molte ore
+                    if bad <= 3 {   // with 5 mistakes a crowd of tones imitates one every few minutes; with 3, every many hours
                         let f = lo + Double(c) * half + 7 * spacing, q = Double(15 - bad) / 15
                         if Tune.on {
                             var ex: Float = 0, mis: Float = 0; for i in 0..<15 { let r = rows[t0 + 4 * i]; var s0: Float = 1e-20; for t in 0..<16 { s0 += r[c + 2 * t] }; ex += r[c + 2 * s[i]] / s0; if Int(win[t0 + 4 * i][c]) != s[i] { mis += wt[t0 + 4 * i][c] } }

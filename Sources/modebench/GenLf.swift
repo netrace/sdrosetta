@@ -1,9 +1,9 @@
 import Foundation
 @testable import ModeCore
 
-/// Segnali sotto i 500 kHz, per le prove.
+/// Signals below 500 kHz, for the tests.
 func civil(_ t: Int) -> (Int, Int, Int, Int, Int) { let c = Civil(t); return (c.y, c.mo, c.d, c.h, c.mi) }
-/// `minutes` minuti di codice orario che cominciano `skip` secondi dopo l'inizio del minuto `t`.
+/// `minutes` minutes of time code starting `skip` seconds after the start of minute `t`.
 func timeCode(_ name: String, _ t: Int, dst: Bool, seconds: Int, skip: Int, _ f: Double, _ r: inout RNG) -> [Float] {
     let s = TimeStation.all.first { $0.name == name }!; var o = [Float](), ph = 0.0
     let n = Int(fs); o.reserveCapacity(seconds * n)
@@ -25,7 +25,7 @@ func timeCode(_ name: String, _ t: Int, dst: Bool, seconds: Int, skip: Int, _ f:
     }
     return o
 }
-/// WWV intera: battiti, nota di 500 o 600 Hz e codice a 100 Hz. Con `f` a zero la radio è sulla portante, altrimenti la portante sta a `f`.
+/// Complete WWV: ticks, 500 or 600 Hz tone and 100 Hz code. With `f` at zero the radio is on the carrier, otherwise the carrier is at `f`.
 func wwvWave(_ t: Int, seconds: Int, skip: Int, _ f: Double, hawaii: Bool = false) -> [Float] {
     let s = TimeStation.all[TimeStation.wwv]; var o = [Float](); o.reserveCapacity(seconds * 8000)
     for q in skip..<skip + seconds {
@@ -40,7 +40,7 @@ func wwvWave(_ t: Int, seconds: Int, skip: Int, _ f: Double, hawaii: Bool = fals
     }
     return o
 }
-/// Solo il lettore dei codici orari, come nel riconoscitore: ogni 2,5 s.
+/// Only the time code reader, as in the recogniser: every 2.5 s.
 func readTime(_ x: [Float]) -> (hits: Set<String>, reads: [Reading]) {
     let d = TimeCodes(), spec = Spec(Psd.n); var h = Set<String>(), o: [Reading] = []
     for i in stride(from: 20000, through: x.count, by: 20000) {
@@ -50,7 +50,7 @@ func readTime(_ x: [Float]) -> (hits: Set<String>, reads: [Reading]) {
     return (h, o)
 }
 func lfBench() {
-    // date: andata e ritorno
+    // dates: there and back
     for t in stride(from: 0, to: 52_000_000, by: 100_003) where Civil(t).t != t { print("DATA SBAGLIATA", t, civil(t)); break }
     precondition(Civil(2026, 12, 25, 8, 0).week == 5 && Civil(2000, 1, 1, 0, 0).t == 0 && Civil(2028, 12, 31, 0, 0).ofYear == 366)
     if let m = opt("--sens"), m == "ORARI" || TimeStation.all.contains(where: { $0.name == m }) { timeBench(m == "ORARI" ? TimeStation.all.map(\.name) : [m]); exit(0) }
@@ -70,7 +70,7 @@ func timeBench(_ names: [String]) {
             if g.hits.contains(m) { name[db, default: 0] += 1 }
             var good = false
             for a in g.reads {
-                // minuto atteso, dall'istante dichiarato
+                // expected minute, from the declared instant
                 let q = civil(t + Int((Double(skip) + a.start - 0.5) / 60 + 0.5)), e = String(format: "%04d-%02d-%02d %02d:%02d", q.0, q.1, q.2, q.3, q.4)
                 if a.mode == m, a.text.hasPrefix(e) { good = true } else { wrong += 1; print("SBAGLIATO", line(a), "atteso", e, m, db, "dB") }
             }
@@ -80,7 +80,7 @@ func timeBench(_ names: [String]) {
         print(m, dbs.map { "\($0) dB: \((ok[$0] ?? 0) * 100 / n)% (nome \((name[$0] ?? 0) * 100 / n)%)" }.joined(separator: "  "), "sbagliati \(wrong)", String(format: "%.0f ms di calcolo al minuto", Double(cpu) / 1e6 / Double(dbs.count * n) / 176 * 60))
     }
 }
-/// Gli altri segnali sotto i 500 kHz: audio e ciò che se ne deve leggere.
+/// The other signals below 500 kHz: audio and what must be read from it.
 func lfSignal(_ m: String, _ f: Double, _ r: inout RNG) -> (x: [Float], want: [String]) {
     switch m {
     case "EFR":
@@ -112,7 +112,7 @@ func lfSignal(_ m: String, _ f: Double, _ r: inout RNG) -> (x: [Float], want: [S
         return (bitsFsk(b, baud, f, baud / 2), m == "DGPS" ? ["stazione 45, messaggi RTCM 9"] : [])
     }
 }
-/// Con l'intero riconoscitore, perché conta anche che cosa dicono gli altri. L'SNR dell'NDB è quello della portante e delle note insieme.
+/// With the whole recogniser, because what the others say matters too. The NDB SNR is that of the carrier and the tones together.
 func lfSens(_ m: String) {
     let dbs = opt("--da").flatMap(Int.init).map { Array(stride(from: $0, through: opt("--a").flatMap(Int.init) ?? $0 + 10, by: 2)) } ?? [-14, -10, -6, -2, 2, 10], n = opt("--prove").flatMap(Int.init) ?? 4
     let l = NSLock(); var name = [Int: Int](), ok = name, all = name, other = [String: Int]()

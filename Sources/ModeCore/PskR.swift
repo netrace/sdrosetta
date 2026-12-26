@@ -1,14 +1,14 @@
 import Foundation
 
-/// PSK a due fasi con codice K=7 a metà velocità e alfabeto MFSK. Dei due bit di ogni coppia il primo viaggia `depth` coppie più tardi.
-/// PSK63F non ha intercalatore; il PSK63R a portante singola non è nel riferimento: senza una prova certa resta fuori.
+/// Two-phase PSK with a rate-half K=7 code and the MFSK alphabet. Of the two bits of each pair the first travels `depth` pairs later.
+/// PSK63F has no interleaver; single-carrier PSK63R is not in the reference: without certain proof it stays out.
 enum PskR {
     struct Plan { var R: Double, depths: [Int] }
     static let plans: [(String, Plan)] = [("PSK63F", Plan(R: 62.5, depths: [0])), ("PSK125R", Plan(R: 125, depths: [40])), ("PSK250R", Plan(R: 250, depths: [80])), ("PSK500R", Plan(R: 500, depths: [160]))]
     static func plan(_ m: String) -> Plan? { plans.first { $0.0 == m }?.1 }
     static func name(_ R: Double, _ depth: Int) -> String { R < 100 ? "PSK63F" : "PSK\(Int(R))R" }
 
-    /// Come rimettere in fila i bit: quale dei due viene prima, intercalatore.
+    /// How to put the bits back in order: which of the two comes first, interleaver.
     struct Order { var odd = 0, depth = 0, flip = false, fit: Float = 0 }
     static func pairs(_ s: [Float], _ odd: Int, _ depth: Int) -> [Float] {
         let n = (s.count - odd) / 2 - depth; guard n > 0 else { return [] }
@@ -19,26 +19,26 @@ enum PskR {
         for depth in p.depths {
             let c = (0...1).map { pairs(s, $0, depth) }; guard c[1].count > 240 else { continue }
             let v = c.map { Stanag.viterbi($0) }, odd = v[0].fit >= v[1].fit ? 0 : 1, bits = v[odd].bits
-            // nel preambolo tornano tutti e due gli allineamenti: si aspetta il testo
+            // in the preamble both alignments match: wait for the text
             guard v[odd].fit > 0.9, v[odd].fit > v[1 - odd].fit + 0.03, v[odd].fit > (best?.fit ?? 0) else { continue }
-            // il codice torna anche coi bit rovesciati: decide l'inizio della chiamata, o quale dei due testi somiglia a una lingua
+            // the code also matches with inverted bits: the start of the call decides, or which of the two texts looks like a language
             let back = bits.map { 1 - $0 }, (a, sa) = worth(bits), (b, sb) = worth(back)
             guard max(a, b) > 0.3, sa != sb || abs(a - b) > 0.4 else { continue }
             best = Order(odd: odd, depth: depth, flip: sa != sb ? sb : b > a, fit: v[odd].fit)
         }
         return best
     }
-    /// Gusto delle lettere (molto basso se non bastano), e se nei bit c'è l'inizio di una chiamata.
+    /// Taste of the letters (very low if there are not enough), and whether the bits contain the start of a call.
     private static func worth(_ bits: [UInt8]) -> (Double, Bool) {
         let k = opening(bits); var m = MfskText(); let t = m.push(k.map { Array(bits[$0...]) } ?? bits)
         return (t.good >= 12 && t.good > 6 * t.bad && Set(t.text).count >= 4 ? taste(t.text) : -9, k != nil)
     }
-    /// Fine del preambolo: 1010… e un carattere nullo. Prima esce solo il rodaggio dell'intercalatore.
+    /// End of the preamble: 1010… and a null character. Before that only the interleaver's run-in comes out.
     static func opening(_ b: [UInt8]) -> Int? {
         b.count < 21 ? nil : (0...b.count - 21).last { b[$0..<$0 + 21].elementsEqual(start) }.map { $0 + 11 }
     }
     private static let start: [UInt8] = Array("101010101011101011100".utf8).map { $0 - 48 }
-    /// Quanto il testo somiglia a una lingua (bit per lettera). Il codice torna anche coi bit rovesciati: solo il testo lo dice.
+    /// How much the text looks like a language (bits per letter). The code also matches with inverted bits: only the text tells.
     static func taste(_ t: String) -> Double {
         var s = 0.0, last: Character = " "
         for c in t { s += Throb.taste(c.isASCII ? Character(c.uppercased()) : "~", 45) - (last.isLowercase && c.isUppercase ? 2 : 0); last = c }
@@ -46,7 +46,7 @@ enum PskR {
     }
     static func window(_ T: Int) -> [Float] { let w = hann(T), g = 1 / w.reduce(0, +); return w.map { $0 * g } }
 
-    /// Istante di simbolo (inizio della finestra), frequenza corretta e differenze di fase in un tratto.
+    /// Symbol timing (start of the window), corrected frequency and phase differences in a stretch.
     struct Sense { var soft: [Float], f: Double, at: Int }
     static func sense(_ x: [Float], _ f0: Double, _ R: Double) -> Sense? {
         let T = Int(FS / R), step = T / 16, b = baseband(x, f0, window(T), step: step); guard b.count > 16 * 200 else { return nil }
@@ -60,19 +60,19 @@ enum PskR {
         let k = 1 / max(u.map(\.mag).mean, 1e-20)
         return Sense(soft: u.map { ($0 * r).re * k }, f: f0 + Double(th) / (2 * .pi) * R, at: ph * step)
     }
-    /// Il confronto di fase torna uguale anche mezzo baud più in là, coi bit rovesciati: si parte da dove c'è più energia.
+    /// The phase comparison also matches half a baud away, with inverted bits: start from where there is more energy.
     static func lock(_ x: [Float], _ f0: Double, _ p: Plan) -> (Sense, Order)? {
         guard let s = sense(x, f0, p.R) else { return nil }
-        // per scartare un PSK semplice basta la coda
+        // to rule out a plain PSK the tail is enough
         guard p.depths.contains(where: { d in (0...1).contains { Stanag.viterbi(pairs(Array(s.soft.suffix(2 * (d + 250))), $0, d)).fit > 0.88 } }) else { return nil }
         let w = window(Int(FS / p.R))
         let near = (-2...2).map { k -> (Double, Float) in let f = s.f + Double(k) * p.R / 2; return (f, baseband(x, f, w, step: w.count / 2).map(\.mag2).mean) }
         let c = near.max { $0.1 < $1.1 }!.0
         guard var t = c == s.f ? s : sense(x, c, p.R), var o = order(t.soft, p) else { return nil }
-        // testo rovesciato: il centro vero è mezzo baud a lato, dalla parte più forte
+        // inverted text: the true centre is half a baud to the side, on the stronger one
         if o.flip {
             let k = near.firstIndex { $0.0 == c }!, up = k < 4 ? near[k + 1].1 : 0, down = k > 0 ? near[k - 1].1 : 0
-            // se il centro spicca davvero, è il testo a ingannare: si aspetta la prossima finestra
+            // if the centre really stands out, it is the text that misleads: wait for the next window
             guard max(up, down) > 0.85 * near[k].1 else { return nil }
             guard let v = sense(x, t.f + (up > down ? 0.5 : -0.5) * p.R, p.R), let q = order(v.soft, p), !q.flip else { return nil }
             t = v; o = q
@@ -87,7 +87,7 @@ enum PskR {
                 let a = psd.avg(f - R / 2, f + R / 2), r = a / max(psd.avg(f - 2 * R, f - 1.2 * R), psd.avg(f + 1.2 * R, f + 2 * R), 1e-20)
                 if r > 1.5 { c.append((f, r)) }
             }
-            var used: [Double] = []         // stesso segnale letto a due velocità: vale il codice che torna meglio
+            var used: [Double] = []         // same signal read at two speeds: the code that matches better counts
             for (f0, _) in c.sorted(by: { $0.1 > $1.1 }) where used.count < 6 && !used.contains(where: { abs($0 - f0) < R * 0.6 }) {
                 used.append(f0)
                 guard let (s, o) = lock(x, f0, p) else { continue }
@@ -116,7 +116,7 @@ final class PskRReader: LiveText {
         self.id = id; R = p.R; T = Int(FS / p.R); len = max(64, Int(p.R / 2)); win = PskR.window(T); order = o; mode = PskR.name(p.R, o.depth)
         f = s.f; buf = audio; base = now - audio.count
         let lock = now - tail + s.at; at = lock
-        // all'indietro finché le fasi tengono
+        // backwards as long as the phases hold
         var q = lock, miss = 0, back: [[Float]] = []
         while q - (len + 1) * T - T >= base, Double(miss * len) / R < 4 {
             q -= len * T; let b = block(q)
@@ -124,12 +124,12 @@ final class PskRReader: LiveText {
             back.append(b.q > 0.22 ? b.soft : [Float](repeating: 0, count: len))
         }
         beat = [Float](repeating: 0, count: 5); f = s.f
-        // la parità si conta dal punto in cui è stata trovata
+        // parity is counted from the point where it was found
         let old = back.reversed().flatMap { $0 }
         soft = old; first = q; advance()
         if (old.count + o.odd) % 2 == 1, !soft.isEmpty { soft.removeFirst() }
     }
-    /// `len` differenze di fase dal simbolo la cui finestra comincia a `p`; spostamento consigliato.
+    /// `len` phase differences from the symbol whose window starts at `p`; suggested shift.
     private func block(_ p: Int) -> (soft: [Float], q: Float, shift: Int) {
         let step = T / 16, i = p - 2 * step - base, n = (len + 1) * T + 6 * step
         guard i >= 0, i + n <= buf.count else { return ([Float](repeating: 0, count: len), 0, 0) }
@@ -153,10 +153,10 @@ final class PskRReader: LiveText {
     func push(_ x: [Float]) -> Reading? {
         buf += x; if !x.isEmpty { advance() }
         let had = text.count; over = Double(weak * len) / R > 6
-        // a pezzi brevi: il rumore prima e dopo si scarta senza toccare il resto
+        // in short pieces: the noise before and after is discarded without touching the rest
         while true {
             let ready = soft.count / 2 - order.depth, least = fed ? 60 : 140, n = min(ready, least); guard n >= least || over && fed && n > 0 else { break }
-            fed = true                    // ConvStream vuole un primo pezzo di almeno 130 coppie
+            fed = true                    // ConvStream wants a first piece of at least 130 pairs
             let c = PskR.pairs(Array(soft[..<(2 * (n + order.depth))]), 0, order.depth); soft.removeFirst(2 * n)
             take(conv.push(c))
         }

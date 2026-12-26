@@ -1,6 +1,6 @@
 import Foundation
 
-/// Nominativi radioamatoriali detti a voce: lettere in alfabeto fonetico (internazionale e italiano) e cifre in parola.
+/// Amateur callsigns spoken by voice: letters in the phonetic alphabet (international and Italian) and digits as words.
 public enum SpokenCalls {
     private static let phonetic: [String: Character] = {
         var d: [String: Character] = [:]
@@ -14,21 +14,21 @@ public enum SpokenCalls {
     }()
     private static let digits: [String: Character] = ["zero": "0", "one": "1", "uno": "1", "two": "2", "due": "2", "three": "3", "tre": "3", "tree": "3", "four": "4", "quattro": "4", "five": "5", "fife": "5", "cinque": "5",
         "six": "6", "sei": "6", "seven": "7", "sette": "7", "eight": "8", "otto": "8", "nine": "9", "niner": "9", "nove": "9"]
-    /// Scambi tipici del trascrittore: valgono solo in mezzo a parole fonetiche.
+    /// Typical mix-ups of the transcriber: they count only among phonetic words.
     private static let sounds: [String: Character] = ["for": "4", "to": "2", "too": "2", "free": "3", "won": "1", "ate": "8", "go": "G", "goal": "G", "gulf": "G", "ghost": "G", "those": "G", "ca": "K", "cappa": "K", "golfo": "G", "zer": "Z", "zero": "0", "exray": "X", "ray": "X", "cassa": "K", "chilo": "K", "keto": "K", "pilo": "K",
         "eco": "E", "ecco": "E", "zurich": "Z", "charles": "C", "julia": "J", "maic": "M", "vittoria": "V", "vittorio": "V", "whisy": "W"]
-    private static let single: Set<Character> = ["B", "F", "G", "I", "K", "M", "N", "R", "W"]      // prefissi di una sola lettera
+    private static let single: Set<Character> = ["B", "F", "G", "I", "K", "M", "N", "R", "W"]      // single-letter prefixes
     private static let whole = try! NSRegularExpression(pattern: "^([BFGIKMNRW]|[A-PR-Z][A-Z]|[2-9][A-Z]|[A-Z][2-9])[0-9][A-Z]{1,3}$")
-    /// Il nominativo se è da radioamatore, anche con suffissi come /P o -9; altrimenti niente.
+    /// The callsign if it is an amateur one, even with suffixes such as /P or -9; otherwise nothing.
     public static func amateur(_ s: String) -> String? {
         let t = s.uppercased(), p = t.split(whereSeparator: { $0 == "/" || $0 == "-" }).map(String.init)
         return p.contains(where: valid) ? t : nil
     }
     static func valid(_ s: String) -> Bool { whole.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
 
-    /// Nominativi nell'ordine in cui sono detti, ripetizioni comprese.
+    /// Callsigns in the order they are spoken, repetitions included.
     public static func find(_ text: String) -> [String] {
-        // una casella per parola: carattere e se è certo; nil interrompe
+        // one cell per word: character and whether it is certain; nil interrupts
         enum Item { case sign(Character, Bool), call(String), portable(String), stop }
         var items: [Item] = []
         let plain = text.folding(options: .diacriticInsensitive, locale: nil).replacingOccurrences(of: "x-ray", with: "xray", options: .caseInsensitive).replacingOccurrences(of: "x ray", with: "xray", options: .caseInsensitive)
@@ -53,7 +53,7 @@ public enum SpokenCalls {
         var out: [String] = [], run: [(Character, Bool)] = []
         func flush() {
             defer { run = [] }
-            // la prima e l'ultima parola incerte sono di solito parole normali vicine
+            // uncertain first and last words are usually ordinary words nearby
             guard run.count >= 4 else { return }
             var i = 0
             while i < run.count {
@@ -62,7 +62,7 @@ public enum SpokenCalls {
                     let r = run[i..<i + n], s = String(r.map(\.0)), sure = r.filter(\.1).count
                     guard valid(s), sure * 2 >= n, r.filter({ $0.1 && $0.0.isLetter }).count >= 2 else { continue }
                     let tail = String(s.drop { !$0.isNumber }.drop { $0.isNumber })
-                    // finisce bene se dopo non c'è niente o ricomincia lo stesso nominativo
+                    // it ends well if nothing follows or the same callsign starts again
                     let next = String(run[(i + n)...].prefix(3).map(\.0)), again = i + n == run.count ? 2.0 : next.count == 3 && s.hasPrefix(next) ? 2.5 : 0
                     let v = again + Double(sure) / Double(n) + (tail.count >= 2 ? 0.5 : 0) + 0.05 * Double(n)
                     if best == nil || v > best!.score { best = (n, v) }
@@ -79,13 +79,13 @@ public enum SpokenCalls {
             }
         }
         flush()
-        // "DL1H" accanto a "DL1HBC" è lo stesso nominativo tagliato
+        // "DL1H" next to "DL1HBC" is the same callsign cut short
         return out.filter { c in !out.contains { $0 != c && $0.hasPrefix(c) } }
     }
 
-    /// Paese dal prefisso, per i più comuni in HF.
+    /// Country from the prefix, for the most common ones on HF.
     public static func country(_ call: String) -> String? {
-        // il prefisso è ciò che precede la cifra di zona
+        // the prefix is what comes before the zone digit
         let c = Array(call.split(separator: "/").first(where: { $0.count > 3 }) ?? ""); guard let k = c.indices.last(where: { c[$0].isNumber }), k > 0 else { return nil }
         return lands[String(c[..<k])]
     }

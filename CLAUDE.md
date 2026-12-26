@@ -1,7 +1,7 @@
 # SDRosetta (called Mode Finder up to 1.5)
 
 A macOS app that listens to the radio (sound card or KiwiSDR over the Internet), works out the mode by itself and shows its content.
-The user is an Italian radio amateur: always answer in Italian. Code comments are in Italian; all documentation (this file, README, credits, release notes) is in English.
+The user is an Italian radio amateur: always answer in Italian. Code comments and all documentation (this file, README, credits, release notes) are in English; file names, bench options and the engine's texts stay in Italian.
 Goal: **every mode that is recognised must also be decoded**, and the callsigns heard go into a list useful for logging.
 
 Author: IU2VTP (written this way in the app, the README and the credits). Licence GPL-3.0-or-later, needed because parts derive from GPL sources (dumphfdl, fldigi, WSJT-X). Every third-party source used or studied must be listed in `CREDITS.md` with its licence.

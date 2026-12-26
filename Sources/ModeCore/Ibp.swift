@@ -2,19 +2,19 @@ import Foundation
 import Accelerate
 import CWCore
 
-/// Radiofari IBP/NCDXF: 18 stazioni a turno sulla stessa frequenza, dieci secondi ciascuna, sempre nello stesso ordine.
-/// Ognuna manda il nominativo a 22 parole al minuto, poi quattro tratti a 100, 10, 1 e 0,1 W: dall'ultimo che si sente si capisce la propagazione.
-/// Si riconosce dal ritmo, senza orologio: un nominativo netto, o due al posto giusto l'uno rispetto all'altro, danno il passo; poi si guarda ogni turno.
+/// IBP/NCDXF beacons: 18 stations taking turns on the same frequency, ten seconds each, always in the same order.
+/// Each sends its callsign at 22 words per minute, then four dashes at 100, 10, 1 and 0.1 W: the last one heard tells the propagation.
+/// Recognised by rhythm, without a clock: one clear callsign, or two in the right place relative to each other, give the pace; then every turn is examined.
 final class IbpReader {
     struct Station { let call: String, place: String }
-    /// Nell'ordine di trasmissione (ncdxf.org/beacon).
+    /// In order of transmission (ncdxf.org/beacon).
     static let stations: [Station] = [("4U1UN", "Nazioni Unite, New York"), ("VE8AT", "Canada"), ("W6WX", "California"), ("KH6RS", "Hawaii"), ("ZL6B", "Nuova Zelanda"), ("VK6RBP", "Australia"), ("JA2IGY", "Giappone"), ("RR9O", "Siberia"), ("VR2B", "Hong Kong"),
         ("4S7B", "Sri Lanka"), ("ZS6DN", "Sudafrica"), ("5Z4B", "Kenya"), ("4X6TU", "Israele"), ("OH2B", "Finlandia"), ("CS3B", "Madera"), ("LU4AA", "Argentina"), ("OA4B", "Perù"), ("YV5B", "Venezuela")].map { Station(call: $0.0, place: $0.1) }
     static let bands = [14100.0, 18110, 21150, 24930, 28200], watts = ["100 W", "10 W", "1 W", "0,1 W"]
-    // tempi misurati su OH2B, 4X6TU e 4S7B
+    // times measured on OH2B, 4X6TU and 4S7B
     static let dit = 0.054, gap = 0.37, dash = 0.8, dashStep = 1.02, turn = 10.0
 
-    /// Punti di tasto premuto o no, uno per unità Morse.
+    /// Key-down points or not, one per Morse unit.
     static func keying(_ call: String) -> [Bool] {
         var o: [Bool] = []
         for (i, c) in call.enumerated() {
@@ -25,12 +25,12 @@ final class IbpReader {
     }
     private static let codes: [Character: String] = Dictionary(CWCore.Morse.table.map { ($0.0.first!, $0.1) }, uniquingKeysWith: { a, _ in a })
 
-    private static let hop = 200, win = 400, lowBin = 13, bins = 200, rate = FS / 200        // 40 colonne al secondo, una riga ogni 15,6 Hz
-    /// Nominativo e primo tratto, a media nulla e norma uno.
+    private static let hop = 200, win = 400, lowBin = 13, bins = 200, rate = FS / 200        // 40 columns per second, one row every 15.6 Hz
+    /// Callsign and first dash, zero mean and unit norm.
     private static let shapes: [(t: [Float], call: Double, low: Float)] = stations.map { s in
         let k = keying(s.call), long = Double(k.count) * dit, n = Int(((long + gap + dashStep) * rate).rounded(.up))
         var t = (0..<n).map { i -> Float in
-            // la finestra di analisi arrotonda i bordi: se ne tiene conto con una media pesata
+            // the analysis window rounds the edges: a weighted average takes this into account
             var a = 0.0, w = 0.0
             for j in -8...8 {
                 let u = Double(i) / rate + Double(j) * 0.003, g = 0.5 + 0.5 * cos(Double(j) / 9 * .pi)
@@ -44,11 +44,11 @@ final class IbpReader {
         return (t, long, t.min()!)
     }
     private static let longest = shapes.map(\.t.count).max()!
-    private struct Find { var q: Float, station: Int, at: Int, bin: Int, clear: Bool, judged = false }       // `at`: colonna assoluta
+    private struct Find { var q: Float, station: Int, at: Int, bin: Int, clear: Bool, judged = false }       // `at`: absolute column
     private var spec = Spec(512), audio: [Float] = [], base = 0, mags: [Float] = [], first = 0, searched = 0, origin: Double?
     private var finds: [Find] = [], lock: (start: Double, bin: Int, last: Double)?, turnDone = Int.min, count = 0
     private let window = hann(400)
-    /// Dove si sta ascoltando la catena, se è stata trovata.
+    /// Where in the chain we are listening, if it has been found.
     private(set) var heard = (at: -99.0, freq: 0.0)
 
     func push(_ x: [Float], now: Double) -> [Reading] {
@@ -62,7 +62,7 @@ final class IbpReader {
             }
         }
         search()
-        let t = Double(c) / Self.rate                                  // secondi da `origin`, come tutti i tempi qui sotto
+        let t = Double(c) / Self.rate                                  // seconds from `origin`, like all the times below
         finds.removeAll { t - Double($0.at) / Self.rate > 185 }
         if let l = lock, t - l.last > 400 { lock = nil }
         if lock == nil { settle(t) }
@@ -72,7 +72,7 @@ final class IbpReader {
             var k = max(turnDone == .min ? Int.min : turnDone + 1, Int(((early - l.start) / Self.turn).rounded(.up)))
             while l.start + Double(k) * Self.turn + 9 < t { if let r = turn(k) { out.append(r) }; turnDone = k; k += 1 }
         }
-        // mezzo ciclo basta a leggere anche ciò che è passato prima di capire il passo
+        // half a cycle is enough to also read what went by before the pace was understood
         let keep = c - Int(100 * Self.rate)
         if keep - first > 400 { mags.removeFirst((keep - first) * Self.bins); first = keep; let a = keep * Self.hop - base; if a > 0 { audio.removeFirst(a); base += a } }
         return out
@@ -99,7 +99,7 @@ final class IbpReader {
         }
         searched = end
     }
-    /// Il primo tratto deve essere un tratto: un nominativo passato in un collegamento ha dopo di sé altre lettere.
+    /// The first dash must be a dash: a callsign sent in a contact is followed by other letters.
     private func dashed(_ s: Int, _ at: Int, _ bin: Int) -> Bool {
         let k = Self.keying(Self.stations[s].call), long = Self.shapes[s].call
         func e(_ t: Double) -> Float { let i = (at - first + Int((t * Self.rate).rounded())) * Self.bins + bin; return i >= 0 && i < mags.count ? mags[i] : 0 }
@@ -109,8 +109,8 @@ final class IbpReader {
         let dash = stride(from: 0.05, to: Self.dash - 0.03, by: 1 / Self.rate).map { e(long + Self.gap + $0) }, hole = stride(from: 0.08, to: Self.gap - 0.05, by: 1 / Self.rate).map { e(long + $0) }
         return on > off && dash.pct(0.2) > off + 0.25 * (on - off) && hole.mean < off + 0.6 * (on - off)
     }
-    /// Quale dei 18 nominativi precede il tratto lungo. Tutti sulla stessa finestra, che finisce dove comincia il tratto, e con l'ampiezza
-    /// tagliata: il guadagno automatico del ricevitore deforma il primo segno, e un nominativo più corto se ne avvantaggerebbe.
+    /// Which of the 18 callsigns precedes the long dash. All on the same window, ending where the dash begins, and with clipped
+    /// amplitude: the receiver's automatic gain distorts the first sign, and a shorter callsign would benefit from it.
     private func identify(_ f: Find) -> (station: Int, q: Float, second: Float) {
         let w = Int(4.4 * Self.rate), end = f.at + Int(((Self.shapes[f.station].call + Self.gap) * Self.rate).rounded())
         var e = [Float](repeating: 0, count: w + 8)
@@ -145,7 +145,7 @@ final class IbpReader {
             finds[i].clear = r.q > 0.7 && 1 - r.q < 0.6 * (1 - r.second)
         }
         for a in finds.reversed() {
-            // si aspetta la fine del turno: i quattro tratti a potenza calante sono la firma
+            // wait for the end of the turn: the four dashes of falling power are the signature
             guard a.judged else { continue }
             let mate = finds.contains { b in
                 guard b.judged, b.station != a.station, abs(b.bin - a.bin) <= 1, max(a.q, b.q) > 0.6, dashed(b.station, b.at, b.bin) else { return false }
@@ -158,7 +158,7 @@ final class IbpReader {
         }
     }
 
-    /// Il turno `k`, contato da quello della prima stazione.
+    /// Turn `k`, counted from that of the first station.
     private func turn(_ k: Int) -> Reading? {
         guard let l = lock else { return nil }
         let s = ((k % 18) + 18) % 18, shape = Self.shapes[s], m = shape.t.count, t0 = l.start + Double(k) * Self.turn, c0 = Int((t0 * Self.rate).rounded())
@@ -172,15 +172,15 @@ final class IbpReader {
         guard best.q > 0.42, dashed(s, best.at, best.bin) else { return nil }
         let at = Double(best.at) / Self.rate, tone = (Double(best.bin + Self.lowBin)) * spec.hz
         if best.q > 0.5 { lock!.last = at; lock!.start += (at - t0) * 0.3 }
-        // quattro tratti: riga dello spettro contro il rumore intorno, nello stesso momento
+        // four dashes: spectrum line against the surrounding noise, at the same moment
         var level = 0, snr: Int?, f = tone, range = 24.0, before = 0.0
         for j in 0..<4 {
             let a = Int((at + 0.02 + shape.call + Self.gap + Double(j) * Self.dashStep) * FS) - base, n = Int(Self.dash * FS)
             guard a >= 0, a + n <= audio.count, let (p, noise, g) = line(a, n, f, range) else { break }
             guard p > 8 * noise else { break }
             if Tune.on { Tune.note("ibp \(Self.stations[s].call) \(best.q) tratto \(j) \(p / noise)") }
-            // i tratti calano di dieci volte: se il secondo è forte come il primo, o l'ultimo come metà, è un'altra cosa.
-            // I passi intermedi non si giudicano: evanescenza e controllo automatico del guadagno li confondono
+            // the dashes fall by ten times: if the second is as strong as the first, or the last as half of it, it is something else.
+            // The intermediate steps are not judged: fading and automatic gain control confuse them
             if j == 0 { before = p / noise } else if before > 30, p / noise > before * (j == 3 ? 0.5 : 0.8) { return nil }
             level = j; f = g; range = 3
             if j == 0 { snr = Int((10 * log10((p / noise - 1) * 1.5 / Self.dash / 2500)).rounded()) }
@@ -199,8 +199,8 @@ final class IbpReader {
         return (Double(p[k]), Double(side.median) / 0.693, Double(k) * hz)
     }
 
-    // MARK: segnali di prova
-    /// Tasto e potenza di un turno: istanti in secondi dall'inizio e ampiezza.
+    // MARK: test signals
+    /// Keying and power of a turn: times in seconds from the start and amplitude.
     static func timeline(_ call: String) -> [(from: Double, to: Double, amp: Double)] {
         var o: [(Double, Double, Double)] = []; let k = keying(call)
         for (i, v) in k.enumerated() where v { if let l = o.last, abs(l.1 - Double(i) * dit) < 1e-6 { o[o.count - 1].1 += dit } else { o.append((Double(i) * dit, Double(i + 1) * dit, 1)) } }

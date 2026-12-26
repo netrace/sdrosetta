@@ -1,42 +1,42 @@
 import Foundation
 
-/// Un nominativo ricevuto, pronto per PSKReporter.
+/// A received callsign, ready for PSKReporter.
 public struct Spot: Sendable, Equatable {
-    /// Quanto ci si può fidare della lettura.
+    /// How far the reading can be trusted.
     public enum Proof: Sendable, Equatable {
-        case crc                // messaggio con CRC giusto e nominativo scritto per intero
-        case repeated(Int)      // modi senza CRC: letture distinte e uguali
-        case hashed             // nominativo ricavato da un codice ridotto: può essere quello di un altro
-        case voice              // trascritto dalla voce: mai inviato
+        case crc                // message with a correct CRC and callsign written in full
+        case repeated(Int)      // modes without a CRC: distinct, identical readings
+        case hashed             // callsign derived from a reduced code: it may be somebody else's
+        case voice              // transcribed from voice: never sent
     }
-    /// Dov'è l'antenna che ha ricevuto.
+    /// Where the receiving antenna is.
     public enum Origin: Sendable, Equatable { case own, remote }
 
     public var call: String, grid: String?, hz: Int, mode: String, snr: Int?, time: Date, proof: Proof, origin: Origin
-    /// `hz`: frequenza radio del segnale (sintonia più audio). `mode`: valore ADIF di MODE o SUBMODE.
-    /// `time`: inizio della trasmissione, non fine della lettura (per FT8/FT4 l'inizio del turno).
+    /// `hz`: radio frequency of the signal (dial plus audio). `mode`: ADIF value of MODE or SUBMODE.
+    /// `time`: start of the transmission, not end of the reading (for FT8/FT4 the start of the slot).
     public init(call: String, grid: String? = nil, hz: Int, mode: String, snr: Int? = nil, time: Date, proof: Proof, origin: Origin) {
         self.call = Rules.tidy(call); self.grid = grid.flatMap(Rules.grid); self.hz = hz; self.mode = mode.uppercased(); self.snr = snr; self.time = time; self.proof = proof; self.origin = origin
     }
-    /// Da un messaggio FT8/FT4 con CRC giusto: `from`, `grid` e `text` come in `FtMessage`. Nil se il mittente non si conosce.
-    /// Nel testo i nominativi ricavati da un codice stanno fra < >: non sono coperti dal CRC.
+    /// From an FT8/FT4 message with a correct CRC: `from`, `grid` and `text` as in `FtMessage`. Nil if the sender is not known.
+    /// In the text, callsigns derived from a code are between < >: the CRC does not cover them.
     public static func ft(mode: String, text: String, from: String?, grid: String?, hz: Int, snr: Int, time: Date, origin: Origin) -> Spot? {
         guard let from else { return nil }
         return Spot(call: from, grid: grid, hz: hz, mode: mode, snr: snr, time: time, proof: text.contains("<\(from)>") ? .hashed : .crc, origin: origin)
     }
 }
 
-/// Un segnale WSPR letto, per WSPRnet.
+/// A decoded WSPR signal, for WSPRnet.
 public struct WsprSpot: Sendable, Equatable {
     public var call: String, grid: String?, dBm: Int, hz: Int, dialHz: Int, snr: Int, dt: Double, drift: Int, time: Date, reliable: Bool, origin: Spot.Origin
-    /// `time`: inizio del turno di due minuti. `drift` in Hz al minuto, `dt` in secondi.
-    /// `reliable`: il WSPR non ha CRC, quindi è il decodificatore a dire se la lettura è solida (falso anche per i nominativi ricavati da un codice).
+    /// `time`: start of the two-minute slot. `drift` in Hz per minute, `dt` in seconds.
+    /// `reliable`: WSPR has no CRC, so the decoder says whether the reading is solid (false also for callsigns derived from a code).
     public init(call: String, grid: String?, dBm: Int, hz: Int, dialHz: Int, snr: Int, dt: Double, drift: Int, time: Date, reliable: Bool, origin: Spot.Origin) {
         self.call = Rules.tidy(call); self.grid = grid.flatMap(Rules.grid); self.dBm = dBm; self.hz = hz; self.dialHz = dialHz; self.snr = snr; self.dt = dt; self.drift = drift; self.time = time; self.reliable = reliable; self.origin = origin
     }
 }
 
-/// Perché un avvistamento non parte.
+/// Why a spot is not sent.
 public enum Refusal: String, Sendable {
     case off = "invio spento o dati della stazione incompleti"
     case remote = "ricevuto da un ricevitore in rete, non dalla tua antenna"
@@ -50,20 +50,20 @@ public enum Refusal: String, Sendable {
 }
 
 public enum Rules {
-    /// Letture uguali richieste ai modi senza CRC.
+    /// Identical readings required of modes without a CRC.
     public static let repeats = 3
     static let maxAge = 3600.0
     static let withCRC: Set<String> = ["FT8", "FT4", "JS8", "FST4", "Q65", "MSK144"]
 
     public static func tidy(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
 
-    /// Nominativo di radioamatore, anche con prefisso o suffisso (F/IK1ABC, IK1ABC/P).
+    /// Amateur callsign, even with prefix or suffix (F/IK1ABC, IK1ABC/P).
     public static func validCall(_ s: String) -> Bool {
         let c = tidy(s), p = c.split(separator: "/", omittingEmptySubsequences: false)
         guard c.utf8.count <= 16, (1...3).contains(p.count), p.allSatisfy({ $0.range(of: "^[A-Z0-9]{1,10}$", options: .regularExpression) != nil }) else { return false }
         return p.contains { $0.range(of: "^(3DA|[0-9]?[A-Z]{1,2}|[A-Z][0-9])[0-9]{1,4}[A-Z]{1,6}$", options: .regularExpression) != nil }
     }
-    /// Locatore scritto bene (JN45 o JN45ab, anche più lungo), oppure nil.
+    /// Well-formed locator (JN45 or JN45ab, longer too), or nil.
     public static func grid(_ s: String) -> String? {
         let g = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard g.range(of: "^[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2}([A-X]{2})?)?)?$", options: .regularExpression) != nil else { return nil }
@@ -80,7 +80,7 @@ public enum Rules {
     private static func common(_ call: String, hz: Int, time: Date, origin: Spot.Origin, me: String, now: Date) -> Refusal? {
         if origin == .remote { return .remote }
         guard validCall(call) else { return .call }
-        // anche IK1ABC/P e F/IK1ABC sono la stessa stazione
+        // IK1ABC/P and F/IK1ABC are the same station too
         func core(_ s: String) -> Substring { s.split(separator: "/").max { $0.count < $1.count } ?? "" }
         if core(call) == core(me) { return .own }
         if band(hz) == nil { return .frequency }
@@ -90,7 +90,7 @@ public enum Rules {
     static func check(_ s: Spot, me: String, now: Date) -> Refusal? {
         if s.proof == .voice { return .voice }
         if let r = common(s.call, hz: s.hz, time: s.time, origin: s.origin, me: me, now: now) { return r }
-        // il WSPR ha la sua strada; una fonia non ha mai letture sicure
+        // WSPR has its own route; phone never has certain readings
         guard !["WSPR", "SSB", "USB", "LSB", "AM", "FM"].contains(s.mode), !s.mode.isEmpty else { return .unsure }
         switch s.proof {
         case .crc: return withCRC.contains(s.mode) ? nil : .unsure
@@ -100,7 +100,7 @@ public enum Rules {
     }
     static func check(_ s: WsprSpot, me: String, now: Date) -> Refusal? {
         if let r = common(s.call, hz: s.hz, time: s.time, origin: s.origin, me: me, now: now) { return r }
-        // il segnale WSPR sta fra 1400 e 1600 Hz sopra la sintonia: altrove la frequenza è sbagliata
+        // the WSPR signal sits between 1400 and 1600 Hz above the dial: elsewhere the frequency is wrong
         if !(1350...1650).contains(s.hz - s.dialHz) { return .frequency }
         return s.reliable && (0...60).contains(s.dBm) ? nil : .unsure
     }

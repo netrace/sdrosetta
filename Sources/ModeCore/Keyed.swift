@@ -16,7 +16,7 @@ enum Psk {
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         var out: [Hit] = []
         for R in [31.25, 62.5, 125.0, 250.0] {
-            // candidati: energia concentrata in ±R/2 e poca subito fuori
+            // candidates: energy concentrated at ±R/2 and little just outside
             var c: [(Double, Double)] = []
             var f = 250.0
             while f < 3300 {
@@ -36,9 +36,9 @@ enum Psk {
             let w = h.hi - h.lo, q = h.mode.hasPrefix("Q")
             return !out.contains { o in
                 guard o.mode.hasPrefix("Q") == q, abs((o.hi - o.lo) - w) > 1, abs(o.center - h.center) < 0.6 * max(w, o.hi - o.lo) else { return false }
-                // il riposo del PSK31 evanescente, alternanza pura, passa anche per un PSK63 senza testo, lì o su una delle sue due righe
+                // a fading PSK31 idle, pure alternation, also passes for a PSK63 without text, there or on one of its two lines
                 if !q { return o.hi - o.lo < w }
-                // un QPSK veloce dà un'ombra più lenta e più confusa
+                // a fast QPSK casts a slower, more confused shadow
                 return o.score > h.score
             }
         }
@@ -49,7 +49,7 @@ enum Psk {
         var w = hann(T); var g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, vDSP_Length(T))
         let b = baseband(x, f0, w, step: step)
         guard b.count > 16 * 40 else { return nil }
-        // istante di simbolo: massimo dell'energia; il minimo (transizioni) deve essere ben più basso
+        // symbol timing: maximum of the energy; the minimum (transitions) must be well below
         var e = [Float](repeating: 0, count: 16)
         let med = b.map { $0.mag2 }.median
         for i in b.indices { e[i & 15] += min(b[i].mag2, 6 * med) }
@@ -63,7 +63,7 @@ enum Psk {
         let n = Float(u.count), b2 = m2.mag / n, b4 = m4.mag / n
         let bpsk = b2 > 0.42, qpsk = !bpsk && b4 > 0.42 && b2 < 0.3
         guard bpsk || qpsk else { return nil }
-        // correzione fine: l'errore di frequenza ruota tutte le differenze dello stesso angolo
+        // fine correction: the frequency error rotates all the differences by the same angle
         let order: Float = bpsk ? 2 : 4, th = atan2(bpsk ? m2.im : m4.im, bpsk ? m2.re : m4.re) / order
         let rot = C(re: cos(-th), im: sin(-th))
         let fc = f0 + Double(th) / (2 * .pi) * R
@@ -73,14 +73,14 @@ enum Psk {
         h.snr = psd.snr(fc - R, fc + R)
         let flips = Float(v.filter { $0.re < 0 }.count) / n
         if qpsk {
-            // devono comparire tutte e quattro le fasi
+            // all four phases must appear
             var q = [0, 0, 0, 0]
             for a in v { q[Int((atan2(a.im, a.re) / (.pi / 2)).rounded() + 4) & 3] += 1 }
             guard Float(q.min()!) / n > 0.06, !Morse.alternates(x, fc, psd, from: max(50, 1.8 * R)) else { return nil }
             return h
         }
         guard flips > 0.12 else { return nil }
-        // la rotazione è ambigua di 180°: vale il verso che dà testo sensato
+        // the rotation is ambiguous by 180°: the sense that gives sensible text counts
         var best = ("", 0.0)
         for pol in [false, true] {
             let t = decode(v.map { ($0.re >= 0) != pol })
@@ -88,9 +88,9 @@ enum Psk {
         }
         let idle = flips > 0.93
         if idle, !twoLines(b, FS / Double(step), R) { return nil }
-        // ai fianchi di una portante molto più forte il "riposo" è solo un battimento
+        // beside a much stronger carrier the "idle" is only a beat note
         if idle, max(psd.avg(fc - 2.5 * R, fc - R), psd.avg(fc + R, fc + 2.5 * R)) > 10 * psd.avg(fc - R / 2, fc + R / 2) { return nil }
-        // bit a caso danno quasi solo i codici più corti: e, t, o e spazio. Un testo vero ha anche altre lettere
+        // random bits give almost only the shortest codes: e, t, o and space. A real text has other letters too
         let rich = Double(best.0.filter { !"eto ·".contains($0) }.count) / Double(max(1, best.0.count))
         if !idle, best.0.count >= 20, rich < 0.2 { return nil }
         if best.1 > 0.75 && best.0.count >= 8 && !idle { h.certainty = .verified; h.text = best.0; h.detail = "testo varicode valido" }
@@ -98,7 +98,7 @@ enum Psk {
         else if b2 < 0.55 { return nil }
         return h
     }
-    /// A riposo il PSK è fatto di due righe distanti R; una portante sola, spostata di R/2, inganna il confronto di fase.
+    /// At idle PSK consists of two lines R apart; a single carrier, shifted by R/2, fools the phase comparison.
     private static func twoLines(_ b: [C], _ fs: Double, _ R: Double) -> Bool {
         let n = b.count, dq = max(0.5 * fs / Double(n), 0.05)
         func p(_ q: Double) -> Float {
@@ -112,7 +112,7 @@ enum Psk {
         let other = stride(from: o - 1, through: o + 1, by: dq).map(p).max()!
         return other > 0.08 * top.0
     }
-    /// testo e frazione di caratteri plausibili
+    /// text and fraction of plausible characters
     static func decode(_ bits: [Bool]) -> (String, Double) {
         var code = "", text = "", good = 0.0, tot = 0.0
         var synced = false
@@ -134,7 +134,7 @@ enum Psk {
     }
 }
 
-// MARK: FSK a due toni
+// MARK: two-tone FSK
 
 enum Fsk {
     static let ltrs = Array("␀E\nA SIU\rDRJNFCKTZLWHYPQOBG↑MXV↓"), figs = Array("␀3\n- '87\r$4',!:(5\")2#6019?&↑./;↓")
@@ -156,9 +156,9 @@ enum Fsk {
             var used: [Double] = []
             for (f0, _) in c.sorted(by: { $0.1 > $1.1 }) where used.count < 6 && !used.contains(where: { abs($0 - f0) < 25 }) {
                 used.append(f0)
-                // 85 Hz (DDH47): due toni così vicini li hanno anche PSK e CW, quindi vale solo un testo certo
+                // 85 Hz (DDH47): PSK and CW also have two tones this close, so only a certain text counts
                 if var h = test(x, f0, shift, psd).flatMap({ shift < 100 && $0.certainty < .verified ? nil : $0 }) ?? (shift >= 450 ? Odd.sync(x, f0, shift, psd) : nil) {
-                    // la decodifica tollera errori di decine di Hz: centro e scarto si leggono dallo spettro
+                    // decoding tolerates errors of tens of Hz: centre and shift are read from the spectrum
                     var top = (-1e9, f0, shift)
                     for s in shift < 100 ? [85.0] : shift < 300 ? [170.0, 200] : [shift] { for d in stride(from: -45.0, through: 45, by: 3) {
                         let a = f0 + d - s / 2, b = f0 + d + s / 2, v = log(psd.avg(a - 14, a + 14)) + log(psd.avg(b - 14, b + 14))
@@ -171,7 +171,7 @@ enum Fsk {
                 }
             }
         }
-        // Packet a 300 baud: raffiche brevi, i due toni si fondono. Il CRC non lascia dubbi, quindi si prova largo.
+        // 300 baud packet: short bursts, the two tones merge. The CRC leaves no doubt, so a wide range is tried.
         var c: [(Double, Double)] = []
         for f in stride(from: 450.0, to: 3000, by: 20) {
             let r = psd.avg(f - 170, f + 170) / max(psd.avg(f - 420, f - 300), psd.avg(f + 300, f + 420), 1e-20)
@@ -189,14 +189,14 @@ enum Fsk {
         return out
     }
 
-    /// Discriminatore −1…1 adattato alla velocità, `os` campioni per bit.
+    /// −1…1 discriminator matched to the speed, `os` samples per bit.
     static func disc(_ x: [Float], _ f: Double, _ shift: Double, _ baud: Double, os: Double) -> (d: [Float], dt: Double) {
         let T = Int(FS / baud), step = max(1, Int(FS / baud / os))
         let w = [Float](repeating: 1 / Float(T), count: T)
         let hi = baseband(x, f + shift / 2, w, step: step), lo = baseband(x, f - shift / 2, w, step: step)
         let n = min(hi.count, lo.count)
         var a = (0..<n).map { hi[$0].mag }, b = (0..<n).map { lo[$0].mag }
-        // fading selettivo: ogni tono è riferito al proprio massimo recente
+        // selective fading: each tone is referred to its own recent maximum
         func norm(_ v: inout [Float]) {
             let blk = max(8, Int(1.5 * baud * os)); var g = [Float]()
             for i in stride(from: 0, to: v.count, by: blk) { g.append(Array(v[i..<min(v.count, i + blk)]).pct(0.9)) }
@@ -214,7 +214,7 @@ enum Fsk {
             var h = Hit(mode: n, lo: f - shift / 2 - baud / 2, hi: f + shift / 2 + baud / 2, certainty: c, score: s)
             h.snr = psd.snr(h.lo, h.hi); return h
         }
-        // 1. telescrivente asincrona
+        // 1. asynchronous teleprinter
         for baud in shift < 100 ? [50.0] : [45.45, 50, 75] {
             let (d, dt) = disc(x, f, shift, baud, os: 12)
             for pol in [Float(1), -1] {
@@ -228,7 +228,7 @@ enum Fsk {
             }
         }
         if let b = best, b.certainty == .verified { return b }
-        // 2. sincrone: si trova l'occhio, poi si provano i codici
+        // 2. synchronous: the eye is found, then the codes are tried
         for baud in [100.0, 200] where shift < 300 && shift > 100 {
             let (d, _) = disc(x, f, shift, baud, os: 8)
             guard d.count > 8 * 60 else { continue }
@@ -236,14 +236,14 @@ enum Fsk {
             for i in d.indices { eye[i & 7] += abs(d[i]) / Float(d.count / 8) }
             let ph = eye.indices.max { eye[$0] < eye[$1] }!
             if baud == 100, eye[ph] > 0.33, eye[ph] <= 0.5 || eye[(ph + 4) & 7] >= 0.86 * eye[ph] {
-                // segnale debole: l'occhio è quasi chiuso, ma il codice e la ripetizione di ogni carattere restano
+                // weak signal: the eye is almost closed, but the code and the repetition of each character remain
                 let q = stride(from: ph, to: d.count, by: 8).map { d[$0] > 0 }
                 for pol in [false, true] { if let s = sitor(q.map { $0 != pol }) { var h = hit("SITOR-B / NAVTEX", s.0 > 0.72 ? .verified : .probable, s.0, 100); h.text = s.0 > 0.72 ? s.1 : ""; h.detail = s.0 > 0.72 ? "codice 4 su 7 valido" : "segnale debole, codice 4 su 7 in parte"; offer(h) } }
                 for pol in [false, true] { if let s = dsc(q.map { $0 != pol }) { var h = hit("DSC", .verified, s, 100); h.detail = "chiamata selettiva navale"; offer(h) } }
             }
             guard eye[ph] > 0.5, eye[(ph + 4) & 7] < 0.86 * eye[ph] else { continue }
             let bits = stride(from: ph, to: d.count, by: 8).map { d[$0] > 0 }
-            // rapporto fra transizioni reali e attese: scarta i toni fermi
+            // ratio of actual to expected transitions: discards steady tones
             let tr = Double(zip(bits, bits.dropFirst()).filter { $0 != $1 }.count) / Double(bits.count)
             if baud == 100 {
                 for pol in [false, true] {
@@ -262,7 +262,7 @@ enum Fsk {
         return best
     }
 
-    /// Ricevitore start/stop: quante volte la trama torna, e con quali caratteri.
+    /// Start/stop receiver: how often the framing matches, and with which characters.
     static func uart(_ d: [Float], _ pol: Float, _ bit: Double) -> (chars: Int, quality: Double, plausible: Double, text: String) {
         var i = 1, ok = 0, bad = 0, text = "", fig = false, good = 0, printable = 0
         let at = { (p: Double) -> Float in let k = Int(p.rounded()); return k < d.count ? d[k] * pol : 0 }
@@ -271,13 +271,13 @@ enum Fsk {
         while i + need < d.count {
             guard d[i - 1] * pol > 0, d[i] * pol <= 0 else { i += 1; continue }
             let t = Double(i)
-            if at(t + 0.5 * bit) >= 0 { i += 1; continue }      // falso inizio
+            if at(t + 0.5 * bit) >= 0 { i += 1; continue }      // false start
             var c = 0
             for b in 0..<5 { let v = at(t + (1.5 + Double(b)) * bit); if v > 0 { c |= 1 << b }; soft += Double(abs(v)); softN += 1 }
             let stop = at(t + 6.5 * bit)
             if stop > 0 {
                 ok += 1
-                // le transizioni devono cadere a multipli del bit: distingue 45 da 50 baud e scarta il resto
+                // transitions must fall at multiples of the bit: tells 45 from 50 baud and discards the rest
                 for k in (i + Int(bit * 0.5))..<(i + Int(bit * 6.3)) where (d[k - 1] > 0) != (d[k] > 0) {
                     let u = Double(k - i) / bit, r = u - u.rounded(); jit += abs(r) < 0.2 ? 1 : 0; jitN += 1
                 }
@@ -292,7 +292,7 @@ enum Fsk {
             } else { bad += 1; i += Int(bit * 2) }
         }
         let n = ok + bad, q = n == 0 ? 0 : Double(ok) / Double(n)
-        // la trama deve riempire il tempo: 7,5 bit per carattere, con pause tollerate
+        // the framing must fill the time: 7.5 bits per character, with pauses tolerated
         let fill = min(1, Double(ok) * 7.5 * bit / Double(d.count) / 0.5)
         let sharp = softN > 0 ? min(1, soft / softN / 0.6) : 0
         let clean = jitN > 8 ? max(0, min(1, (jit / jitN - 0.42) / 0.3)) : 0
@@ -308,12 +308,12 @@ enum Fsk {
             let r = Double(ok) / Double(max(n, 1))
             if n >= 40, kinds.count >= 2, r > best.0 { best = (r, a) }
         }
-        guard best.0 > 0.48 else { return nil }     // a caso: 0,27
+        guard best.0 > 0.48 else { return nil }     // by chance: 0.27
         var codes: [Int] = [], i = best.1
         while i + 7 <= b.count { var w = 0; for j in 0..<7 where b[i + j] { w |= 1 << j }; codes.append(w); i += 7 }
-        // impulsi regolari (radar, ronzii) danno sempre lo stesso giro di codici; qui invece se ne ripete a 5 posti circa metà
+        // regular pulses (radar, buzzing) always give the same round of codes; here instead about half repeat 5 places later
         if codes.count > 20, Double(zip(codes, codes.dropFirst(5)).filter { $0 == $1 }.count) > 0.8 * Double(codes.count - 5) { return nil }
-        // Ogni carattere è trasmesso due volte a 5 posti di distanza: si sceglie la parità che si ripete di più
+        // Each character is sent twice, 5 places apart: the parity that repeats most is chosen
         var texts: [(Int, String)] = []
         for par in 0..<2 {
             var t = "", fig = false, same = 0
@@ -326,11 +326,11 @@ enum Fsk {
             texts.append((same, t))
         }
         let top = texts.max { $0.0 < $1.0 }!
-        // un radar o un ronzio può dare sempre le stesse tre o quattro lettere in giro («EPGEPGEPG»)
+        // a radar or a buzz can always give the same three or four letters in rotation ("EPGEPGEPG")
         let many = Dictionary(top.1.map { ($0, 1) }, uniquingKeysWith: +).values.sorted(by: >)
         if top.1.count >= 24, many.count >= 3, Double(many.prefix(4).reduce(0, +)) > 0.9 * Double(top.1.count) { return nil }
         if best.0 <= 0.72 {
-            // con pochi codici validi decide la ripetizione: a caso due posti coincidono 1 volta su 128
+            // with few valid codes the repetition decides: by chance two places coincide 1 time in 128
             guard codes.count >= 100, Double(top.0) > 0.12 * Double(codes.count / 2), Set(codes.filter { $0.nonzeroBitCount == 4 }).count >= 8 else { return nil }
         }
         return (best.0, top.1)
@@ -338,15 +338,15 @@ enum Fsk {
     static func dsc(_ b: [Bool]) -> Double? {
         var best = 0.0
         for a in 0..<10 {
-            var ok = 0, i = a, run = [Int]()     // -1 = parola non valida
+            var ok = 0, i = a, run = [Int]()     // -1 = invalid word
             while i + 10 <= b.count {
                 var v = 0; for j in 0..<7 where b[i + j] { v |= 1 << j }
                 let z = 7 - v.nonzeroBitCount
                 let c = (b[i + 7] ? 4 : 0) + (b[i + 8] ? 2 : 0) + (b[i + 9] ? 1 : 0)
                 run.append(z == c ? v : -1); i += 10
             }
-            // la chiamata dura pochi secondi: basta un tratto di 25 parole
-            // e ogni parola torna 5 posti dopo: una telescrivente a riposo dà parole valide, ma sempre le stesse due
+            // the call lasts a few seconds: a stretch of 25 words is enough
+            // and every word returns 5 places later: an idle teleprinter gives valid words, but always the same two
             for s in 0..<max(0, run.count - 24) {
                 let good = run[s..<s + 25].filter { $0 >= 0 }
                 guard good.count > ok, Set(good).count >= 6 else { continue }
@@ -358,7 +358,7 @@ enum Fsk {
         }
         return best >= 0.72 ? best : nil
     }
-    /// Trama AX.25: NRZI, bit stuffing e CRC-16.
+    /// AX.25 frame: NRZI, bit stuffing and CRC-16.
     static func hdlc(_ raw: [Bool]) -> String? {
         var bits: [Bool] = []
         for i in 1..<raw.count { bits.append(raw[i] == raw[i - 1]) }
@@ -380,7 +380,7 @@ enum Fsk {
         var by = [UInt8](); for i in stride(from: 0, to: f.count, by: 8) { var v: UInt8 = 0; for j in 0..<8 where f[i + j] { v |= 1 << j }; by.append(v) }
         guard crc(by.dropLast(2)) == UInt16(by[by.count - 2]) | UInt16(by[by.count - 1]) << 8 else { return nil }
         let call = { (o: Int) in String(decoding: by[o..<o + 6].map { $0 >> 1 }, as: UTF8.self).trimmingCharacters(in: .whitespaces) }
-        // il CRC da solo ogni tanto torna per caso: anche i nominativi devono esserlo
+        // the CRC alone matches by chance now and then: the callsigns must be valid too
         for c in [call(7), call(0)] { guard c.count >= 3, c.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) else { return nil } }
         return "\(call(7))>\(call(0))"
     }

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Copia di prova dell'app, separata da quella installata: prove/copia.sh apri NOME CARTELLA [url-kiwi kHz MODO] | chiudi NOME CARTELLA
+# Test copy of the app, separate from the installed one: prove/copia.sh apri NAME FOLDER [kiwi-url kHz MODE] | chiudi NAME FOLDER
 set -e; cd "${0:A:h}/.."; N=$2; ID=local.modefinder.prova.$N; A="$3/SDRosetta $N.app"
 [[ $N =~ '^[a-z0-9]+$' && -d $3 ]] || { echo "NOME solo lettere minuscole e cifre, CARTELLA esistente"; exit 1; }
 pkill -f "SDRosetta $N.app/Contents/MacOS" || true; sleep 1; rm -rf "$A"

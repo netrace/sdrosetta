@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Cascata: tempo dall'alto verso il basso, frequenza in orizzontale.
+/// Waterfall: time from top to bottom, frequency horizontally.
 final class Waterfall: ObservableObject {
     static let rows = 160
     @Published private(set) var image: CGImage?

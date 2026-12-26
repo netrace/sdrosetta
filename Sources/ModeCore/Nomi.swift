@@ -1,27 +1,27 @@
 import Foundation
 
-/// Modem che si sanno nominare ma non leggere. Un nome si dà solo quando tornano le durate esatte del suo segnale.
-/// Fuori perché senza parametri pubblicati da verificare: VARA HF. Fuori perché la misura non basta: PACTOR-2 (due sole portanti: un radar ci somiglia) e ARDOP.
+/// Modems that can be named but not read. A name is given only when the exact durations of its signal match.
+/// Left out for lack of published parameters to check: VARA HF. Left out because the measurement is not enough: PACTOR-2 (only two carriers: a radar looks like it) and ARDOP.
 enum Nomi {
-    // MARK: ciò che si ripete dentro un simbolo o una trama
-    /// Un tratto di `guardia` ms torna uguale dopo `dopo` ms, e questo succede ogni `giro` ms.
+    // MARK: what repeats inside a symbol or a frame
+    /// A stretch of `guardia` ms comes back identical after `dopo` ms, and this happens every `giro` ms.
     struct Echo { let mode: String, after: Double, guardMs: Double, turn: Double, lo: Double, hi: Double, pilot: Double, sure: Bool, detail: String }
     static let echoes: [Echo] = [
-        // codec2 1.2.0, ofdm_mode.c: simbolo utile, prefisso ciclico, simboli pilota uguali ogni `Ns` simboli
+        // codec2 1.2.0, ofdm_mode.c: useful symbol, cyclic prefix, identical pilot symbols every `Ns` symbols
         Echo(mode: "FreeDV 700D", after: 18, guardMs: 2, turn: 20, lo: 700, hi: 1300, pilot: 160, sure: true, detail: "OFDM a 17 portanti, voce digitale"),
         Echo(mode: "FreeDV 700E", after: 14, guardMs: 6, turn: 20, lo: 1100, hi: 1900, pilot: 80, sure: true, detail: "OFDM a 21 portanti, voce digitale"),
         Echo(mode: "FreeDV 2020", after: 20.5, guardMs: 2, turn: 22.5, lo: 1200, hi: 2000, pilot: 180, sure: true, detail: "OFDM a 31 portanti, voce digitale"),
-        // STANAG 4539 e MIL-STD-188-110B, appendice C: 256 dati e 31 simboli noti, che sono 16 ripetuti (C.5.2.2), a 2400 baud
+        // STANAG 4539 and MIL-STD-188-110B, appendix C: 256 data and 31 known symbols, which are 16 repeated (C.5.2.2), at 2400 baud
         Echo(mode: "STANAG 4539 / MIL-110B", after: 16 / 2.4, guardMs: 15 / 2.4, turn: 287 / 2.4, lo: 1700, hi: 3100, pilot: 0, sure: true, detail: "trama di 287 simboli a 2400 baud, contenuto non leggibile"),
-        // STANAG 4529: lo STANAG 4285 a 1200 baud, trama di 213,33 ms; il sincronismo di 80 simboli si ripete dopo 31
+        // STANAG 4529: STANAG 4285 at 1200 baud, 213.33 ms frame; the 80-symbol synchronisation repeats after 31
         Echo(mode: "STANAG 4529", after: 31 / 1.2, guardMs: 49 / 1.2, turn: 256 / 1.2, lo: 800, hi: 1700, pilot: 0, sure: true, detail: "trama di 213,3 ms a 1200 baud, contenuto non leggibile"),
-        // sigidwiki.com, «CIS-45»: durata utile e intervallo di guardia dei tre modem OFDM russi
+        // sigidwiki.com, "CIS-45": useful duration and guard interval of the three Russian OFDM modems
         Echo(mode: "CIS-45", after: 16, guardMs: 9, turn: 25, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 40 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-45", after: 16, guardMs: 14, turn: 30, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 33,3 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-60", after: 22.5, guardMs: 5.625, turn: 28.125, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 60 portanti, 35,6 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-93", after: 32, guardMs: 13, turn: 45, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 93 portanti, 22,2 baud, di solito cifrato: contenuto non leggibile"),
     ]
-    /// Dentro = coerenza del tratto ripetuto; fuori = quella del resto del giro. Campioni a 4000 al secondo.
+    /// Inside = coherence of the repeated stretch; outside = that of the rest of the round. Samples at 4000 per second.
     static func echo(_ u: [C], after: Double, guardMs: Double, turn: Double) -> (inside: Float, outside: Float, sigma: Float) {
         let l = after * 4, i = Int(l), f = Float(l - Double(i)), T = turn * 4, B = Int(T.rounded(.up)), n = u.count - i - 1
         guard n > Int(8 * T) else { return (0, 1, 1) }
@@ -39,18 +39,18 @@ enum Nomi {
         return (best.0, best.1, 1 / (Float(n) * Float(g) / Float(B)).squareRoot())
     }
 
-    // MARK: portanti DPSK a passo fisso
+    // MARK: DPSK carriers at fixed spacing
     struct Comb { let mode: String, baud: Double, window: Int, gap: Double, count: ClosedRange<Int>, sure: Bool, detail: String }
     static let combs: [Comb] = [
-        // codec2 1.2.0, fdmdv_internal.h: 50 baud, passo 75 Hz, 16 portanti DQPSK e una BPSK al centro
+        // codec2 1.2.0, fdmdv_internal.h: 50 baud, 75 Hz spacing, 16 DQPSK carriers and one BPSK in the centre
         Comb(mode: "FreeDV 1600", baud: 50, window: 160, gap: 75, count: 13...17, sure: true, detail: "17 portanti a 50 baud, voce digitale"),
-        // Wavecom, «PACTOR-3»: portanti a 480 + 120·n Hz, 100 baud, DBPSK o DQPSK, da 6 a 18 dal secondo livello in su
+        // Wavecom, "PACTOR-3": carriers at 480 + 120·n Hz, 100 baud, DBPSK or DQPSK, from 6 to 18 from the second level up
         Comb(mode: "PACTOR-3", baud: 100, window: 80, gap: 120, count: 6...18, sure: true, detail: "portanti ogni 120 Hz a 100 baud, contenuto non leggibile"),
-        // sigidwiki.com, «CIS-12»: 12 portanti ogni 200 Hz, 120 baud
+        // sigidwiki.com, "CIS-12": 12 carriers every 200 Hz, 120 baud
         Comb(mode: "CIS-12", baud: 120, window: 40, gap: 200, count: 9...12, sure: false, detail: "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile"),
     ]
-    /// Per ogni frequenza (sei per passo) e quattro istanti di simbolo: quanto gli scatti di fase stanno su quattro punti. Le portanti ferme valgono zero.
-    /// `x` in banda base intorno a 1725 Hz, 4000 campioni al secondo.
+    /// For each frequency (six per spacing) and four symbol instants: how well the phase jumps sit on four points. Steady carriers count as zero.
+    /// `x` in baseband around 1725 Hz, 4000 samples per second.
     static func dpsk(_ x: [C], _ m: Comb) -> [[Float]] {
         let T = 4000 / m.baud, W = m.window / 2, S = Int(Double(x.count - W) / T) - 1, n = Int(2950 / m.gap * 6); guard S > 60 else { return [] }
         var out = [[Float]](repeating: [Float](repeating: 0, count: 4), count: n)
@@ -75,7 +75,7 @@ enum Nomi {
         let lim: Float = 0.25; var best: (n: Int, lo: Double, hi: Double, q: Float)?
         for h in 0..<4 { for o in 0..<6 {
             let c = stride(from: o, to: v.count, by: 6).map { (250 + m.gap / 6 * Double($0), at($0, h), at($0, (h + 2) & 3), max(at($0 - 3, h), at($0 + 3, h))) }
-            // la fase è pulita solo al centro del simbolo, e a metà strada fra due portanti non c'è niente
+            // the phase is clean only at the centre of the symbol, and halfway between two carriers there is nothing
             let on = c.map { $0.1 > lim && $0.1 > $0.2 + 0.08 }, n = on.filter { $0 }.count; guard m.count.contains(n) else { continue }
             let a = on.firstIndex(of: true)!, z = on.lastIndex(of: true)!; guard z - a + 1 <= m.count.upperBound, n * 4 >= (z - a + 1) * 3 else { continue }
             let mid = c[a...z].map(\.3).reduce(0, +) / Float(z - a + 1), q = (a...z).filter { on[$0] }.map { c[$0].1 }.reduce(0, +) / Float(n)
@@ -85,9 +85,9 @@ enum Nomi {
         return best
     }
 
-    // MARK: ricerca
+    // MARK: search
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
-        // larghezza occupata, tolto il fondo: dove lo spettro supera un ottavo della sua parte alta
+        // occupied width, background removed: where the spectrum exceeds an eighth of its high part
         var e = stride(from: 250.0, to: 3300, by: 50).map { ($0, psd.avg($0, $0 + 50)) }; let up = e.map(\.1).sorted(), base = up[up.count / 6]
         if base * 2 < up[up.count - 6] { for i in e.indices { e[i].1 = max(0, e[i].1 - base) } }
         let lim = e.map(\.1).sorted(by: >).prefix(10).reduce(0, +) / 80
@@ -103,7 +103,7 @@ enum Nomi {
             for m in echoes where wide > m.lo && wide < m.hi {
                 let r = echo(u, after: m.after, guardMs: m.guardMs, turn: m.turn)
                 guard r.inside > max(0.14, 9 * r.sigma), r.outside < 0.3 * r.inside, r.inside > top?.q ?? 0 else { continue }
-                // durate vicine non devono andare bene altrettanto
+                // nearby durations must not fit equally well
                 let near = [0.93, 1.07].map { echo(u, after: m.after * $0, guardMs: m.guardMs, turn: m.turn).inside }.max()!, slow = echo(u, after: m.after, guardMs: m.guardMs, turn: m.turn * 1.04).inside
                 guard near < 0.6 * r.inside, slow < 0.6 * r.inside else { continue }
                 if m.pilot > 0 { let p = echo(u, after: m.pilot, guardMs: m.after, turn: m.pilot); guard p.inside > 0.4 * r.inside, p.outside < 0.6 * p.inside else { continue } }
@@ -113,7 +113,7 @@ enum Nomi {
         }
         var w = hann(4); let g = 1 / w.reduce(0, +); for i in w.indices { w[i] *= g }
         let tail = baseband(Array(x.suffix(Int(6 * FS))), 1725, w, step: 2)
-        // i modem a più portanti trasmettono quasi di continuo: impulsi e spazzate brevi hanno anch'essi righe regolari, ma tacciono quasi sempre
+        // multi-carrier modems transmit almost continuously: short pulses and sweeps have regular lines too, but are silent most of the time
         let bits = stride(from: 0, to: tail.count - 199, by: 200).map { i in tail[i..<i + 200].reduce(Float(0)) { $0 + $1.mag2 } }, all = bits.reduce(0, +)
         guard bits.sorted(by: >).prefix(bits.count / 5).reduce(0, +) < 0.55 * all else { return [] }
         for m in combs where wide > m.gap * Double(m.count.lowerBound - 2) {

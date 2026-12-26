@@ -1,11 +1,11 @@
 import Foundation
 
-/// Datagrammi per PSKReporter: IPFIX ridotto, come in https://pskreporter.info/pskdev.html
+/// Datagrams for PSKReporter: reduced IPFIX, as in https://pskreporter.info/pskdev.html
 public enum PskPacket {
-    /// Campi di ogni avvistamento, nell'ordine della specifica. Senza SNR, con 4 byte di frequenza, sono i modelli pubblicati;
-    /// con SNR manca l'iMD, che non misuriamo (così fa anche WSJT-X: inventare uno zero sarebbe falso).
+    /// Fields of each spot, in the order of the specification. Without SNR, with 4 frequency bytes, they are the published templates;
+    /// with SNR the iMD is missing, which we do not measure (WSJT-X does the same: making up a zero would be false).
     public struct Layout: Sendable, Hashable {
-        public var id: UInt16, snr: Bool, grid: Bool, wide: Bool      // `wide`: frequenza su 5 byte, serve oltre 4,29 GHz
+        public var id: UInt16, snr: Bool, grid: Bool, wide: Bool      // `wide`: 5-byte frequency, needed above 4.29 GHz
         public init(id: UInt16, snr: Bool, grid: Bool, wide: Bool) { self.id = id; self.snr = snr; self.grid = grid; self.wide = wide }
         static let plain = Layout(id: 0x9993, snr: false, grid: true, wide: true), full = Layout(id: 0x9994, snr: true, grid: true, wide: true)
     }
@@ -13,15 +13,15 @@ public enum PskPacket {
         public var call: String, grid: String, software: String, antenna: String
         public init(call: String, grid: String, software: String, antenna: String) { self.call = call; self.grid = grid; self.software = software; self.antenna = antenna }
     }
-    static let receiverID: UInt16 = 0x9992, limit = 952       // limite prudente per non spezzare il datagramma, lo stesso di WSJT-X
+    static let receiverID: UInt16 = 0x9992, limit = 952       // cautious limit so as not to split the datagram, the same as WSJT-X
 
     static func be(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(truncatingIfNeeded: v >> (8 * (n - 1 - $0))) } }
-    /// Lunghezza in un byte e testo UTF-8, tagliato senza spezzare una lettera.
+    /// One-byte length and UTF-8 text, cut without splitting a letter.
     static func text(_ s: String, _ most: Int) -> [UInt8] {
         var t = s; while t.utf8.count > most { t.removeLast() }
         return [UInt8(t.utf8.count)] + Array(t.utf8)
     }
-    /// Blocco: codice, lunghezza totale, dati, zeri fino a un multiplo di quattro.
+    /// Block: code, total length, data, zeros up to a multiple of four.
     static func block(_ id: UInt16, _ body: [UInt8]) -> [UInt8] {
         let pad = (4 - body.count % 4) % 4
         return be(Int(id), 2) + be(4 + body.count + pad, 2) + body + [UInt8](repeating: 0, count: pad)
@@ -45,7 +45,7 @@ public enum PskPacket {
         let b: [UInt8] = text(s.mode, 16) + [test ? 0x81 : 1], g: [UInt8] = l.grid ? text(s.grid ?? "", 16) : []
         return a + snr + b + g + be(Int(s.time.timeIntervalSince1970), 4)
     }
-    /// Datagramma completo. `groups`: avvistamenti divisi per formato.
+    /// Complete datagram. `groups`: spots divided by format.
     public static func datagram(_ r: Receiver, _ groups: [(Layout, [Spot])], describing: [Layout], time: Date, sequence: UInt32, id: UInt32, test: Bool = false) -> Data {
         var body: [UInt8] = describing.isEmpty ? [] : describeReceiver(antenna: !r.antenna.isEmpty)
         for l in describing { body += describe(l) }
@@ -54,7 +54,7 @@ public enum PskPacket {
         let head: [UInt8] = be(10, 2) + be(16 + body.count, 2) + be(Int(time.timeIntervalSince1970), 4) + be(Int(sequence), 4) + be(Int(id), 4)
         return Data(head + body)
     }
-    /// Come sopra con i formati dell'app: con e senza SNR.
+    /// As above with the app's formats: with and without SNR.
     static func datagram(_ r: Receiver, _ spots: [Spot], describe: Bool, time: Date, sequence: UInt32, id: UInt32, test: Bool) -> Data {
         datagram(r, [(.plain, spots.filter { $0.snr == nil }), (.full, spots.filter { $0.snr != nil })], describing: describe ? [.plain, .full] : [], time: time, sequence: sequence, id: id, test: test)
     }

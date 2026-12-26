@@ -1,7 +1,7 @@
 import Foundation
 
-/// CHU (Ottawa): dal secondo 31 al 39 dieci caratteri a 300 baud, toni 2025/2225 Hz.
-/// Trama A: `6 ddd hh mm ss` trasmessa due volte uguale; trama B: `x d aaaa tt cc`, la seconda volta con i bit invertiti. Le due cifre di ogni byte sono scambiate.
+/// CHU (Ottawa): from second 31 to 39 ten characters at 300 baud, tones 2025/2225 Hz.
+/// Frame A: `6 ddd hh mm ss` sent twice the same; frame B: `x d aaaa tt cc`, the second time with inverted bits. The two digits of each byte are swapped.
 final class ChuDecoder {
     struct Frame { var digits: [Int], b: Bool, errors: Int, start: Double, freq: Double, quality: Float }
     private let bank = FskBank(rate: FS, baud: 300, shift: 200, centers: stride(from: 2045, through: 2205, by: 20).map { Double($0) }, phases: 5)
@@ -28,7 +28,7 @@ final class ChuDecoder {
         for g in best.sorted(by: { $0.start < $1.start }) where g.start - last > 0.5 { last = g.start; take(g) }
         return reading(best.first?.freq ?? 2125)
     }
-    /// 30 bit di inizio e fine carattere noti, 40 di dati ripetuti: il rumore non ci somiglia.
+    /// 30 known start and stop bits, 40 repeated data bits: noise does not look like it.
     static func frame(_ v: UnsafeBufferPointer<Float>, _ i: Int) -> Frame? {
         var bad = 0, q: Float = 0
         for c in 0..<10 {
@@ -52,7 +52,7 @@ final class ChuDecoder {
     }
     private func take(_ f: Frame) {
         let d = f.digits
-        // il primo bit parte 133 ms dopo il secondo
+        // the first bit starts 133 ms after the second
         if f.b { extra = (f.start - 31.133, d[2] * 1000 + d[3] * 100 + d[4] * 10 + d[5], (d[0] & 1 == 1 ? -1 : 1) * d[1], d[6] * 10 + d[7], d[0] & 6); return }
         let s = d[8] * 10 + d[9], at = f.start - 0.133 - Double(s), day = d[1] * 100 + d[2] * 10 + d[3], h = d[4] * 10 + d[5], m = d[6] * 10 + d[7]
         if let o = minute, abs(at - o.at) < 0.2 {
@@ -62,7 +62,7 @@ final class ChuDecoder {
     private func reading(_ f: Double) -> [Reading] {
         guard let t = minute else { return [] }
         var s = "CHU · ", note = "", ok = t.clean || t.n > 1
-        // l'anno arriva una volta al minuto e vale anche per i minuti dopo
+        // the year arrives once a minute and is valid for the following minutes too
         let e = extra.flatMap { abs(($0.at - t.at) / 60 - (($0.at - t.at) / 60).rounded()) < 0.005 && t.at - $0.at < 3600 && t.at - $0.at > -1 ? $0 : nil }
         if let e {
             let leap = e.year % 4 == 0 && e.year % 100 != 0 || e.year % 400 == 0
@@ -79,9 +79,9 @@ final class ChuDecoder {
     }
 }
 
-/// Battiti al secondo delle stazioni di tempo e frequenza: impulsi brevissimi a passo esatto di un secondo.
+/// Ticks every second of time and frequency stations: very short pulses exactly one second apart.
 final class TickFinder {
-    private static let step = 20, per = 400                                   // 2,5 ms; 400 passi al secondo
+    private static let step = 20, per = 400                                   // 2.5 ms; 400 steps per second
     private let bands = stride(from: 400.0, through: 2600, by: 100).map { $0 }, win = hann(80)
     private var env: [[Float]], tail: [Float] = [], base = 0
     init() { env = Array(repeating: [], count: 23) }
@@ -98,37 +98,37 @@ final class TickFinder {
         let folds = env.map { Self.fold($0.suffix(secs * Self.per)) }
         guard let i = folds.indices.max(by: { folds[$0].max()! < folds[$1].max()! }) else { return [] }
         let g = folds[i], p = g.max()!, k = g.firstIndex(of: p)!
-        // probabilità che il rumore ci arrivi, su tutti gli istanti e le bande: 5 su centomila a 15 s, 2 su diecimila a 25 s
+        // probability that noise gets there, over all instants and bands: 5 in a hundred thousand at 15 s, 2 in ten thousand at 25 s
         guard p > (secs >= 25 ? 3.5 : 5) else { return [] }
         func far(_ a: Int, _ b: Int) -> Int { let d = abs(a - b); return min(d, Self.per - d) }
         var a = 0, b = 0; while a < 150, g[(k - a - 1 + Self.per) % Self.per] > p / 4 { a += 1 }; while b < 150, g[(k + b + 1) % Self.per] > p / 4 { b += 1 }
-        let ms = Double(a + b + 1) * 2.5 - 5                                      // tolto l'allargamento della finestra
-        // WWV 5 ms, BPM 10; il PD240 ha un sincronismo di 20 ms a 1200 Hz ogni secondo esatto e non è un segnale orario
+        let ms = Double(a + b + 1) * 2.5 - 5                                      // window broadening removed
+        // WWV 5 ms, BPM 10; PD240 has a 20 ms sync at 1200 Hz exactly every second and is not a time signal
         guard ms <= 10 || ms > 85 && ms < 120 || ms > 280 && ms < 325 else { return [] }
         let mid = (k + (b - a) / 2 + Self.per) % Self.per
-        // un solo impulso al secondo; entro 0,1 s può esserci l'eco o un'altra stazione
+        // a single pulse per second; within 0.1 s there may be the echo or another station
         guard g.indices.allSatisfy({ far($0, mid) <= 40 + (a + b) / 2 || g[$0] < p / 4 }) else { return [] }
-        // un radar costiero spazza la banda una volta al secondo e tocca ogni frequenza in un istante diverso; una scarica le tocca tutte insieme
+        // a coastal radar sweeps the band once a second and touches each frequency at a different instant; a static crash touches them all at once
         for j in folds.indices where abs(bands[j] - bands[i]) >= 400 { guard folds[j].max()! < max(4, p / 4) else { return [] } }
-        // il passo è di un secondo esatto: la prima e la seconda metà cadono nello stesso punto
+        // the interval is exactly one second: the first and second half fall on the same point
         let e = Array(env[i].suffix(secs * Self.per)), h = secs / 2 * Self.per, u = Self.fold(e[0..<h]), v = Self.fold(e[(e.count - h)...])
         guard far(u.firstIndex(of: u.max()!)!, k) <= 1 + a + b, far(v.firstIndex(of: v.max()!)!, k) <= 1 + a + b, Self.shift(u, v) <= 1 else { return [] }
-        // quante volte l'impulso c'è davvero, secondo per secondo
+        // how many times the pulse is really there, second by second
         let e2 = Array(env[i].suffix(secs * Self.per)), seen = (0..<secs).filter { q in let r = e2[(q * Self.per)..<((q + 1) * Self.per)], fl = Array(r).median; return (-1...1).contains { d in let z = q * Self.per + k + d; return e2.indices.contains(z) && e2[z] > 3 * fl } }.count
-        // i veri ci sono almeno tre volte su quattro, e se ne mancano è perché l'evanescenza tocca un segnale fortissimo; toni a caso non passano il 70%
+        // real ones are there at least three times out of four, and if some are missing it is because fading touches a very strong signal; random tones do not exceed 70%
         guard Double(seen) >= (p > 100 ? 0.65 : 0.78) * Double(secs) else { return [] }
         let f = bands[i], short = ms <= 10
         let who = short ? (abs(f - 1000) <= 100 ? ", come WWV e BPM" : f == 1200 ? ", come WWVH" : "") : ms > 280 ? ", come CHU" : ", come RWM"
         var o = Hit(mode: "Segnale orario", lo: f - 60, hi: f + 60, certainty: p > 8 ? .verified : .probable, score: 1.5, detail: "un impulso al secondo" + who)
-        o.snr = 10 * log10(Double(p)) - 14; return [o]                             // banda dell'impulso circa 100 Hz
+        o.snr = 10 * log10(Double(p)) - 14; return [o]                             // pulse bandwidth about 100 Hz
     }
-    /// Per ogni istante del secondo, la mediana su tutti i secondi, ciascuno riferito al proprio fondo.
+    /// For each instant of the second, the median over all the seconds, each referred to its own background.
     private static func fold(_ e: ArraySlice<Float>) -> [Float] {
         let n = e.count / per, s = e.startIndex
         let floor = (0..<n).map { i in max(Array(e[(s + i * per)..<(s + (i + 1) * per)]).median, 1e-20) }
         return (0..<per).map { k in (0..<n).map { e[s + $0 * per + k] / floor[$0] }.median }
     }
-    /// Spostamento, in passi, che sovrappone meglio le due metà.
+    /// Shift, in steps, that best overlaps the two halves.
     private static func shift(_ a: [Float], _ b: [Float]) -> Int {
         func c(_ d: Int) -> Float { a.indices.reduce(Float(0)) { $0 + min(a[$1], 50) * min(b[($1 + d + per) % per], 50) } }
         return abs((-8...8).max { c($0) < c($1) }!)

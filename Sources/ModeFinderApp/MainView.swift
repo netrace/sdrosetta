@@ -1,20 +1,20 @@
 import SwiftUI
 import ModeCore
 
-/// Che cosa si guarda al centro della finestra.
+/// What is shown in the centre of the window.
 enum Page: String, CaseIterable, Identifiable {
     case messages, texts, voice, air, images
     var id: String { rawValue }
     var title: String { switch self { case .messages: tr(.messages); case .texts: tr(.texts); case .voice: tr(.voice); case .air: tr(.planes); case .images: tr(.images) } }
     var icon: String { switch self { case .messages: "list.bullet.rectangle"; case .texts: "text.alignleft"; case .voice: "text.bubble"; case .air: "airplane"; case .images: "photo" } }
 }
-/// Scelta e novità. La pagina la cambia solo l'utente: le novità si segnalano con un punto.
+/// Selection and news. Only the user changes the page: news is flagged with a dot.
 final class Desk: ObservableObject {
     enum Sel: Hashable { case page(Page), signal(Int) }
     enum Tab: Hashable { case general, station, listen, clips, spots }
     @Published var sel: Sel { didSet { if case .page(let p) = sel { UserDefaults.standard.set(p.rawValue, forKey: "page") } } }
     @Published var seen: [Page: Int] = [:]
-    @Published var tab = Tab.general         // scheda delle Impostazioni
+    @Published var tab = Tab.general         // Settings tab
     init() { sel = .page(Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .messages) }
     var page: Page? { if case .page(let p) = sel { return p }; return nil }
 }
@@ -25,7 +25,7 @@ struct MainView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var desk: Desk
     var body: some View {
-        // sul registro degli aerei i nominativi non servono e lo schermo vuole spazio
+        // on the aircraft log callsigns are not needed and the screen wants space
         let book = prefs.showBook && desk.page != .air
         GeometryReader { g in
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
@@ -103,7 +103,7 @@ struct DialButton: View {
             .help(tr(.dialNote)).popover(isPresented: $dial.open, arrowEdge: .bottom) { DialPanel(dial: dial) }
     }
 }
-/// Divisorio che si trascina; con VoiceOver si regola su e giù.
+/// Draggable divider; with VoiceOver it is adjusted up and down.
 struct Grip: View {
     @Binding var value: Double
     var range: ClosedRange<Double>, vertical: Bool, sign: Double, name: String
@@ -122,7 +122,7 @@ struct Grip: View {
             .accessibilityElement().accessibilityLabel(name).accessibilityValue(num(value))
             .accessibilityAdjustableAction { d in set(value + (d == .increment ? 20 : -20)) }
     }
-    private static var start: Double?        // valore all'inizio del trascinamento: se ne trascina uno alla volta
+    private static var start: Double?        // value at the start of the drag: one is dragged at a time
 }
 
 struct InputPicker: View {
@@ -206,7 +206,7 @@ struct Sidebar: View {
     }
 }
 
-/// Il registro aerei ha il suo stile da cabina: qui sopra c'è solo il titolo della pagina.
+/// The aircraft log has its own cockpit style: up here there is only the page title.
 struct AirPage: View {
     @ObservedObject var model: Model
     @ObservedObject var air: AirBook
@@ -222,7 +222,7 @@ struct SpectrumView: View {
     @ObservedObject var model: Model
     @ObservedObject var waterfall: Waterfall
     @ObservedObject var desk: Desk
-    /// Etichette disposte su più righe quando i segnali sono vicini.
+    /// Labels laid out on several rows when the signals are close together.
     private func lanes(_ s: [Signal], _ x: (Double) -> Double) -> [(Signal, Int)] {
         var end = [Double](), out: [(Signal, Int)] = []
         for g in s.sorted(by: { $0.hit.lo < $1.hit.lo }) {
@@ -244,7 +244,7 @@ struct SpectrumView: View {
                 ForEach([500, 1000, 1500, 2000, 2500, 3000], id: \.self) { f in
                     Text(verbatim: "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).position(x: x(Double(f)), y: g.size.height - 9).accessibilityHidden(true)
                 }
-                // sotto le etichette, che devono restare da premere
+                // below the labels, which must stay clickable
                 BandLayer(pick: model.band, signals: live, size: g.size)
                 ForEach(lanes(live, x), id: \.0.id) { s, k in
                     let c = s.hit.certainty.onDark, spots = s.others.isEmpty ? [s.hit.lo] : s.others, name = core(s.hit.mode), picked = desk.sel == .signal(s.id)
@@ -264,7 +264,7 @@ struct SpectrumView: View {
     }
 }
 
-/// Una riga in basso: problemi e avvisi, altrimenti che cosa si sta facendo.
+/// One line at the bottom: problems and warnings, otherwise what is going on.
 struct StatusBar: View {
     @ObservedObject var model: Model
     private var note: (String, String, Bool) {

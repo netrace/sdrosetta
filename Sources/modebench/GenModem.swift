@@ -4,7 +4,7 @@ import CWCore
 
 func to8k(_ x: [Float], _ rate: Double) -> [Float] { let q = Resampler(inRate: rate); var y: [Float] = []; x.withUnsafeBufferPointer { q.process($0) { y.append($0) } }; return y }
 
-/// Simboli in ottavi di giro (negativo = niente segnale) → audio a 8 kHz, impulso a coseno rialzato in frequenza troncato.
+/// Symbols in eighths of a turn (negative = no signal) → 8 kHz audio, truncated raised-cosine pulse in frequency.
 func pskWave(_ s: [Int], fc: Double, baud: Double = 2400) -> [Float] {
     let T = fs / baud
     return (0..<Int(Double(s.count) * T)).map { n in
@@ -16,7 +16,7 @@ func pskWave(_ s: [Int], fc: Double, baud: Double = 2400) -> [Float] {
         let a = 2 * Double.pi * fc * Double(n) / fs; return Float(0.2 * (re * cos(a) - im * sin(a)))
     }
 }
-/// Caratteri asincroni 8N1, o ottetti di seguito.
+/// Asynchronous 8N1 characters, or consecutive octets.
 func asyncBits(_ t: String, start: Bool) -> [UInt8] { t.utf8.flatMap { c in (start ? [UInt8(0)] : []) + (0..<8).map { c >> $0 & 1 } + (start ? [1] : []) } }
 func milWave(_ data: [UInt8], _ p: Mil110.Plan, fc: Double) -> [Float] {
     var s: [Int] = []; for k in stride(from: p.long ? 23 : 2, through: 0, by: -1) { s += Mil110.segment(p, k) }
@@ -35,12 +35,12 @@ func milWave(_ data: [UInt8], _ p: Mil110.Plan, fc: Double) -> [Float] {
     }
     return pskWave(s, fc: fc)
 }
-/// Canale: rumore; eco fermo di 1,5 ms a -6 dB; fading Rayleigh su due percorsi (quello di `channel`).
+/// Channel: noise; steady 1.5 ms echo at -6 dB; Rayleigh fading on two paths (that of `channel`).
 func modemChannel(_ s: [Float], _ db: Double, _ kind: Int, _ r: inout RNG) -> [Float] {
     let y = kind == 1 ? s.indices.map { s[$0] + ($0 >= 12 ? 0.5 * s[$0 - 12] : 0) } : s
     return channel(y, pre: 0.5 + r.u(), total: Double(s.count) / fs + 8, Chan(snr: db, fade: kind == 2, filter: nil), &r)
 }
-/// Quota dei caratteri di `want` che stanno in pezzi uguali di almeno 6, nell'ordine.
+/// Share of the characters of `want` found in identical pieces of at least 6, in order.
 func share(_ got: String, _ want: String) -> Double {
     let g = Array(got), w = Array(want); var i = 0, ok = 0, from = 0
     while i + 6 <= g.count {
@@ -50,14 +50,14 @@ func share(_ got: String, _ want: String) -> Double {
     }
     return Double(ok) / Double(max(1, w.count))
 }
-/// FSK continua: ogni tratto è (tono alto?, durata in ms); nullo = silenzio.
+/// Continuous FSK: each stretch is (high tone?, duration in ms); nil = silence.
 func fskWave(_ b: [(Bool?, Double)], fc: Double, shift: Double) -> [Float] {
     var x: [Float] = [], ph = 0.0, end = 0.0
     for (v, ms) in b { end += ms * 8; while Double(x.count) < end { ph += 2 * .pi * (fc + (v == true ? shift / 2 : -shift / 2)) / 8000; x.append(v == nil ? 0 : Float(0.2 * sin(ph))) } }
     return x
 }
 func pactorBits(_ d: [UInt8], _ ms: Double, _ inv: Bool) -> [(Bool?, Double)] { d.flatMap { c in (0..<8).map { ((c >> UInt8($0) & 1 == 1) != inv, ms) } } }
-/// Pacchetto PACTOR-1 (senza testata): testo in Huffman o ASCII, stato, CRC. Restituisce quanti caratteri ci sono entrati.
+/// PACTOR-1 packet (without header): Huffman or ASCII text, status, CRC. Returns how many characters fitted in.
 func pactorPacket(_ t: ArraySlice<UInt8>, _ n: Int, _ count: Int, huff: Bool) -> (d: [UInt8], used: Int) {
     var d: [UInt8], used = 0
     if huff {
@@ -65,11 +65,11 @@ func pactorPacket(_ t: ArraySlice<UInt8>, _ n: Int, _ count: Int, huff: Bool) ->
         func put(_ c: Int) -> Bool { let h = PactorReader.huffman[c]; guard at + h.len <= n * 8 else { return false }; for j in 0..<h.len where h.code >> j & 1 == 1 { d[(at + j) >> 3] |= 1 << UInt8((at + j) & 7) }; at += h.len; return true }
         for c in t { if !put(Int(c)) { break }; used += 1 }
         while put(0x1E) {}
-        let h = PactorReader.huffman[0x1E]; for j in 0..<h.len where at + j < n * 8 && h.code >> j & 1 == 1 { d[(at + j) >> 3] |= 1 << UInt8((at + j) & 7) }      // riposo troncato, come fa hf
+        let h = PactorReader.huffman[0x1E]; for j in 0..<h.len where at + j < n * 8 && h.code >> j & 1 == 1 { d[(at + j) >> 3] |= 1 << UInt8((at + j) & 7) }      // truncated idle, as hf does
     } else { d = Array(t.prefix(n)); used = d.count; while d.count < n { d.append(0x1E) } }
     d.append(UInt8(count & 3) | (huff ? 4 : 0)); let c = Fsk.crc(d[...]); return (d + [UInt8(c & 255), UInt8(c >> 8)], used)
 }
-/// Collegamento: tre chiamate, poi il testo; un pacchetto su sei ripetuto. `fec` = trasmissione circolare, ogni pacchetto due volte.
+/// Link: three calls, then the text; one packet in six repeated. `fec` = broadcast, each packet twice.
 func pactorWave(_ text: String, to: String, baud: Int, huff: Bool, fec: Bool, fc: Double) -> [Float] {
     var b: [(Bool?, Double)] = [], inv = false, t = Array(text.utf8)[...], n = 0
     if !fec { let c = Array(to.utf8) + [UInt8](repeating: 15, count: 8 - to.count); for _ in 0..<3 { b += pactorBits([0x55] + c, 10, inv) + pactorBits(Array(c.prefix(6)), 5, inv) + [(nil, 290)]; inv.toggle() } }
@@ -79,7 +79,7 @@ func pactorWave(_ text: String, to: String, baud: Int, huff: Bool, fec: Bool, fc
     }
     return fskWave(b, fc: fc, shift: 200)
 }
-/// SITOR-A: chiamata, poi blocchi di tre caratteri; un blocco su otto ripetuto.
+/// SITOR-A: call, then blocks of three characters; one block in eight repeated.
 func sitorWave(_ text: String, call: String, inv: Bool, fc: Double) -> [Float] {
     let code = { (c: Character) in Fsk.ccir.first { $0.value == c }!.key }, fig = { (c: Character) in Fsk.ccirF.first { $0.value == c }?.key }
     var s: [Int] = [0x5A], figs = false
@@ -102,7 +102,7 @@ func modemSens(_ names: [String], _ dbs: [Double], _ n: Int, _ make: @escaping (
     for m in names.indices { for ch in 0..<3 { print(names[m].padding(toLength: 16, withPad: " ", startingAt: 0), ["rumore", "eco   ", "fading"][ch], dbs.indices.map { let v = res["\(m) \(ch) \($0)"]!; return String(format: "%4.0f dB %3.0f%%(%.0f)", dbs[$0], v[0] * 100, v[1]) }.joined(separator: " ")) } }
 }
 
-/// Banco dei modem: `--mil FILE…` legge WAV o PCM a 48 kHz con il solo lettore MIL-110.
+/// Modem bench: `--mil FILE…` reads 48 kHz WAV or PCM with the MIL-110 reader alone.
 func modemBench() {
     if args.contains("--nomi") { nomiBench(); exit(0) }
     let n = opt("--prove").flatMap(Int.init) ?? 6
@@ -132,12 +132,12 @@ func modemBench() {
         }
         exit(0)
     }
-    if args.contains("--arqrumore") {        // ore di rumore: nessuna lettura
+    if args.contains("--arqrumore") {        // hours of noise: no readings
         let q = ArqReaders(); var r = RNG(s: 77), t = 0.0, k = 0; let t0 = Date(), h = Double(opt("--ore") ?? "1")!
         while t < h * 3600 { t += 2.5; let o = q.push((0..<20000).map { _ in Float(r.g()) }, now: t); for x in o.reads { print(line(x)); k += 1 }; for x in o.hits { print(t, x.mode, x.detail) } }
         print(String(format: "%d letture in %.1f ore di rumore, %.3f s ogni 2,5 s", k, h, Date().timeIntervalSince(t0) / (h * 1440))); exit(0)
     }
-    if args.contains("--pacchetti") {        // esadecimale per il confronto con un lettore indipendente
+    if args.contains("--pacchetti") {        // hexadecimal, for comparison with an independent reader
         for huff in [true, false] { for n in [8, 20] { var t = Array("Prova 73 de IK0ABC, MIXED case; 12:34 (OK) <test> [x]\r\n".utf8)[...], k = 0; while !t.isEmpty { let p = pactorPacket(t, n, k, huff: huff); k += 1; print(p.d.map { String(format: "%02x", $0) }.joined(), String(decoding: t.prefix(p.used), as: UTF8.self).debugDescription); t = t.dropFirst(p.used) } } }
         exit(0)
     }
@@ -159,8 +159,8 @@ func modemBench() {
     }
 }
 
-// MARK: segnali solo da nominare (`--nomi`)
-/// OFDM con prefisso ciclico: `every` = un simbolo pilota uguale ogni tanti (0 = nessuno).
+// MARK: signals only to be named (`--nomi`)
+/// OFDM with cyclic prefix: `every` = one identical pilot symbol every so many (0 = none).
 func ofdmWave(_ nc: Int, _ gap: Double, _ tu: Double, _ tg: Double, every: Int, bits: Int, fc: Double, _ sec: Double, _ r: inout RNG) -> [Float] {
     let n = Int(sec * 1000 / (tu + tg)), pil = (0..<nc).map { _ in Double(r.i(2)) * .pi }; var x = [Float](repeating: 0, count: Int(sec * fs))
     for s in 0..<n {
@@ -173,7 +173,7 @@ func ofdmWave(_ nc: Int, _ gap: Double, _ tu: Double, _ tg: Double, every: Int, 
     }
     return x
 }
-/// Portanti DPSK indipendenti a impulso a coseno rialzato; `on` = quota di ogni ciclo di 1,25 s in cui si trasmette.
+/// Independent DPSK carriers with raised-cosine pulse; `on` = share of each 1.25 s cycle in which it transmits.
 func combWave(_ f: [Double], baud: Double, bits: Int, on: Double, _ sec: Double, _ r: inout RNG) -> [Float] {
     var x = [Float](repeating: 0, count: Int(sec * fs)); let T = fs / baud
     for c in f {

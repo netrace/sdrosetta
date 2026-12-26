@@ -1,6 +1,6 @@
 import Foundation
 
-/// Server finti, solo su 127.0.0.1.
+/// Fake servers, only on 127.0.0.1.
 func local(_ port: Int) -> sockaddr_in {
     var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_port = in_port_t(port).bigEndian; a.sin_addr.s_addr = inet_addr("127.0.0.1"); return a
 }
@@ -14,7 +14,7 @@ func open(_ kind: Int32, _ port: Int = 0) -> (fd: Int32, port: Int) {
 final class FakePsk {
     let fd: Int32, port: Int; private(set) var sources: Set<Int> = []
     init() { (fd, port) = open(SOCK_DGRAM) }
-    /// Tutto ciò che è arrivato; `wait` in secondi per il primo.
+    /// Everything that has arrived; `wait` in seconds for the first one.
     func take(wait: Double = 0.02) -> [Data] {
         var out: [Data] = [], b = [UInt8](repeating: 0, count: 70000), ms = Int32(wait * 1000)
         while true {
@@ -49,7 +49,7 @@ final class FakeWspr: @unchecked Sendable {
     func take() -> [String] { lock.withLock { defer { got = [] }; return got } }
 }
 
-/// Lettore IPFIX scritto dalla specifica, senza usare nulla di SpotCore: i formati li impara dai descrittori, come il server.
+/// IPFIX reader written from the specification, without using anything from SpotCore: it learns the formats from the descriptors, like the server.
 final class Reader {
     struct Packet { var time: Int, sequence: Int, id: Int, described: Int, receiver: [Int: String], spots: [[Int: String]], bytes: Int }
     struct Bad: Error { var why: String }

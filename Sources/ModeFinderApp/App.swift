@@ -8,10 +8,10 @@ import ModeCore
     @StateObject var desk = Desk()
     @StateObject var known = KnownModel()
     var body: some Scene {
-        // cambiando lingua si ridisegna tutto: lo stato sta fuori dalle viste e non si perde
+        // changing language redraws everything: the state lives outside the views and is not lost
         Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear { Foto.start(model, desk) } }
             .defaultSize(width: 1120, height: 720)
-            .windowToolbarStyle(.unified(showsTitle: false))       // il posto serve ai comandi: Ascolta deve vedersi sempre
+            .windowToolbarStyle(.unified(showsTitle: false))       // the space is needed for the controls: Listen must always be visible
             .commands {
                 CommandGroup(replacing: .appInfo) { Button(tr(.about)) { About.show() } }
                 CommandGroup(replacing: .newItem) {
@@ -46,7 +46,7 @@ import ModeCore
         Settings { SettingsView(model: model, prefs: prefs, desk: desk, kiwi: model.kiwi).id(prefs.language) }
     }
 }
-/// Autore, versione e licenze.
+/// Author, version and licences.
 enum About {
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
     static func open(_ n: String) { if let u = Bundle.main.url(forResource: n, withExtension: "txt") { NSWorkspace.shared.open(u) } }

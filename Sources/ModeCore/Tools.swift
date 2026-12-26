@@ -12,7 +12,7 @@ struct C { var re: Float = 0, im: Float = 0
     @inline(__always) var unit: C { let m = max(mag, 1e-20); return C(re: re / m, im: im / m) }
 }
 
-/// Potenza spettrale di un tratto di segnale reale, con zero padding a potenza di 2.
+/// Power spectrum of a stretch of real signal, zero-padded to a power of 2.
 final class Spec {
     let n: Int, hz: Double
     private let setup: FFTSetup, lg: vDSP_Length
@@ -45,7 +45,7 @@ final class Spec {
 
 func hann(_ n: Int) -> [Float] { (0..<n).map { Float(0.5 - 0.5 * cos(2 * .pi * (Double($0) + 0.5) / Double(n))) } }
 
-/// Porta `fc` a zero, filtra con `win` e decima di `step`.
+/// Moves `fc` to zero, filters with `win` and decimates by `step`.
 func baseband(_ x: [Float], _ fc: Double, _ win: [Float], step: Int) -> [C] {
     let n = x.count, L = win.count
     guard n > L else { return [] }
@@ -66,7 +66,7 @@ func baseband(_ x: [Float], _ fc: Double, _ win: [Float], step: Int) -> [C] {
 
 extension Array where Element == Float {
     var median: Float { pct(0.5) }
-    /// percentile con selezione parziale: non serve ordinare tutto
+    /// percentile by partial selection: no need to sort everything
     func pct(_ p: Double) -> Float {
         if isEmpty { return 0 }
         var v = self; let k = Swift.min(count - 1, Int(Double(count) * p))
@@ -86,7 +86,7 @@ extension Array where Element == Float {
     var mean: Float { isEmpty ? 0 : reduce(0, +) / Float(count) }
 }
 
-/// Toglie le portanti fisse (eterodine) più forti: restano elencate a parte e non coprono i segnali sotto.
+/// Removes the strongest steady carriers (heterodynes): they stay listed separately and do not cover the signals underneath.
 func notch(_ x: [Float], _ psd: Psd) -> (clean: [Float], tones: [Double]) {
     var c: [(f: Double, p: Float)] = []
     for k in psd.bin(230)..<psd.bin(3250) {
@@ -97,7 +97,7 @@ func notch(_ x: [Float], _ psd: Psd) -> (clean: [Float], tones: [Double]) {
     var out = x, tones: [Double] = []
     let step = 200, L = 1600, w = [Float](repeating: 1 / Float(L), count: L)
     for (f, p) in c.sorted(by: { $0.p > $1.p }).prefix(4) {
-        // due righe gemelle a distanza di simbolo sono un PSK a riposo, non portanti
+        // two twin lines one symbol rate apart are an idle PSK, not carriers
         if c.contains(where: { o in o.f != f && o.p > p / 3 && o.p < p * 3 && [31.25, 62.5, 125, 250].contains { abs(abs(o.f - f) - $0) < 5 } }) { continue }
         let b = baseband(out, f, w, step: step)
         guard b.count > 20 else { continue }
@@ -115,19 +115,19 @@ func notch(_ x: [Float], _ psd: Psd) -> (clean: [Float], tones: [Double]) {
     return (out, tones)
 }
 
-/// Quanto ci si può fidare del nome dato.
+/// How far the given name can be trusted.
 public enum Certainty: Int, Comparable, Sendable {
-    case described = 0   // solo misure, modo ignoto
-    case probable = 1    // struttura del segnale compatibile
-    case verified = 2    // sincronismo o codice di controllo riscontrato
+    case described = 0   // measurements only, mode unknown
+    case probable = 1    // compatible signal structure
+    case verified = 2    // sync or check code confirmed
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 public struct Hit: Sendable {
     public var mode: String
-    public var lo: Double, hi: Double          // Hz audio
+    public var lo: Double, hi: Double          // audio Hz
     public var certainty: Certainty
-    public var score: Double                   // 0…1, a parità di certezza
+    public var score: Double                   // 0…1, for equal certainty
     public var detail = ""
     public var text = ""
     public var snr = Double.nan
@@ -138,7 +138,7 @@ public struct Hit: Sendable {
     }
 }
 
-/// Spettro medio dell'ultimo tratto, per trovare i candidati e misurare l'SNR.
+/// Average spectrum of the last stretch, to find the candidates and measure the SNR.
 struct Psd {
     static let n = 2048
     let hz = FS / Double(Psd.n)
@@ -156,15 +156,15 @@ struct Psd {
         }
         var k = 1 / max(c, 1); vDSP_vsmul(p, 1, &k, &p, 1, vDSP_Length(p.count))
         for v in p { cum.append(cum.last! + Double(v)) }
-        // ciò che la radio lascia passare: entro 33 dB dal tratto più forte, ignorando le righe strette.
-        // Fuori restano solo residui e immagini del segnale, da non scambiare per stazioni.
+        // what the radio lets through: within 33 dB of the strongest stretch, ignoring narrow lines.
+        // Outside there are only residues and images of the signal, not to be mistaken for stations.
         let sm = Int(70 / hz), i0 = Int(200 / hz), i1 = Int(3350 / hz)
         var med = [Float](repeating: 0, count: p.count)
         for k in stride(from: i0, to: i1, by: 6) { let v = Array(p[(k - sm)...(k + sm)]).median; for j in k..<min(k + 6, p.count) { med[j] = v } }
         let top = med.max()!
         pass = med.map { $0 > top / 2000 }
         passWidth = Double(pass.filter { $0 }.count) * hz
-        // rumore: percentile basso in ±350 Hz, contando solo il passabanda
+        // noise: low percentile within ±350 Hz, counting only the passband
         let h = Int(350 / hz), ref = Array(zip(p, pass).filter { $0.1 }.map { $0.0 }).pct(0.2)
         floor = p
         for k in stride(from: 0, to: p.count, by: 8) {
@@ -174,7 +174,7 @@ struct Psd {
     }
     func passes(_ f: Double) -> Bool { pass[bin(f)] }
     func bin(_ f: Double) -> Int { min(p.count - 1, max(0, Int((f / hz).rounded()))) }
-    /// potenza media per bin fra due frequenze
+    /// average power per bin between two frequencies
     func avg(_ a: Double, _ b: Double) -> Double {
         let i = bin(a), j = max(i, bin(b))
         return (cum[j + 1] - cum[i]) / Double(j + 1 - i)
@@ -182,6 +182,6 @@ struct Psd {
     func snr(_ a: Double, _ b: Double) -> Double {
         let i = bin(a), j = max(i, bin(b))
         let fl = Double(floor[(i + j) / 2]), s = (cum[j + 1] - cum[i]) - fl * Double(j + 1 - i)
-        return s > 0 && fl > 0 ? 10 * log10(s / (fl * 2500 / hz)) : .nan      // segnale già finito: niente da misurare
+        return s > 0 && fl > 0 ? 10 * log10(s / (fl * 2500 / hz)) : .nan      // signal already over: nothing to measure
     }
 }

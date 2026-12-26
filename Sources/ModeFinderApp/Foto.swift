@@ -1,8 +1,8 @@
 import SwiftUI
 import ModeCore
 
-/// Solo nelle copie di prova: `--foto CARTELLA --tratto 1300,1450 [--modo CW]` prova da sé il selettore di banda.
-/// L'app manda alla propria finestra gli eventi del mouse e ne salva il disegno, senza toccare lo schermo né altri programmi.
+/// Only in test copies: `--foto FOLDER --tratto 1300,1450 [--modo CW]` tries the band selector by itself.
+/// The app sends mouse events to its own window and saves its drawing, without touching the screen or other programs.
 enum Foto {
     static func start(_ model: Model, _ desk: Desk) {
         let a = CommandLine.arguments
@@ -17,9 +17,9 @@ enum Foto {
         }
         func drag(_ f0: Double, _ f1: Double) {
             guard let w = window(), let v = w.contentView else { return }
-            // la barra del titolo copre la cima della vista: si preme a metà della cascata
+            // the title bar covers the top of the view: press halfway down the waterfall
             let l = BandModel.limits, top = w.contentLayoutRect.maxY, y = top - min(max(Prefs.shared.fallHeight, 90), max(90, w.contentLayoutRect.height - 260)) / 2, x = { (f: Double) in (f - l.lowerBound) / (l.upperBound - l.lowerBound) * v.bounds.width }
-            // la finestra di prova non è attiva: gli eventi vanno alla vista sotto il puntatore, distanziati come quelli veri
+            // the test window is not active: events go to the view under the pointer, spaced like real ones
             let hit = v.hitTest(v.superview?.convert(NSPoint(x: x(f0), y: y), from: nil) ?? NSPoint(x: x(f0), y: y)); print("   sotto il puntatore:", hit.map { "\(type(of: $0))" } ?? "niente")
             func send(_ t: NSEvent.EventType, _ f: Double, _ after: Double) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + after) {
@@ -29,7 +29,7 @@ enum Foto {
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
         }
-        // `--info`: finestra delle informazioni e impostazioni generali
+        // `--info`: About window and general settings
         if a.contains("--info") {
             func save(_ v: NSView?, _ n: String) { if let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")) } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { About.show() }
@@ -41,13 +41,13 @@ enum Foto {
             }
             return
         }
-        // `--digitale`: con un file FreeDV, pagina del segnale e trascrizione della voce
+        // `--digitale`: with a FreeDV file, signal page and voice transcription
         if a.contains("--digitale") {
             for (t, f) in [(20.0, { if let s = model.signals.first(where: { $0.hit.mode.hasPrefix("FreeDV") }) { desk.sel = .signal(s.id); print(s.hit.mode, s.hit.detail) } else { print("nessun FreeDV") } }), (22, { shot("9-freedv") }),
                            (40, { desk.sel = .page(.voice) }), (42, { shot("10-voce"); print("TRASCRITTO:", model.spokenText); print("NOMINATIVI:", model.spoken.count, model.book.list.map(\.call)); fflush(stdout); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             return
         }
-        // `--plausibili`: apre il primo segnale, mostra i modi proposti e ne prova uno
+        // `--plausibili`: opens the first signal, shows the proposed modes and tries one
         if a.contains("--plausibili") {
             var got: Signal?
             for (t, f) in [(20.0, { got = model.visible.first { !$0.likely.isEmpty }; if let s = got { desk.sel = .signal(s.id); print(s.hit.mode, s.likely.map { $0.mode + ($0.heard ? "*" : "") }) } else { print("nessuno", model.visible.map(\.hit.mode)) } }),

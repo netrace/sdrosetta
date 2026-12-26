@@ -1,6 +1,6 @@
 import Foundation
 
-/// Testo di MFSK, DominoEX e THOR. Segue tempo e frequenza del segnale, ne pesa i toni e tiene solo ciò che somiglia a un testo.
+/// Text of MFSK, DominoEX and THOR. Follows the timing and frequency of the signal, weighs its tones and keeps only what looks like text.
 final class ToneReader: LiveText {
     struct Plan { var name: String, baud: Double, spacing: Double, tones: Int, ifk = false, depth = 10 }
     private static let mfsk = [Plan(name: "MFSK8", baud: 7.8125, spacing: 7.8125, tones: 32, depth: 5), Plan(name: "MFSK16", baud: 15.625, spacing: 15.625, tones: 16),
@@ -11,7 +11,7 @@ final class ToneReader: LiveText {
         guard m.hasPrefix("DominoEX / THOR "), let s = Mfsk.speeds.first(where: { $0.2 == m.dropFirst(16) }) else { return nil }
         return Plan(name: s.2, baud: s.0, spacing: s.1, tones: 18, ifk: true)
     }
-    /// Un lettore per il segnale riconosciuto. I modi larghi uguale si scambiano facilmente: se il primo non dà testo si provano gli altri.
+    /// A reader for the recognised signal. Modes of equal width are easily confused: if the first gives no text the others are tried.
     static func open(_ h: Hit, id: Int, audio: [Float], now: Int) -> ToneReader? {
         guard let p = plan(h.mode) else { return nil }
         let w = Double(p.tones) * p.spacing, all = p.ifk ? Mfsk.speeds.compactMap { plan("DominoEX / THOR " + $0.2) } : mfsk
@@ -21,16 +21,16 @@ final class ToneReader: LiveText {
 
     private(set) var mode: String, over = false
     var band: (Double, Double) { (f0 - spacing / 2, f0 + (Double(n) - 0.5) * spacing) }
-    /// Fin dove si è letto: un lettore nuovo sullo stesso posto comincia da qui.
+    /// How far it has read: a new reader in the same place starts from here.
     var end: Int { Int(locked ? at : lost) }
     private let id: Int, stem: String, n: Int, m: Int, T: Double, spacing: Double, ifk: Bool, bps: Int, depth: Int
-    private static let g = 2                                    // toni di guardia per lato
-    private let thr: Float                                      // concentrazione minima dell'energia: sotto è rumore
+    private static let g = 2                                    // guard tones on each side
+    private let thr: Float                                      // minimum energy concentration: below it is noise
     private var f0: Double, buf: [Float], base: Int
-    // tratto in corso: una trasmissione senza pause
+    // current stretch: a transmission without pauses
     private var locked = false, at = 0.0, lost = 0.0, floorAt = 0.0, rows: [[Float]] = [], times: [Double] = [], solid = 0, past: [Float] = [], noise: Float = 0, chosen = false
     private var shift = 0, rev = false, fec = true, gone = 0, conv = ConvStream(), reg = 1, made = 0, path: DominoPath?
-    // risultato
+    // result
     private var words: Wording, first: Double?, fits: Float = 0, count = 0, power: Float = 0, sent = "", heard = 0.0, recent: [Int] = []
 
     private init?(_ p: Plan, lo: Double, id: Int, audio: [Float], now: Int) {
@@ -41,7 +41,7 @@ final class ToneReader: LiveText {
         advance(); guard locked, choose() else { return nil }
     }
 
-    // MARK: energia dei toni
+    // MARK: tone energy
     private static func peak(_ e: [Float]) -> Float { e.max()! / max(e.reduce(0, +), 1e-20) }
     private func strength(_ p: Double, _ f: Double, _ k: Int = 8) -> Float { (0..<k).reduce(Float(0)) { $0 + Self.peak(energy(p + Double($1) * T, f)) } / Float(k) }
     private func energy(_ p: Double, _ f: Double) -> [Float] {
@@ -56,7 +56,7 @@ final class ToneReader: LiveText {
         }
         return e
     }
-    /// Cerca frequenza e tempo dove l'energia di ogni simbolo sta in un tono solo, poi torna indietro finché il segnale c'è.
+    /// Finds the frequency and timing where the energy of each symbol sits in a single tone, then goes back as long as the signal is there.
     private func lock() -> Bool {
         let top = Double(base + buf.count), look = min(48, Int((top - max(floorAt, Double(base))) / T) - 3); guard look >= 24 else { return false }
         let from = top - Double(look + 2) * T; var best: (Float, Double, Double) = (0, 0, 0)
@@ -70,13 +70,13 @@ final class ToneReader: LiveText {
         locked = true; rows = []; times = []; past = []; solid = 0; gone = 0; chosen = false; conv = ConvStream(); reg = 1; made = 0; path = nil; recent = []; closed = []; heardRow = 0
         return true
     }
-    private var hold: Double { max(24 * T, 1.5 * FS) }           // un'evanescenza più lunga vale come una pausa
-    /// Otto simboli: concentrazione e istante corretto di un ottavo di simbolo se serve.
+    private var hold: Double { max(24 * T, 1.5 * FS) }           // a longer fade counts as a pause
+    /// Eight symbols: concentration and instant corrected by an eighth of a symbol if needed.
     private func settle(_ p: Double) -> (Float, Double) {
         var top: (Float, Double) = (0, p); for e in [0, -0.125, 0.125] { let q = strength(p + e * T, f0); if q > top.0 + (e == 0 ? 0 : 0.012) { top = (q, p + e * T) } }
         return top
     }
-    /// Simboli nuovi, otto per volta, correggendo tempo e frequenza.
+    /// New symbols, eight at a time, correcting timing and frequency.
     private func advance() {
         while locked, at + 9.2 * T < Double(base + buf.count) {
             let (s, p) = settle(at), d = spacing / 16; at = p
@@ -84,7 +84,7 @@ final class ToneReader: LiveText {
             let e = (0..<8).map { energy(at + Double($0) * T, f0) }
             let rest = e.map { x in max(1e-20, (x.reduce(0, +) - x.max()!) / Float(m - 1)) }, mean = rest.reduce(0, +) / 8
             noise = rows.isEmpty ? mean : 0.8 * noise + 0.2 * mean
-            // forza del segnale rispetto al rumore, simbolo per simbolo: un colpo di statica non deve pesare più degli altri
+            // strength of the signal relative to the noise, symbol by symbol: a static crash must not weigh more than the others
             let pk = max(1, e.indices.reduce(Float(0)) { $0 + e[$1].max()! / max(noise, rest[$1]) } / 8 - 1)
             let full = Self.bessel(2 * pk), scale = min(1, 25 / full)
             for k in 0..<8 { let q = max(noise, rest[k]); rows.append(e[k].map { scale * min(1.3 * full, Self.bessel(2 * (pk * $0 / q).squareRoot())) }); times.append(at + Double(k) * T) }
@@ -94,18 +94,18 @@ final class ToneReader: LiveText {
         }
         let k = Int(min(at, Double(base + buf.count)) - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
     }
-    /// Logaritmo della funzione di Bessel I0: quanto pesa un'ampiezza quando la fase non si conosce.
+    /// Logarithm of the Bessel function I0: how much an amplitude weighs when the phase is not known.
     private static func bessel(_ x: Float) -> Float { let y = x * x / 4; return x > 4 ? x - 0.5 * log(2 * .pi * x) + 1 / (8 * x) : log(1 + y + y * y / 4 + y * y * y / 36 + y * y * y * y / 576) }
 
-    // MARK: simboli → bit
+    // MARK: symbols → bits
     private func bits(_ t: Int, _ shift: Int, _ rev: Bool) -> [Float] {
         var one = [Float](repeating: 0, count: bps), zero = one
-        guard t < solid, t > 0 || !ifk else { return one }                     // dopo la fine non si sa nulla
+        guard t < solid, t > 0 || !ifk else { return one }                     // after the end nothing is known
         func put(_ v: Int, _ p: Float) { for b in 0..<bps { if v >> (bps - 1 - b) & 1 == 1 { one[b] = max(one[b], p) } else { zero[b] = max(zero[b], p) } } }
         if ifk { let v = steps(t, rev); for i in 0..<16 { put(i, v[i]) } } else { for k in 0..<n { put(k ^ (k >> 1), rows[t][Self.g + shift + (rev ? n - 1 - k : k)]) } }
         return (0..<bps).map { one[$0] - zero[$0] }
     }
-    /// DominoEX/THOR: il valore è il salto dal tono precedente, meno due, modulo 18. Quanto pesa ciascuno dei sedici.
+    /// DominoEX/THOR: the value is the jump from the previous tone, minus two, modulo 18. How much each of the sixteen weighs.
     private func steps(_ t: Int, _ rev: Bool) -> [Float] {
         let a = rows[t - 1], b = rows[t]
         return (0..<16).map { v in
@@ -114,22 +114,22 @@ final class ToneReader: LiveText {
             return s
         }
     }
-    /// Disfa l'intercalatore: il bit i del gruppo u viaggia i·depth simboli dopo.
+    /// Undoes the interleaver: bit i of group u travels i·depth symbols later.
     private func coded(_ r: Range<Int>, _ shift: Int, _ rev: Bool) -> [Float] {
         let soft = (r.lowerBound..<r.upperBound + (bps - 1) * depth).map { bits($0, shift, rev) }
         return (0..<r.count).flatMap { u in (0..<bps).map { soft[u + $0 * depth][$0] } }
     }
-    /// Bit → codici dell'alfabeto MFSK. Un codice finisce quando dopo due zeri arriva un uno; -1 se non esiste.
+    /// Bits → codes of the MFSK alphabet. A code ends when a one arrives after two zeros; -1 if it does not exist.
     private static func letters(_ b: [UInt8], _ reg: inout Int, _ out: (Int, Int) -> Void) {
         for (i, x) in b.enumerated() {
             reg = min(1 << 40, reg << 1) | Int(x)
             guard reg & 7 == 1 else { continue }
             let v = reg >> 1; reg = 1
-            if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i) }       // una fila di zeri è riposo
+            if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i) }       // a row of zeros is idle
         }
     }
 
-    /// Quale lettura dà un testo: toni spostati, banda rovesciata, coppie di bit sfalsate, con o senza correzione.
+    /// Which reading gives a text: shifted tones, inverted band, staggered bit pairs, with or without correction.
     private func choose() -> Bool {
         let lo = ifk ? 1 : 0, span = (bps - 1) * depth, last = solid - span; var best: (Float, Int, Bool, Int, DominoPath?) = (12, 0, false, 0, nil)
         if last - lo > 24 {
@@ -158,18 +158,18 @@ final class ToneReader: LiveText {
         return true
     }
     private var skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
-    /// DominoEX: da quale tono comincia la banda. Finché i toni estremi non si sono sentiti può cambiare.
+    /// DominoEX: from which tone the band begins. Until the outermost tones have been heard it can change.
     private func edge() -> Int {
         let miss = (0...2 * Self.g).map { s in rows[0..<solid].reduce(Float(0)) { $0 + $1.max()! - $1[s..<s + 18].max()! } }, now = path?.shift ?? Self.g, b = miss.indices.min { miss[$0] < miss[$1] }!
         return miss[now] - miss[b] > 20 ? b : now
     }
 
-    // MARK: lettura
+    // MARK: reading
     func push(_ x: [Float]) -> Reading? {
         buf += x; let now = Double(base + buf.count)
         if locked { advance() } else if now > floorAt, !over, lock() { advance() }
         let before = sent
-        // l'inizio di THOR è una fila di passi uguali, che DominoEX legge come spazi: per un po' si può cambiare idea
+        // THOR begins with a row of equal steps, which DominoEX reads as spaces: for a while one can change one's mind
         if solid > 0, !chosen || !fec && early && solid < 300 { _ = choose() }
         if chosen { read(end: !locked) }
         if !locked, chosen { chosen = false; early = false; words.pause(); fresh = words }
@@ -187,7 +187,7 @@ final class ToneReader: LiveText {
     private func read(end: Bool) {
         if first == nil { first = times[0] }
         if fec {
-            // alla fine gli ultimi gruppi hanno perso troppi bit: si lasciano
+            // at the end the last groups have lost too many bits: they are left out
             let to = solid - (bps - 1) * depth + (end ? depth : 0); var picture: Double?
             if to > gone || end {
                 var c = to > gone ? coded(gone..<to, shift, rev) : []; gone = max(gone, to); if skip > 0, !c.isEmpty { c.removeFirst(); skip = 0 }
@@ -205,13 +205,13 @@ final class ToneReader: LiveText {
         }
         if gone > 4000 { let k = (gone - 400) / 2 * 2; rows.removeFirst(k); times.removeFirst(k); heardRow -= k; gone -= k; solid -= k; made -= k * bps / 2 }
     }
-    /// Il segno di fine fra due a capo: la risposta di un'altra stazione sarà un testo a sé.
+    /// The end mark between two new lines: another station's reply will be a text of its own.
     private func closing(_ c: Int, _ row: Int) -> Double? {
         closed.append(c); if closed.count > 3 { closed.removeFirst() }
         guard closed == [13, 4, 13], words.good else { return nil }
         over = true; return times[max(0, min(times.count - 1, row))]
     }
-    /// «Pic:320x240C;» o «pic%T»: da lì passa un'immagine, che come testo darebbe spazzatura. Restituisce quando finisce.
+    /// "Pic:320x240C;" or "pic%T": from there an image goes by, which as text would give garbage. Returns when it ends.
     private func image(_ c: Int, _ group: Int) -> Double? {
         recent.append(c); if recent.count > 20 { recent.removeFirst() }
         let t = String(recent.compactMap { $0 > 31 && $0 < 127 ? Character(UnicodeScalar(UInt8($0))) : nil }), lo = ifk ? 1 : 0; var secs = 0.0, flush = 0
@@ -227,11 +227,11 @@ final class ToneReader: LiveText {
     }
 }
 
-/// DominoEX senza correzione: si cerca la successione di toni che, tutta insieme, spiega meglio i toni sentiti e forma lettere plausibili.
+/// DominoEX without correction: searches for the sequence of tones that, all together, best explains the tones heard and forms plausible letters.
 struct DominoPath {
     let shift: Int, rev: Bool
     private static let lag = 16
-    // nodi: 0..<8 primo gruppo; 8..<72 primo e secondo; 72 lettera di tre gruppi finita
+    // nodes: 0..<8 first group; 8..<72 first and second; 72 three-group letter finished
     private static let nodes = 73
     private static let code: [Int] = (0..<72).map { k in Varicode.fromDomino[k < 8 ? k << 8 : ((k - 8) / 8) << 8 | (8 + k % 8) << 4] ?? -1 }
     private static let code3: [Int] = (0..<512).map { k in Varicode.fromDomino[(k >> 6) << 8 | (8 + (k >> 3 & 7)) << 4 | (8 + (k & 7))] ?? -1 }
@@ -240,7 +240,7 @@ struct DominoPath {
     private var score = [Float](repeating: 0, count: 18 * nodes), backs: [[Int16]] = [], free: [[Float]] = [], seen = 0
 
     init(shift: Int, rev: Bool) { self.shift = shift; self.rev = rev }
-    /// Lettere certe: quelle di almeno `lag` simboli fa; con `end` tutte.
+    /// Certain letters: those at least `lag` symbols old; with `end` all of them.
     mutating func push(_ rows: ArraySlice<[Float]>, end: Bool = false) -> [(c: Int, fit: Float, at: Int)] {
         let N = Self.nodes
         for row in rows {
@@ -263,7 +263,7 @@ struct DominoPath {
         let keep = end ? 0 : Self.lag; guard backs.count > keep + 4 else { return [] }
         var s = score.indices.max { score[$0] < score[$1] }!, way = [Int](repeating: 0, count: backs.count)
         for i in backs.indices.reversed() { way[i] = s; s = Int(backs[i][s]) }
-        // Una lettera esce quando comincia la successiva: si taglia lì. Accanto alla lettera, quanto è costato preferirla ai toni più forti.
+        // A letter comes out when the next one begins: the cut is made there. Next to the letter, how much it cost to prefer it to the strongest tones.
         var out: [(Int, Float, Int)] = [], cut = 0
         for i in 1..<way.count where way[i] % N < 8 {
             if i >= way.count - keep { break }

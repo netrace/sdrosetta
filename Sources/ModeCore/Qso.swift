@@ -1,6 +1,6 @@
 import Foundation
 
-/// Dati di un collegamento letti dal testo decodificato. Sono ipotesi: il testo originale va sempre mostrato accanto.
+/// Data of a contact read from the decoded text. They are guesses: the original text must always be shown alongside.
 public struct Qso: Equatable, Sendable {
     public var from: String?, to: String?, name: String?, qth: String?, rst: String?
     public var isEmpty: Bool { from == nil && to == nil && name == nil && qth == nil && rst == nil }
@@ -13,14 +13,14 @@ public struct Qso: Equatable, Sendable {
         for i in 0..<x.count { var q = [i + 1]; for j in 0..<y.count { q.append(min(q[j] + 1, p[j + 1] + 1, p[j] + (x[i] == y[j] ? 0 : 1))) }; p = q }
         return p[y.count]
     }
-    /// Fra varianti della stessa parola vince la forma valida più vicina a tutte le altre.
+    /// Among variants of the same word the valid form nearest to all the others wins.
     private static func vote(_ v: [String]) -> String? {
         let c = v.filter { x in isCall(x) || v.contains { $0 != x && distance($0, x) <= 2 && isCall($0) } }
         func cost(_ a: String) -> Int { c.reduce(0) { $0 + min(3, distance($1, a)) } }
         return c.filter(isCall).min { cost($0) < cost($1) }
     }
 
-    /// Etichette e ripetizioni sono riconosciute anche con un carattere sbagliato.
+    /// Labels and repetitions are recognised even with one wrong character.
     public static func parse(_ text: String) -> Qso {
         let w = text.uppercased().split { " ,?.\n\r;:=".contains($0) }.map(String.init)
         var o = Qso()
@@ -33,7 +33,7 @@ public struct Qso: Equatable, Sendable {
             while j < w.count, isCall(w[j]) || (j == i + 1 && w[j].count >= 4) { g.append(w[j]); j += 1 }
             groups.append((i, g))
         }
-        // sulla stessa frequenza parlano a turno: conta chi trasmette per ultimo
+        // on the same frequency they speak in turn: whoever transmitted last counts
         let last = groups.last { $0.calls.contains(where: isCall) }?.calls.last(where: isCall)
         let mine = groups.filter { g in g.calls.isEmpty || last == nil || g.calls.contains { distance($0, last!) <= 2 } || !g.calls.contains(where: isCall) }
         for g in mine { fr += g.calls }
@@ -43,7 +43,7 @@ public struct Qso: Equatable, Sendable {
             let c = mine.compactMap { $0.at > 0 ? w[$0.at - 1] : nil } + (groups.count == mine.count ? Array(w.prefix(1)) : [])
             o.to = vote(c.filter { x in o.from.map { distance(x, $0) > 1 } ?? true })
         }
-        // nome, QTH e RST valgono solo dopo l'ultimo cambio di chi trasmette
+        // name, QTH and RST count only after the last change of transmitting station
         let start = groups.last { g in !mine.contains { $0.at == g.at } }?.at ?? 0
         let t = Array(w[start...])
         func after(_ labels: [String]) -> String? {
@@ -59,13 +59,13 @@ public struct Qso: Equatable, Sendable {
         o.name = after(["NAME", "QUI"]); o.qth = after(["QTH", "LIVE", "DA"])
         if let n = o.name, ["QTH", "RST", "NAME"].contains(n) { o.name = nil }
         if let n = o.qth, ["QTH", "RST", "NAME"].contains(n) { o.qth = nil }
-        // in CW il 9 si abbrevia in N: 5NN = 599
+        // in CW 9 is shortened to N: 5NN = 599
         o.rst = t.lazy.map { $0.count == 3 && $0.first == "5" ? $0.replacingOccurrences(of: "N", with: "9") : $0 }
             .first { $0.count == 3 && $0.first == "5" && $0.last == "9" && $0.allSatisfy(\.isNumber) }
         return o
     }
 
-    /// Unisce due finestre di testo che si sovrappongono nel tempo, agganciandole al tratto comune più lungo.
+    /// Joins two text windows that overlap in time, hooking them at the longest common stretch.
     static func stitch(_ old: String, _ new: String) -> String {
         if old.isEmpty { return new }; if new.isEmpty { return old }
         let a = Array(old), n = Array(new), from = max(0, a.count - n.count - 25), t = Array(a[from...])
@@ -80,7 +80,7 @@ public struct Qso: Equatable, Sendable {
             }
         }
         let out: [Character]
-        if best.len >= min(5, max(3, n.filter { !$0.isWhitespace }.count / 2)) {     // un CW lento dà poche lettere per finestra, con i bordi tagliati
+        if best.len >= min(5, max(3, n.filter { !$0.isWhitespace }.count / 2)) {     // slow CW gives few letters per window, with cut edges
             out = Array(a[..<(from + best.t)]) + n[best.n...] } else { out = a + [" "] + n }
         return String(out.suffix(1200))
     }

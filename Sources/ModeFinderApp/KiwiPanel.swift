@@ -2,13 +2,13 @@ import SwiftUI
 import AVFoundation
 import ModeCore
 
-/// Fa sentire dalle casse l'audio del KiwiSDR.
+/// Plays the KiwiSDR audio through the speakers.
 final class Monitor {
     private let engine = AVAudioEngine(), node = AVAudioPlayerNode()
     private var format: AVAudioFormat?, queued = 0
     private let lock = NSLock()
     var volume: Float = 0.5 { didSet { engine.mainMixerNode.outputVolume = volume } }
-    /// `spare`: secondi di scorta prima di partire; `most`: ritardo massimo prima di saltare un pezzo.
+    /// `spare`: seconds of reserve before starting; `most`: maximum delay before skipping a piece.
     func play(_ x: [Float], _ rate: Double, spare: Double = 0.25, most: Double = 1) {
         if format?.sampleRate != rate || !engine.isRunning {
             stop()
@@ -19,17 +19,17 @@ final class Monitor {
             format = f
         }
         lock.lock(); let q = queued; lock.unlock()
-        if q > Int(rate * most) { return }                                  // troppo ritardo: si salta un pezzetto
+        if q > Int(rate * most) { return }                                  // too much delay: skip a little piece
         guard let b = AVAudioPCMBuffer(pcmFormat: format!, frameCapacity: AVAudioFrameCount(x.count)) else { return }
         b.frameLength = AVAudioFrameCount(x.count); b.floatChannelData![0].update(from: x, count: x.count)
         lock.lock(); queued += x.count; lock.unlock()
         node.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; lock.unlock() }
-        if !node.isPlaying, q + x.count > Int(rate * spare) { node.play() }     // un quarto di secondo di scorta contro gli scatti
+        if !node.isPlaying, q + x.count > Int(rate * spare) { node.play() }     // a quarter of a second of reserve against stuttering
     }
     func stop() { node.stop(); engine.stop(); format = nil; lock.lock(); queued = 0; lock.unlock() }
 }
 
-/// Scelte del popup KiwiSDR.
+/// Choices of the KiwiSDR popup.
 final class KiwiModel: ObservableObject {
     @Published var tune: KiwiTune { didSet { if tune != oldValue { store(); schedule(oldValue) } } }
     @Published var freqText = ""
@@ -39,8 +39,8 @@ final class KiwiModel: ObservableObject {
     @Published private(set) var servers: [KiwiServer] = []
     @Published private(set) var loading = false
     @Published private(set) var listError: String?
-    @Published private(set) var now: String?                // posti liberi chiesti al ricevitore scelto
-    @Published private(set) var closed = false              // il ricevitore scelto non accetta programmi, o è pieno
+    @Published private(set) var now: String?                // free slots asked of the chosen receiver
+    @Published private(set) var closed = false              // the chosen receiver does not accept programs, or is full
     var changed: ((KiwiTune, KiwiTune) -> Void)?
     private var pending: DispatchWorkItem?, sent: KiwiTune
 
@@ -52,7 +52,7 @@ final class KiwiModel: ObservableObject {
         showFreq()
     }
     private func store() { UserDefaults.standard.set(try? JSONEncoder().encode(tune), forKey: "kiwi") }
-    /// Le modifiche veloci (passi di sintonia) si raggruppano.
+    /// Quick changes (tuning steps) are grouped.
     private func schedule(_ old: KiwiTune) {
         pending?.cancel()
         let w = DispatchWorkItem { [weak self] in guard let self else { return }; let o = sent; sent = tune; changed?(tune, o) }
@@ -68,7 +68,7 @@ final class KiwiModel: ObservableObject {
         return servers.filter { s in let t = "\(s.place) \(s.name) \(s.antenna) \(s.url)".lowercased(); return w.allSatisfy { t.contains($0) } }
             .sorted { ($0.free > 0 ? 1 : 0, $0.snr) > ($1.free > 0 ? 1 : 0, $1.snr) }
     }
-    /// Un indirizzo scritto a mano nella casella di ricerca.
+    /// An address typed by hand in the search box.
     var typed: String? {
         guard search.contains("."), !search.contains(" "), search.contains(":") || search.contains("/") || found.isEmpty else { return nil }
         return KiwiSource.base(search)?.absoluteString

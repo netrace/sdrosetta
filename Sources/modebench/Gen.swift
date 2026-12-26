@@ -10,7 +10,7 @@ struct RNG: RandomNumberGenerator { var s: UInt64
 let fs = 8000.0
 let quotes = "CQ CQ CQ DE IK2ABC IK2ABC PSE K  TNX FER CALL UR RST 599 599 NAME MARIO QTH MILANO HW CPY? DE IZ0XYZ  RIG IS FT817 PWR 5 WATTS ANT DIPOLE UP 10 MTRS WX SUNNY TEMP 21 C  73 ES GD DX "
 
-/// FSK a fase continua: elenco (frequenza, durata)
+/// Continuous-phase FSK: list of (frequency, duration)
 func fsk(_ seq: [(Double, Double)]) -> [Float] {
     var o = [Float](), ph = 0.0, t = 0.0, n = 0
     for (f, d) in seq { t += d; while Double(n) / fs < t { ph += 2 * .pi * f / fs; o.append(Float(sin(ph))); n += 1 } }
@@ -45,7 +45,7 @@ func navtex(_ f: Double, _ dur: Double, _ r: inout RNG) -> [Float] {
 func dsc(_ f: Double, _ r: inout RNG) -> [Float] {
     var b: [Bool] = (0..<200).map { $0 % 2 == 0 }
     func w(_ v: Int) { for j in 0..<7 { b.append(v >> j & 1 == 1) }; let z = 7 - v.nonzeroBitCount; for j in [2, 1, 0] { b.append(z >> j & 1 == 1) } }
-    // due serie intercalate: ogni parola torna 5 posti dopo, come nelle chiamate vere
+    // two interleaved series: each word returns 5 places later, as in real calls
     let msg = (0..<22).map { _ in r.i(118) }
     let dx = [Int](repeating: 125, count: 6) + msg, rx = [111, 110, 109, 108, 107, 106, 105, 104] + msg
     for k in 0..<dx.count { w(dx[k]); w(rx[k]) }
@@ -66,7 +66,7 @@ func packet(_ f: Double, _ r: inout RNG) -> [Float] {
     for b in bits { if !b { lvl.toggle() }; out.append(lvl) }
     return bitsFsk(out, 300, f, 200)
 }
-func psk(_ f: Double, _ R: Double, _ dur: Double, mode: Int, _ r: inout RNG) -> [Float] {   // 0 testo, 1 riposo, 2 QPSK
+func psk(_ f: Double, _ R: Double, _ dur: Double, mode: Int, _ r: inout RNG) -> [Float] {   // 0 text, 1 idle, 2 QPSK
     let inv = Dictionary(uniqueKeysWithValues: Psk.vari.map { ($0.value, $0.key) })
     var rot: [Double] = []
     let n = Int(dur * R), s = Array(quotes.lowercased().capitalized); var i = r.i(60)
@@ -107,7 +107,7 @@ func slot(_ m: SyncMode, _ f: Double, _ r: inout RNG) -> [Float] {
         for i in s.indices { s[i] = m.name == "JT9" ? 1 + r.i(8) : r.i(m.tones) }
         for (k, t) in m.sync { s[k] = t[0] }
     }
-    // toni raccordati come nella GFSK
+    // smoothed tones as in GFSK
     let raw = s.map { f + Double($0) * m.spacing }
     var o = [Float](), ph = 0.0
     let N = Int(Double(m.nsym) * m.sym * fs), T = m.sym * fs, g = m.name.hasPrefix("FT") ? 0.25 : 0.0
@@ -155,7 +155,7 @@ func hell(_ f: Double, _ dur: Double, _ r: inout RNG) -> [Float] {
     }
     return keyed(a, 1 / 245.0, f, 0.0015)
 }
-/// ampiezza a gradini con raccordo
+/// stepped amplitude with smoothing
 func keyed(_ a: [Float], _ dt: Double, _ f: Double, _ rise: Double) -> [Float] {
     var v: Float = 0; let k = Float(1 / (rise * fs))
     return (0..<Int(Double(a.count) * dt * fs)).map { n in
@@ -174,7 +174,7 @@ func cw(_ f: Double, _ wpm: Double, _ dur: Double, _ r: inout RNG) -> [Float] {
 }
 func ale(_ dur: Double, _ r: inout RNG) -> [Float] {
     var bits: [Int] = []; while Double(bits.count) / 375 < dur { let w = (0..<49).map { _ in r.i(2) }; bits += w + w + w }
-    let map = [0, 1, 3, 2, 7, 6, 4, 5]   // tribit → tono
+    let map = [0, 1, 3, 2, 7, 6, 4, 5]   // tribit → tone
     return fsk(stride(from: 0, to: bits.count - 2, by: 3).map { (750 + 250 * Double(map[bits[$0] * 4 + bits[$0 + 1] * 2 + bits[$0 + 2]]), 1 / 125.0) })
 }
 func serial(_ frame: Int, _ known: (Int) -> Bool, _ dur: Double, _ r: inout RNG) -> [Float] {
@@ -199,7 +199,7 @@ func channel(_ s: [Float], pre: Double, total: Double, _ c: Chan, _ r: inout RNG
     let n = Int(total * fs), p = Int(pre * fs)
     var x = [Float](repeating: 0, count: n)
     var e = 0.0; for v in s { e += Double(v * v) }; e /= Double(max(1, s.count))
-    if c.fade {  // due percorsi Rayleigh, 0,5 Hz di allargamento, 1 ms
+    if c.fade {  // two Rayleigh paths, 0.5 Hz spread, 1 ms
         func g() -> [Double] { let k = (0..<8).map { _ in (0.5 * r.g() / 1.0, 2 * .pi * r.u()) }; return (0..<n / 80 + 2).map { i in k.reduce(0.0) { $0 + cos(2 * .pi * $1.0 * Double(i) / 100 + $1.1) } / 2.0 } }
         let a = g(), b = g()
         for i in s.indices where i + p < n { let j = i / 80, u = Double(i % 80) / 80; let ga = a[j] * (1 - u) + a[j + 1] * u, gb = b[j] * (1 - u) + b[j + 1] * u

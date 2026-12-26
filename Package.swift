@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "ModeCore", dependencies: ["CWCore"], swiftSettings: fast),
         .executableTarget(name: "modebench", dependencies: ["ModeCore"], swiftSettings: fast),
         .executableTarget(name: "ModeFinderApp", dependencies: ["ModeCore", "SpotCore"]),
-        // Invio dei nominativi sentiti a PSKReporter e WSPRnet, con il suo banco (server finto su localhost)
+        // Reporting of heard callsigns to PSKReporter and WSPRnet, with its bench (fake server on localhost)
         .target(name: "SpotCore"),
         .executableTarget(name: "spotbench", dependencies: ["SpotCore"]),
     ]

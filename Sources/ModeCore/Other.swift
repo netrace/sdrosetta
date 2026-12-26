@@ -2,7 +2,7 @@ import Foundation
 import Accelerate
 import CWCore
 
-/// Correlazione normalizzata di una serie (a media nulla) con sé stessa a ritardo `lag`, anche frazionario.
+/// Normalised correlation of a (zero-mean) series with itself at delay `lag`, even fractional.
 func autocorr(_ v: [Float], _ lag: Double) -> Double {
     let i = Int(lag), f = Float(lag - Double(i)), n = v.count - i - 1
     guard n > 10 else { return 0 }
@@ -21,7 +21,7 @@ enum Picture {
 
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         var out: [Hit] = []
-        // frequenza istantanea su 1900 ± 600 Hz, un valore ogni 2 ms
+        // instantaneous frequency on 1900 ± 600 Hz, one value every 2 ms
         var w = hann(12); var g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, 12)
         let b = baseband(x, 1800, w, step: 4)
         guard b.count > 4000 else { return [] }
@@ -30,18 +30,18 @@ enum Picture {
             var a = C(); for k in 0..<4 { a = a + b[i - k] * b[i - k - 1].conj }
             fm.append(1800 + atan2(a.im, a.re) / (2 * .pi) * 2000)
         }
-        // SSTV: impulsi di sincronismo a 1200 Hz con periodo di riga noto
+        // SSTV: 1200 Hz sync pulses with a known line period
         let sync = fm.map { abs($0 - 1200) < 90 ? Float(1) : 0 }
         let duty = sync.mean
         let inPic = fm.map { $0 > 1420 && $0 < 2380 ? Float(1) : 0 }.mean
-        // un'immagine passa per tutti i grigi; una telescrivente salta fra due soli toni
+        // an image goes through all the greys; a teleprinter jumps between only two tones
         var hist = [Float](repeating: 0, count: 30); for v in fm where v >= 1000 && v < 2500 { hist[Int((v - 1000) / 50)] += 1 / Float(fm.count) }
         let two = hist.indices.map { i in hist[i] + (i + 1 < 30 ? hist[i + 1] : 0) }
         let p1 = two.indices.max { two[$0] < two[$1] }!, p2 = two.indices.filter { abs($0 - p1) > 2 }.map { two[$0] }.max()!
         let fsk = two[p1] + p2
-        let mag = b.map { $0.mag }       // un'immagine non tace mai: una spazzata al secondo ha il passo del PD240, ma fra l'una e l'altra c'è silenzio
+        let mag = b.map { $0.mag }       // an image is never silent: a sweep every second has the PD240 period, but there is silence in between
         if duty > 0.005, duty < 0.14, inPic > 0.5, fsk < (duty > 0.09 ? 0.45 : 0.75), mag.median > 0.3 * mag.pct(0.95) {
-            // presenza del tono a 1200 Hz in finestre di 5 ms: più robusta della frequenza istantanea nel rumore
+            // presence of the 1200 Hz tone in 5 ms windows: more robust in noise than the instantaneous frequency
             let one = Picture.energies(x, 1200, 5, step: 16), wide = baseband(x, 1800, hann(12), step: 16).map { $0.mag2 / 36 }
             let sync = (0..<min(one.count, wide.count - 3)).map { i -> Float in min(1, one[i] / max((wide[i] + wide[i + 1] + wide[i + 2] + wide[i + 3]) / 4, 1e-20)) }
             var sm = sync; for i in 1..<sync.count - 1 { sm[i] = (sync[i - 1] + 2 * sync[i] + sync[i + 1]) / 4 }
@@ -52,31 +52,31 @@ enum Picture {
                 var r = [autocorr(z, L)]
                 if L * 2 < Double(z.count) * 0.6 { r.append(autocorr(z, 2 * L)) }
                 if L * 3 < Double(z.count) * 0.6 { r.append(autocorr(z, 3 * L)) }
-                // fuori periodo la correlazione deve sparire: un tono qualsiasi vicino a 1200 Hz non basta
+                // out of period the correlation must vanish: any tone near 1200 Hz is not enough
                 let off = [0.83, 0.91, 1.09, 1.17].map { autocorr(z, L * $0) }.reduce(0, +) / 4
                 all.append((n, p, r.reduce(0, +) / Double(r.count) - max(0, off)))
             }
             var best = all.max { $0.2 < $1.2 }!
-            // i multipli del periodo vero correlano altrettanto: vince il divisore più corto
+            // multiples of the true period correlate just as well: the shortest divisor wins
             for a in all where a.1 < best.1 { let k = best.1 / a.1; if abs(k - k.rounded()) < 0.012, a.2 > 0.7 * best.2 { best = a; break } }
-            // il sincronismo arriva una volta per riga: ciò che torna ogni pochi centesimi è un radar o una telescrivente
+            // the sync arrives once per line: what returns every few hundredths is a radar or a teleprinter
             let fast = (12...70).map { autocorr(z, Double($0)) }.max()!
-            // larghezza dell'impulso, ripiegando le righe una sull'altra
+            // pulse width, folding the lines on top of each other
             let L = best.1 / 2, per = Int(L); var fold = [Float](repeating: 0, count: per); let turns = Int(Double(z.count - 1) / L)
             for t in 0..<turns { for i in 0..<per { let j = Int(Double(t) * L) + i; if j < sm.count { fold[i] += sm[j] / Float(turns) } } }
             let low = fold.median, top = fold.max() ?? 0, thick = Double(fold.filter { $0 > (low + top) / 2 }.count) * 2
-            // il più lungo dura 20 ms; un segnale orario a 1200 Hz ne dura 100 e ha il passo del PD240
+            // the longest lasts 20 ms; a 1200 Hz time signal lasts 100 and has the PD240 period
             if best.2 > 0.27, fast < 0.8 * best.2, thick < 40 {
                 var h = Hit(mode: "SSTV " + best.0, lo: 1200, hi: 2300, certainty: best.2 > 0.36 ? .verified : .probable, score: min(1, best.2 * 1.5), detail: "periodo di riga riscontrato")
                 h.snr = psd.snr(1100, 2350); out.append(h)
             }
         }
-        // Meteofax: righe consecutive simili, 1500 = nero, 2300 = bianco
+        // Weather fax: similar consecutive lines, 1500 = black, 2300 = white
         if out.isEmpty {
             let ext = fm.map { abs($0 - 1500) < 90 || abs($0 - 2300) < 90 ? Float(1) : 0 }.mean
             let white = fm.map { abs($0 - 2300) < 90 ? Float(1) : 0 }.mean
             if ext > 0.45, white > 0.04, duty < 0.05 {
-                // si confrontano i grigi, non solo bianco e nero: le carte meteo sono quasi tutte bianche
+                // greys are compared, not just black and white: weather charts are almost all white
                 let v = fm.map { min(2300, max(1500, $0)) }, m = v.mean, z = v.map { $0 - m }
                 for (lpm, p) in [(240, 250.0), (120, 500), (90, 666.667), (60, 1000)] {
                     let r1 = autocorr(z, p / 2), r2 = autocorr(z, p), r = (r1 + r2) / 2, o = (autocorr(z, p * 0.37) + autocorr(z, p * 0.61)) / 2
@@ -91,27 +91,27 @@ enum Picture {
         return out
     }
 
-    /// Meteofax nel rumore: i singoli istanti non stanno più sul nero o sul bianco, ma le righe si ripetono e nient'altro lo fa.
-    /// La somiglianza deve tornare a ogni riga e, dentro la riga, restare sempre più bassa: radar e telescriventi tornano molto prima.
+    /// Weather fax in noise: single instants no longer sit on black or white, but the lines repeat and nothing else does so.
+    /// The similarity must return at every line and, within the line, always stay lower: radar and teleprinters return much sooner.
     static func faint(_ fm: [Float], _ psd: Psd) -> Hit? {
         let v = fm.map { min(2300, max(1500, $0)) }, m = v.mean
-        // media su 10 ms: il soffio cala e i disegni larghi restano, ma risalta anche ciò che si ripete dentro la riga. Si prova nei due modi
+        // average over 10 ms: the noise drops and broad drawings stay, but what repeats inside the line stands out too. Both ways are tried
         let soft = (2..<v.count - 2).map { i -> Float in (v[i - 2] + v[i - 1] + v[i] + v[i + 1] + v[i + 2]) / 5 - m }
-        for z in [soft, v.map { $0 - m }] { for (lpm, L) in [(240, 125.0), (120, 250), (90, 333.333)] {      // non a 60: ogni secondo batte anche un segnale orario
+        for z in [soft, v.map { $0 - m }] { for (lpm, L) in [(240, 125.0), (120, 250), (90, 333.333)] {      // not at 60: a time signal also ticks every second
             let r = (1...4).map { autocorr(z, L * Double($0)) }
             guard r[0] > 0.24, r[1] > 0.18 else { continue }
             let inside = stride(from: 0.2, through: 0.8, by: 0.02).map { autocorr(z, L * $0) }.max()!
             if Tune.on { Tune.note(String(format: "FAX debole %d: %.2f %.2f %.2f %.2f dentro %.2f", lpm, r[0], r[1], r[2], r[3], inside)) }
-            // o la somiglianza dura quattro righe, o fra due righe è molto netta
+            // either the similarity lasts four lines, or between two lines it is very clear
             guard r[0] > 0.9 * r[1], (r[2] > 0.12 && r[3] > 0.10 && r[0] - inside > 0.08 && r[1] > inside) || (r[0] > 0.3 && r[1] > 0.2 && r[0] - inside > 0.15 && r[1] - inside > 0.05) else { continue }
             var h = Hit(mode: "Meteofax", lo: 1500, hi: 2300, certainty: .probable, score: r[0], detail: "\(lpm) righe al minuto"); h.snr = psd.snr(1450, 2350); return h
         } }
         return nil
     }
 
-    /// Intestazione SSTV: 1900 Hz per 300 ms, poi codice VIS da 30 ms a bit.
+    /// SSTV header: 1900 Hz for 300 ms, then the VIS code at 30 ms per bit.
     static func header(_ x: [Float]) -> String? { vis(x)?.0 }
-    /// Modo e campione in cui il codice finisce, cioè dove comincia l'immagine.
+    /// Mode and sample at which the code ends, that is, where the image begins.
     static func vis(_ x: [Float]) -> (String, Int)? {
         let step = 40   // 5 ms
         let e = [1100.0, 1200, 1300, 1900].map { energies(x, $0, 20, step: step) }
@@ -136,33 +136,33 @@ enum Picture {
     }
 }
 
-/// Voce: l'inviluppo pulsa al ritmo delle corde vocali, e l'intonazione scivola di continuo.
-/// Si guarda l'inviluppo, non le armoniche: così vale anche se la sintonia SSB è spostata.
+/// Voice: the envelope pulses at the rate of the vocal cords, and the pitch slides continuously.
+/// The envelope is examined, not the harmonics: so it works even if the SSB tuning is off.
 enum Voice {
     static func present(_ x: [Float]) -> Bool {
-        let m = measure(x); return m.share > 0.08 && m.runs >= 4 && m.glide > max(0.05, 0.4 * m.spread) && m.glide < 0.5 && m.spread > 0.045      // molti toni fissi insieme (FT8) saltano fra altezze diverse, ma ognuna sta ferma
+        let m = measure(x); return m.share > 0.08 && m.runs >= 4 && m.glide > max(0.05, 0.4 * m.spread) && m.glide < 0.5 && m.spread > 0.045      // many fixed tones together (FT8) jump between different pitches, but each one stays still
     }
-    /// L'energia della voce sta dove capita (filtro, sintonia, timbro): vale la zona in cui l'intonazione si segue meglio.
+    /// The energy of the voice sits wherever it falls (filter, tuning, timbre): the zone where the pitch can be followed best counts.
     static func measure(_ x: [Float]) -> (share: Double, runs: Int, glide: Double, spread: Double) {
         [450.0, 1000, 1800].map { measure(x, $0) }.max { $0.share < $1.share }!
     }
     static func measure(_ x: [Float], _ f: Double) -> (share: Double, runs: Int, glide: Double, spread: Double) {
         var w = hann(20); var g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, 20)
         let e = baseband(x, f, w, step: 2).map { $0.mag }                  // 4000/s
-        let N = 240, hop = 80, lo = 11, hi = 50                               // 60 ms; tono fra 80 e 360 Hz
+        let N = 240, hop = 80, lo = 11, hi = 50                               // 60 ms; pitch between 80 and 360 Hz
         var pitch: [Double] = []
         for k in stride(from: 0, to: e.count - N - hi, by: hop) {
             let a = e[k..<k + N + hi], m = a.reduce(0, +) / Float(a.count), z = a.map { $0 - m }
             var e0: Float = 1e-20; for i in 0..<N { e0 += z[i] * z[i] }
             var best: (Float, Int) = (0, 0), r = [Float](repeating: 0, count: hi + 1)
             for l in lo...hi { var s: Float = 0, q: Float = 1e-20; for i in 0..<N { s += z[i] * z[i + l]; q += z[i + l] * z[i + l] }; r[l] = s / (e0 * q).squareRoot(); if r[l] > best.0 { best = (r[l], l) } }
-            // fra i multipli del periodo vero vince il più corto
+            // among the multiples of the true period the shortest wins
             for d in [4, 3, 2] { let l = Int((Double(best.1) / Double(d)).rounded()); if l > lo, r[l] > 0.85 * best.0 { best = (r[l], l); break } }
             guard best.0 > 0.4, best.1 > lo, best.1 < hi else { pitch.append(0); continue }
             let l = best.1, d = r[l - 1] - 2 * r[l] + r[l + 1]
             pitch.append(4000 / (Double(l) + (d < 0 ? Double(0.5 * (r[l - 1] - r[l + 1]) / d) : 0)))
         }
-        // tratti sonori: almeno 6 passi (0,12 s) in cui il tono cambia poco alla volta
+        // voiced stretches: at least 6 steps (0.12 s) in which the pitch changes a little at a time
         var runs: [[Double]] = [], cur: [Double] = []
         for p in pitch + [0] { if p > 0, cur.isEmpty || abs(p / cur.last! - 1) < 0.10 { cur.append(p) } else { if cur.count >= 6 { runs.append(cur) }; cur = p > 0 ? [p] : [] } }
         guard !runs.isEmpty else { return (0, 0, 0, 0) }
@@ -173,7 +173,7 @@ enum Voice {
 }
 
 enum Hell {
-    /// media mobile su ±h campioni
+    /// moving average over ±h samples
     static func smooth(_ v: [Float], _ h: Int) -> [Float] {
         var c = [Double](repeating: 0, count: v.count + 1); for i in v.indices { c[i + 1] = c[i] + Double(v[i]) }
         return v.indices.map { let a = max(0, $0 - h), b = min(v.count, $0 + h + 1); return Float((c[b] - c[a]) / Double(b - a)) }
@@ -190,18 +190,18 @@ enum Hell {
             used.append(f)
             let L = 32, e = baseband(x, f, [Float](repeating: 1 / Float(L), count: L), step: 16).map { $0.mag }   // 500 val/s
 let lim = 4 * e.mean, cl = e.map { min($0, lim) }, m = cl.mean, z = cl.map { $0 - m }
-            // colonne ogni 57,14 ms, caratteri ogni 400 ms
+            // columns every 57.14 ms, characters every 400 ms
             let col = 500 / 17.5, ch = 200.0
             let a = autocorr(z, col), off = (autocorr(z, col * 0.79) + autocorr(z, col * 1.21)) / 2
             let p = autocorr(z, ch), poff = (autocorr(z, ch - col / 2) + autocorr(z, ch + col / 2)) / 2
             let q = a - off, p2 = autocorr(z, 2 * ch) - (autocorr(z, 2 * ch - col / 2) + autocorr(z, 2 * ch + col / 2)) / 2
-            // i pixel da 4-8 ms allargano lo spettro molto più dei punti di un CW
+            // the 4-8 ms pixels widen the spectrum much more than the dots of a CW
             let side = max(psd.avg(f - 110, f - 40), psd.avg(f + 40, f + 110)) / max(psd.avg(f - 30, f + 30), 1e-20)
             if side > 0.03, q > 0.04, p - poff > 0.09, p - autocorr(z, ch + 8) > 0.07, p2 > 0.07, q + p - poff + p2 > 0.27 {
                 var h = Hit(mode: "Feld Hell", lo: f - 122, hi: f + 122, certainty: .probable, score: min(1, 0.3 + q + p - poff + p2), detail: "17,5 colonne al secondo")
                 h.snr = psd.snr(f - 150, f + 150)
-                // nel fruscio la periodicità esce ogni tanto per caso: sotto -8 dB non sarebbe comunque leggibile
-                let full = Double(e.mean * e.mean / e.map { $0 * $0 }.mean)     // fra un punto e l'altro il trasmettitore tace: ~0,4; il fruscio sta a ~0,78
+                // in noise periodicity comes out now and then by chance: below -8 dB it would not be readable anyway
+                let full = Double(e.mean * e.mean / e.map { $0 * $0 }.mean)     // between dots the transmitter is silent: ~0.4; noise is at ~0.78
                 if h.snr > -8, full < 0.64 { out.append(h) }
             }
         }
@@ -210,19 +210,19 @@ let lim = 4 * e.mean, cl = e.map { min($0, lim) }, m = cl.mean, z = cl.map { $0 
 }
 
 enum Serial {
-    /// Modem PSK a 2400 baud: il preambolo noto si ripete a intervalli fissi.
+    /// 2400 baud PSK modem: the known preamble repeats at fixed intervals.
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         guard psd.avg(700, 2900) > 0 else { return [] }
-        // un modem riempie la banda; poche portanti che battono fra loro sono periodiche ma occupano pochissimo
+        // a modem fills the band; a few carriers beating with each other are periodic but occupy very little
         let bands = stride(from: 700.0, to: 2900, by: 50).map { psd.avg($0, $0 + 50) }.sorted(by: >)
         guard bands.prefix(6).reduce(0, +) < 0.7 * bands.reduce(0, +) else { return [] }
         var w = hann(6); var g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, 6)
-        let b = baseband(x, 1800, w, step: 2)       // 4000 campioni/s
+        let b = baseband(x, 1800, w, step: 2)       // 4000 samples/s
         let u = b.map { $0.unit }
         func corr(_ ms: Double) -> Double {
             let l = ms * 4, i = Int(l), f = Float(l - Double(i)), n = u.count - i - 1
             guard n > 4000 else { return 0 }
-            // a blocchi di 0,5 s: tollera derive e fading
+            // in 0.5 s blocks: tolerates drift and fading
             var tot = 0.0, k = 0, c = 0
             while k + 2000 <= n {
                 var s = C()
@@ -235,7 +235,7 @@ enum Serial {
             let r = corr(p), o = [-7.3, -3.1, 2.7, 6.1].map { corr(p + $0) }.max()!
             if r > 0.17, r - o > 0.10 {
                 var h = Hit(mode: n, lo: 600, hi: 3000, certainty: .verified, score: min(1, r * 2.5), detail: "modem PSK 2400 baud, trama riscontrata")
-                // dove sta davvero: la radio può essere sintonizzata di lato e tagliarne un pezzo
+                // where it really is: the radio may be tuned to one side and cut off a piece of it
                 let e = stride(from: 250.0, to: 3300, by: 50).map { ($0, psd.avg($0, $0 + 50)) }, lim = 0.12 * e.map(\.1).sorted(by: >).prefix(12).reduce(0, +) / 12
                 let on = e.filter { $0.1 > lim }.map(\.0)
                 if let a = on.first, let z = on.last, z - a > 500 { h.lo = a; h.hi = z + 50 }
@@ -246,30 +246,30 @@ enum Serial {
     }
 }
 
-/// HFDL: dati degli aerei di linea in onde corte. Raffiche di 2-4 s, PSK a 1800 simboli/s su 1440 Hz;
-/// ogni 30 simboli di dati ce ne sono 15 noti, sempre uguali: la trama si ripete ogni 25 ms.
+/// HFDL: airliner data on shortwave. Bursts of 2-4 s, PSK at 1800 symbols/s on 1440 Hz;
+/// for every 30 data symbols there are 15 known ones, always the same: the framing repeats every 25 ms.
 enum Hfdl {
     static func find(_ x: [Float], _ psd: Psd) -> [Hit] {
         var w = hann(6); var g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, 6)
-        let b = baseband(x, 1440, w, step: 2), u = b.map { $0.unit }           // 4000 campioni/s: 25 ms = 100
+        let b = baseband(x, 1440, w, step: 2), u = b.map { $0.unit }           // 4000 samples/s: 25 ms = 100
         let n = 4000
         guard u.count > n + 300 else { return [] }
         func corr(_ k: Int, _ l: Int) -> Double { var s = C(); for j in k..<k + n { s = s + u[j] * u[j + l].conj }; return Double(s.mag) / Double(n) }
         for k in stride(from: 0, to: u.count - n - 200, by: 1000) {
             let a = corr(k, 100); guard a > 0.17 else { continue }
             guard corr(k, 200) > 0.13 else { continue }
-            // ronzii, portanti e telescriventi si ripetono anche ad altri intervalli
+            // buzzes, carriers and teleprinters repeat at other intervals too
             guard a > 1.8 * [20, 33, 40, 50, 67, 75, 80, 88, 112, 120, 125, 133, 150].map({ corr(k, $0) }).max()! else { continue }
-            // si ripete solo un terzo della trama, il resto sono dati; in un radar o in un ronzio a 40 Hz si ripete tutta
+            // only a third of the frame repeats, the rest is data; in a radar or a 40 Hz buzz all of it repeats
             var f = [C](repeating: C(), count: 10); for j in 0..<n { let q = (j % 100) / 10; f[q] = f[q] + u[k + j] * u[k + j + 100].conj }
             let fold = f.map { Double($0.mag) / Double(n / 10) }.sorted()
-            // e la potenza è costante lungo la trama; un radar trasmette solo durante l'impulso
+            // and the power is constant along the frame; a radar transmits only during the pulse
             var pw = [Float](repeating: 0, count: 10); for j in 0..<n { pw[(j % 100) / 10] += b[k + j].mag2 }
             let sp = pw.sorted(), flat = (sp[0] + sp[1] + sp[2]) / max(sp[7] + sp[8] + sp[9], 1e-20)
             guard flat > 0.5 else { continue }
             guard fold[0..<5].reduce(0, +) / 5 < 0.4 * fold[7...].reduce(0, +) / 3 else { continue }
             var h = Hit(mode: "HFDL", lo: 300, hi: 2600, certainty: .verified, score: min(1, a * 3), detail: "dati degli aerei di linea, trama di 25 ms riscontrata")
-            // forza della raffica rispetto ai momenti vuoti, riportata a 2500 Hz
+            // strength of the burst compared with the empty moments, referred to 2500 Hz
             let e = stride(from: 0, to: b.count - 500, by: 500).map { i in b[i..<i + 500].reduce(Float(0)) { $0 + $1.mag2 } }
             h.snr = 10 * log10(max(0.05, Double(e.pct(0.95) / max(e.pct(0.2), 1e-20)) - 1)); return [h]
         }
@@ -278,23 +278,23 @@ enum Hfdl {
 }
 
 enum Morse {
-    /// Vero se il tono va e viene, resta fermo in frequenza e, quando manca, l'energia non ricompare accanto.
+    /// True if the tone comes and goes, stays still in frequency and, when it is missing, the energy does not reappear next to it.
     static func keyedAlone(_ x: [Float], _ f: Double, _ psd: Psd) -> Bool {
         let L = 240, b = baseband(x, f, [Float](repeating: 1 / Float(L), count: L), step: 80), e = b.map { $0.mag }, m = e.mean
         guard e.count > 100, m > 0 else { return false }
         guard (e.map { ($0 - m) * ($0 - m) }.mean).squareRoot() / m > 0.4 else { return false }
-        // la voce scivola in frequenza: la fase su 30 ms non resta coerente
+        // voice slides in frequency: the phase over 30 ms does not stay coherent
         let hi = e.pct(0.6); var z = C(), n: Float = 0
         for i in 3..<b.count where e[i] > hi && e[i - 3] > hi { z = z + (b[i] * b[i - 3].conj).unit; n += 1 }
         let snr = psd.snr(f - 40, f + 40)
         if n > 10, z.mag / n < (snr > -5 ? 0.85 : snr > -11 ? 0.7 : 0.45) { return false }
         return !alternates(x, f, psd, from: 50)
     }
-    /// In un FSK, quando questo tono si spegne se ne accende un altro lì accanto.
+    /// In an FSK, when this tone switches off another one switches on right next to it.
     static func alternates(_ x: [Float], _ f: Double, _ psd: Psd, from: Double) -> Bool {
         let L = 240, w = [Float](repeating: 1 / Float(L), count: L), e = baseband(x, f, w, step: 80).map { $0.mag }
         guard e.count > 100 else { return false }
-        // si confrontano gli scatti in 30 ms: il fading lento, comune a tutti, non conta
+        // jumps over 30 ms are compared: slow fading, common to all, does not count
         let de = (0..<e.count - 3).map { e[$0 + 3] - e[$0] }
         func corr(_ v: [Float]) -> Float {
             var s: Float = 0, a: Float = 1e-20, b: Float = 1e-20
@@ -309,7 +309,7 @@ enum Morse {
         } }
         return used > 1 && corr(sum.map { $0.squareRoot() }) < -0.22
     }
-    /// Porta il candidato a 700 Hz e lo dà al decodificatore CW.
+    /// Moves the candidate to 700 Hz and feeds it to the CW decoder.
     static func test(_ x: [Float], _ f: Double, _ psd: Psd) -> Hit? {
         guard keyedAlone(x, f, psd) else { return nil }
         var w = hann(48); var g = 2 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, 48)
@@ -320,13 +320,13 @@ enum Morse {
         var t = ""; d.onText = { t += $0 }
         for i in stride(from: 0, to: y.count, by: 800) { d.process(Array(y[i..<min(y.count, i + 800)])) }
         d.finish(sampleRate: FS)
-        // i segnali di servizio (<ERR>, <SK>…) non sono lettere: contarne i caratteri fa sembrare testo un disturbo
+        // the prosigns (<ERR>, <SK>…) are not letters: counting their characters makes a disturbance look like text
         let s = t.replacingOccurrences(of: "<[A-Z]+>", with: "", options: .regularExpression).filter { !$0.isWhitespace && $0 != "\n" }
-        // solo E, T, I… sono tipiche dei disturbi
+        // only E, T, I… are typical of disturbances
         let rich = Set(s.filter { !"ETIANM".contains($0) }).count
         let dense = s.filter { "ETI".contains($0) }.count
         guard s.count >= 6, rich >= 3, Double(dense) < 0.6 * Double(s.count) else { return nil }
-        // due portanti vicine battono a ritmo fisso: escono solo file di punti
+        // two nearby carriers beat at a fixed rate: only rows of dots come out
         guard Double(s.filter { "EISH5".contains($0) }.count) < 0.85 * Double(s.count) else { return nil }
         var h = Hit(mode: "CW", lo: f - 40, hi: f + 40, certainty: .verified, score: min(1, Double(s.count) / 15), detail: d.status.wpm > 0 ? "\(Int(d.status.wpm)) WPM" : "", text: t)
         h.snr = psd.snr(f - 40, f + 40)

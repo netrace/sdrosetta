@@ -1,6 +1,6 @@
 import Foundation
 
-/// Messaggi da 72 bit di JT65 e JT9: due nominativi e un locatore o rapporto, oppure 13 caratteri liberi.
+/// 72-bit messages of JT65 and JT9: two callsigns and a locator or report, or 13 free characters.
 enum JtText {
     private static let an = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ "), free = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-./?")
     static let base = 37 * 36 * 10 * 27 * 27 * 27, grids = 32400
@@ -31,7 +31,7 @@ enum JtText {
         if g < grids {
             let lon = 179 - g / 180, lat = g % 180
             let s = String([Character(UnicodeScalar(UInt8(65 + lon / 10))), Character(UnicodeScalar(UInt8(65 + lat / 10)))]) + "\(lon % 10)\(lat % 10)"
-            // rapporti fuori scala, scritti come locatori in mezzo all'Antartide
+            // out-of-range reports, written as locators in the middle of Antarctica
             if s.hasPrefix("KA") || s.hasPrefix("LA") { tail = (s.hasPrefix("L") ? "R" : "") + String(format: "%+03d", Int(s.suffix(2))! - 50) } else { grid = s; tail = s }
         } else {
             switch g - grids - 1 {
@@ -44,7 +44,7 @@ enum JtText {
         }
         return Message(text: "\(to) \(from) \(tail)".trimmingCharacters(in: .whitespaces), from: from, to: to.hasPrefix("CQ") ? "CQ" : to == "QRZ" || to == "DE" ? nil : to, grid: grid)
     }
-    /// Per i segnali di prova: «CQ IK4MRT JN54» o «G4XYZ IK4MRT R-12».
+    /// For the test signals: "CQ IK4MRT JN54" or "G4XYZ IK4MRT R-12".
     static func pack(_ s: String) -> [UInt8] {
         let w = s.split(separator: " ").map(String.init)
         func c(_ s: String) -> Int {
@@ -60,7 +60,7 @@ enum JtText {
     }
 }
 
-/// Reed-Solomon (63,12) di JT65: corregge finché 2 × errori + simboli scartati ≤ 51.
+/// Reed-Solomon (63,12) of JT65: corrects as long as 2 × errors + erased symbols ≤ 51.
 enum Rs63 {
     private static let tab: (e: [Int], l: [Int]) = {
         var e = [Int](repeating: 0, count: 126), l = [Int](repeating: 0, count: 64), x = 1
@@ -69,7 +69,7 @@ enum Rs63 {
     }()
     @inline(__always) private static func mul(_ a: Int, _ b: Int) -> Int { a == 0 || b == 0 ? 0 : tab.e[tab.l[a] + tab.l[b]] }
     @inline(__always) private static func pow(_ n: Int) -> Int { tab.e[((n % 63) + 63) % 63] }
-    /// Parola di codice: il coefficiente di x^i è all'indice i, i dati stanno in alto.
+    /// Codeword: the coefficient of x^i is at index i, the data are at the top.
     static func encode(_ d: [Int]) -> [Int] {
         var gen = [1]; for r in 3..<54 { var n = [Int](repeating: 0, count: gen.count + 1); for (i, c) in gen.enumerated() { n[i + 1] ^= c; n[i] ^= mul(c, pow(r)) }; gen = n }
         var c = [Int](repeating: 0, count: 51) + d
@@ -80,7 +80,7 @@ enum Rs63 {
         let N = 51, s = (0..<N).map { j in (0..<63).reduce(0) { $0 ^ (r[$1] == 0 ? 0 : tab.e[(tab.l[r[$1]] + $1 * (3 + j)) % 63]) } }
         if s.allSatisfy({ $0 == 0 }) { return r }
         guard erased.count < N else { return nil }
-        // Berlekamp-Massey partendo dal polinomio dei simboli scartati
+        // Berlekamp-Massey starting from the erasure polynomial
         var lam = [Int](repeating: 0, count: N + 2); lam[0] = 1
         for p in erased { for i in stride(from: N, through: 1, by: -1) { lam[i] ^= mul(lam[i - 1], pow(p)) } }
         var b = lam, L = erased.count
@@ -110,7 +110,7 @@ enum Rs63 {
     }
 }
 
-/// Lettura di JT65 (A) e JT9.
+/// Reading of JT65 (A) and JT9.
 final class JtDecoder: SlowReader {
     private var told: [(String, Double)] = [], nextID: Int
     private let is65: Bool, rate: Double, order9 = Conv.order(206)
@@ -128,13 +128,13 @@ final class JtDecoder: SlowReader {
     }
     static func gray(_ n: Int) -> Int { n ^ (n >> 1) }
     static func ungray(_ n: Int) -> Int { var v = n, s = n >> 1; while s > 0 { v ^= s; s >>= 1 }; return v }
-    /// Toni di JT65: sincronismo 0, dati da 2 a 65.
+    /// JT65 tones: synchronisation 0, data from 2 to 65.
     static func tones65(_ b: [UInt8]) -> [Int] {
         let d = (0..<12).map { i in b[6 * i..<6 * i + 6].reduce(0) { $0 << 1 | Int($1) } }, c = Rs63.encode(d)
         var k = 0; let mixed = (0..<63).map { gray(c[$0 / 9 + 7 * ($0 % 9)]) }
         return SyncMode.jt65.map { if $0 == 1 { return 0 }; k += 1; return mixed[k - 1] + 2 }
     }
-    /// Toni di JT9: sincronismo 0, dati da 1 a 8.
+    /// JT9 tones: synchronisation 0, data from 1 to 8.
     static func tones9(_ b: [UInt8]) -> [Int] {
         let c = Conv.encode(b), o = Conv.order(206); var s = [UInt8](repeating: 0, count: 207), k = 0
         for (i, p) in o.enumerated() { s[p] = c[i] }
@@ -146,7 +146,7 @@ final class JtDecoder: SlowReader {
         let f0 = w.f + (is65 ? 4 * m.spacing : 0), mid = is65 ? 33.0 : 4.0, wl = dec * 3 / 2
         let z = cut(f0 + mid * m.spacing, from: t0 - lead, seconds: Double(m.nsym) * m.sym + 2 * lead, step: dec, win: hann(wl).map { $0 * 2 / Float(wl) })
         func at(_ dt: Int, _ k: Int) -> Int { Int((lead * rate + Double(dt) + Double(k) * T).rounded()) }
-        /// tono `t` del simbolo `k`, con la fase riportata all'inizio della trasmissione
+        /// tone `t` of symbol `k`, with the phase referred to the start of the transmission
         func bin(_ dt: Int, _ df: Double, _ dr: Double, _ k: Int, _ t: Int) -> C {
             let i = at(dt, k); guard i >= 0, i + len <= z.count else { return C() }
             let u = Double(k) / Double(m.nsym) - 0.5, a = -2 * Double.pi * ((Double(t) - mid) * m.spacing + df + dr * u) / rate, d = C(re: Float(cos(a)), im: Float(sin(a)))
@@ -173,7 +173,7 @@ final class JtDecoder: SlowReader {
     }
 
     private func read65(_ e: [[Float]], _ sync: Float) -> (JtText.Message, Bool)? {
-        // per ogni simbolo il tono più forte e quanto stacca il secondo; poi ordine naturale del codice
+        // for each symbol the strongest tone and how far it leads the second; then the natural order of the code
         var sym = [Int](repeating: 0, count: 63), rel = [Float](repeating: 0, count: 63), pos = [Int](repeating: 0, count: 63)
         for i in 0..<63 {
             let p = i / 9 + 7 * (i % 9), v = e[i], a = v.indices.max { v[$0] < v[$1] }!; var b: Float = 0; for (j, x) in v.enumerated() where j != a { b = max(b, x) }
@@ -182,16 +182,16 @@ final class JtDecoder: SlowReader {
         let rank = (0..<63).sorted { rel[$0] < rel[$1] }; var seed: UInt64 = 1
         func rnd() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / 16777216 }
         for n in 0..<1500 {
-            // prima si scartano i più dubbi in ordine, poi a caso con la stessa preferenza
+            // first the most doubtful are erased in order, then at random with the same preference
             var out = Array(rank.prefix(min(n, 9) * 5))
             if n > 9 { out = (0..<63).map { ($0, Float($0) + 26 * (rnd() - 0.5)) }.sorted { $0.1 < $1.1 }.prefix(30 + n % 4 * 4).map { rank[$0.0] } }
             guard let c = Rs63.decode(sym, erased: out) else { continue }
             var sg: Float = 0, all: Float = 0, top = 0, same = [Int](repeating: 0, count: 64)
             for p in 0..<63 { if c[p] == sym[p] { same[c[p]] += 1 }; sg += e[pos[p]][Self.gray(c[p])]; all += e[pos[p]].reduce(0, +) }
-            // una portante ferma riempie sempre lo stesso tono, e una parola di soli simboli uguali è valida: ogni tono conta al massimo quattro volte
+            // a steady carrier always fills the same tone, and a word of all-equal symbols is valid: each tone counts four times at most
             top = same.reduce(0) { $0 + min(4, $1) }
-            // 26 simboli su 63 uguali a una parola di codice: per caso succede meno di una volta su un milione di tentativi. E
-            // i toni letti devono avere la forza che il sincronismo misura per conto suo
+            // 26 symbols out of 63 equal to a codeword: by chance it happens less than once in a million attempts. And
+            // the tones read must have the strength that synchronisation measures on its own
             let force = sg / 63 / max((all - sg) / (63 * 63), 1e-20) - 1
             guard top >= 26, force > 0.5 * sync, force < 2.5 * sync + 1 else { continue }
             let b = c[51...].flatMap { v in (0..<6).map { UInt8(v >> (5 - $0) & 1) } }

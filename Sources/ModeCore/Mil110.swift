@@ -1,17 +1,17 @@
 import Foundation
 import Accelerate
 
-/// MIL-STD-188-110A a tono singolo (testo in MIL-STD-188-110C, 5.3.2): 2400 simboli/s su 1800 Hz, 8 fasi, da 75 a 4800 bit/s.
-/// Il preambolo (segmenti da 0,2 s) dichiara velocità e intercalatore; poi 20 simboli di dati e 20 noti, o 32 e 16.
+/// Single-tone MIL-STD-188-110A (text in MIL-STD-188-110C, 5.3.2): 2400 symbols/s on 1800 Hz, 8 phases, from 75 to 4800 bit/s.
+/// The preamble (0.2 s segments) declares speed and interleaver; then 20 data symbols and 20 known ones, or 32 and 16.
 enum Mil110 {
     struct Plan: Equatable {
         let rate: Int, long: Bool, bits: Int, rep: Int, data: Int, probe: Int, d1: Int, d2: Int, rows: Int, cols: Int, voice: Bool
-        var block: Int { long ? 11520 : 1440 }                      // simboli fra un confine e l'altro
+        var block: Int { long ? 11520 : 1440 }                      // symbols between one boundary and the next
         var phases: Int { bits == 1 ? 2 : bits == 2 ? 4 : 8 }
-        var size: Int { rows * cols }                               // bit per blocco, 0 = senza intercalatore
+        var size: Int { rows * cols }                               // bits per block, 0 = no interleaver
         var name: String { voice ? "2400 bit/s, voce digitale" : "\(rate) bit/s" + (rate == 4800 ? ", senza correzione" : ", intercalatore \(long ? "lungo" : "corto")") }
     }
-    /// Tabelle VI, VII e XI.
+    /// Tables VI, VII and XI.
     static let plans: [Plan] = {
         func p(_ r: Int, _ l: Bool, _ b: Int, _ rep: Int, _ d: Int, _ k: Int, _ d1: Int, _ d2: Int, _ rows: Int, _ cols: Int, _ v: Bool = false) -> Plan { Plan(rate: r, long: l, bits: b, rep: rep, data: d, probe: k, d1: d1, d2: d2, rows: rows, cols: cols, voice: v) }
         return [p(4800, false, 3, 1, 32, 16, 7, 6, 0, 0), p(2400, false, 3, 1, 32, 16, 7, 7, 0, 0, true),
@@ -19,41 +19,41 @@ enum Mil110 {
                 p(600, false, 1, 1, 20, 20, 6, 6, 40, 18), p(600, true, 1, 1, 20, 20, 4, 6, 40, 144), p(300, false, 1, 2, 20, 20, 6, 7, 40, 18), p(300, true, 1, 2, 20, 20, 4, 7, 40, 144),
                 p(150, false, 1, 4, 20, 20, 7, 4, 40, 18), p(150, true, 1, 4, 20, 20, 5, 4, 40, 144), p(75, false, 2, 1, 32, 0, 7, 5, 10, 9), p(75, true, 2, 1, 32, 0, 5, 5, 20, 36)]
     }()
-    /// Tabella XIII: il simbolo di canale diventa otto ottavi di giro, 0 o 4, ripetuti.
+    /// Table XIII: the channel symbol becomes eight eighths of a turn, 0 or 4, repeated.
     static let walsh: [[Int]] = ["00000000", "04040404", "00440044", "04400440", "00004444", "04044040", "00444400", "04404004"].map { $0.map { Int(String($0))! } }
     static let head: [Int] = [7, 4, 3, 0, 5, 1, 5, 0, 2, 2, 1, 1, 5, 7, 4, 3, 5, 0, 2, 6, 2, 1, 6, 2, 0, 0, 5, 0, 5, 2, 6, 6]
     static let fixed = [0, 1, 3, 0, 1, 3, 1, 2, 0]
-    /// Figura 6: registro a 12 celle caricato con BAD, otto passi per simbolo, ricaricato ogni 160.
+    /// Figure 6: 12-cell register loaded with BAD, eight steps per symbol, reloaded every 160.
     static let scramble: [Int] = {
         var s = 0xBAD
         return (0..<160).map { _ in for _ in 0..<8 { let c = s >> 11 & 1; s = (s << 1 | c) & 0xFFF; if c == 1 { s ^= 0b1010010 } }; return s & 7 }
     }()
-    /// Bit (il primo è il più alto) → ottavi di giro, tabelle VIII e IX.
+    /// Bits (the first is the highest) → eighths of a turn, tables VIII and IX.
     static let map: [[Int]] = [[], [0, 4], [0, 2, 6, 4], [0, 1, 3, 2, 7, 6, 4, 5]]
     static let turns: [C] = (0..<8).map(Stanag.turn)
 
-    /// Per ogni bit trasmesso, il suo posto prima dell'intercalatore.
+    /// For each transmitted bit, its place before the interleaver.
     static func order(_ p: Plan) -> [Int] {
         let up = p.rate == 75 ? 7 : 9, down = p.rate == 75 ? 7 : 17
         var at = [Int](repeating: 0, count: p.rows); for n in 0..<p.rows { at[n * up % p.rows] = n }
         return (0..<p.cols).flatMap { s in (0..<p.rows).map { r in ((s - down * r) % p.cols + p.cols) % p.cols * p.rows + at[r] } }
     }
-    /// Segmento di preambolo con il conto alla rovescia `count`: 480 simboli in ottavi di giro.
+    /// Preamble segment with countdown `count`: 480 symbols in eighths of a turn.
     static func segment(_ p: Plan, _ count: Int) -> [Int] {
         (fixed + [p.d1, p.d2, 4 + (count >> 4 & 3), 4 + (count >> 2 & 3), 4 + (count & 3), 0]).flatMap { d in (0..<32).map { (walsh[d][$0 & 7] + head[$0]) & 7 } }
     }
-    /// Valore di un simbolo noto a `g` simboli dall'inizio dei dati; nullo se è un dato.
+    /// Value of a known symbol at `g` symbols from the start of the data; nil if it is data.
     static func known(_ p: Plan, _ g: Int) -> Int? {
         let q = g % p.block, P = p.data + p.probe, j = q % P - p.data; guard p.probe > 0, j >= 0 else { return nil }
         let left = p.block / P - q / P, w = j < 16 && left <= 2 ? walsh[left == 2 ? p.d1 : p.d2][j & 7] : 0
         return (w + scramble[g % 160]) & 7
     }
-    /// Trama di 480 simboli, la `f`-esima dei dati (anche negativa).
+    /// Frame of 480 symbols, the `f`-th of the data (negative too).
     static func frame(_ p: Plan, _ f: Int) -> SymbolFrame {
         let n = p.block / 480, k = (f % n + n) % n * 480
         return SymbolFrame(known: (0..<480).map { known(p, k + $0).map { turns[$0] } }, rot: (0..<480).map { turns[scramble[(k + $0) % 160]] })
     }
-    /// Bit morbidi (positivo = 1) di un simbolo a `n` bit, secondo la disposizione `map`.
+    /// Soft bits (positive = 1) of an `n`-bit symbol, according to the layout `map`.
     static func soft(_ z: C, _ noise: Float, _ n: Int, _ map: [Int]) -> [Float] {
         let w = 1 / max(noise, 0.03)
         if n == 1 { return [-z.re * w] }
@@ -65,9 +65,9 @@ enum Mil110 {
         }
     }
 
-    // MARK: preambolo
+    // MARK: preamble
     struct Start { var at: Int, hz: Double, plan: Plan, count: Int, score: Float }
-    /// Cerca nei mezzi simboli `r` un segmento di preambolo intero; `hz` = scostamenti da provare. Valgono gli inizi in `range`.
+    /// Searches the half symbols `r` for a whole preamble segment; `hz` = offsets to try. Starts within `range` count.
     static func find(_ r: [C], _ range: Range<Int>, hz: [Double]) -> Start? {
         let end = min(range.upperBound, r.count - 960); guard end > range.lowerBound else { return nil }
         var e = [Double](repeating: 0, count: r.count + 1); for i in r.indices { e[i + 1] = e[i] + Double(r[i].mag2) }
@@ -78,12 +78,12 @@ enum Mil110 {
             for w in 0..<4 { for i in 0..<n { var z = C(); let o = range.lowerBound + i; for j in 0..<32 { z = z + r[o + 2 * j] * p[w][j] }; c[w][i] = z } }
             for o in range.lowerBound..<end {
                 var s: Float = 0; for k in 0..<9 { let a = o + 64 * k; s += c[fixed[k]][a - range.lowerBound].mag2 / Float(max(e[a + 64] - e[a], 1e-9 * e[a + 64], 1e-18)) }
-                s /= 144        // ogni gruppo pesa uguale: all'inizio della trasmissione metà finestra è silenzio
+                s /= 144        // each group weighs the same: at the start of the transmission half the window is silence
                 if s > top.s { top = (s, o, f) }
             }
         }
         guard top.s > 0.14 else { return nil }
-        // frequenza dalla rotazione fra un gruppo di 32 e il successivo
+        // frequency from the rotation between one group of 32 and the next
         let p = refs(top.f); var z = C(), last = C()
         for k in 0..<9 { var c = C(); for j in 0..<32 { c = c + r[top.at + 64 * k + 2 * j] * p[fixed[k]][j] }; if k > 0 { z = z + c * last.conj }; last = c }
         let turn = Double(atan2(z.im, z.re)) / (2 * .pi) * 75, f = turn + ((top.f - turn) / 75).rounded() * 75, q = refs(f)
@@ -98,8 +98,8 @@ enum Mil110 {
     }
     static func corr(_ r: [C], _ o: Int, _ p: [C]) -> Float { var z = C(); for j in p.indices { z = z + r[o + 2 * j] * p[j] }; return z.mag2 }
 
-    // MARK: aggancio a trasmissione già cominciata
-    /// Senza preambolo: i simboli noti danno il ritmo, e quelli prima di ogni blocco dicono velocità e intercalatore.
+    // MARK: locking on to a transmission already under way
+    /// Without a preamble: the known symbols give the rhythm, and those before each block tell speed and interleaver.
     static func late(_ audio: [Float]) -> (plan: Plan, hz: Double, r: [C], first: Int)? {
         guard audio.count >= Int(8 * FS) else { return nil }
         let probe = Array(audio.suffix(Int(6 * FS))), lock = NSLock(); var best: (q: Float, fc: Double, kind: Int, at: Int) = (0, 0, 0, 0)
@@ -111,7 +111,7 @@ enum Mil110 {
         var fine: (q: Float, hz: Double) = (0, best.fc); let r0 = HalfSymbols(best.fc).push(probe)
         for h in stride(from: -15.0, through: 15, by: 3) { let v = rhythm(r0, best.kind, h, pieces: 4); if v.q > fine.q { fine = (v.q, best.fc + h) } }
         let r = HalfSymbols(fine.hz).push(audio), t = rhythm(r, best.kind, 0), P = [40, 48, 32][best.kind]
-        // valori misurati di ogni gruppo di simboli noti (o di ogni gruppo di 32 a 75 bit/s), per ciascuno degli otto disegni
+        // measured values of each group of known symbols (or of each group of 32 at 75 bit/s), for each of the eight patterns
         let len = best.kind == 2 ? 32 : 16, skip = P - (best.kind == 0 ? 20 : best.kind == 1 ? 16 : 32), n = (r.count - t.at - 2 * P) / (2 * P); guard n > 60 else { return nil }
         let e: [[Float]] = (0..<n).map { k in
             let o = t.at + 2 * (P * k + skip); var s: Float = 1e-20; for j in 0..<len { s += r[o + 2 * j].mag2 }
@@ -130,13 +130,13 @@ enum Mil110 {
             }
         }
         guard let g = top, g.s > 0.25, g.s > second + 0.08 else { return nil }
-        // il blocco comincia dopo i due gruppi segnati; a 75 bit/s il gruppo segnato è l'ultimo
-        // prima del segnale può esserci solo rumore: si parte dal primo blocco in cui la trama si vede
+        // the block begins after the two marked groups; at 75 bit/s the marked group is the last one
+        // before the signal there may be only noise: start from the first block in which the framing is visible
         let lv = e.map { $0.max()! }, mid = lv.sorted()[lv.count * 3 / 4], K = g.plan.block / P; var f = g.first
         while f + 2 * K < n, lv[f..<f + 12].reduce(0, +) / 12 < 0.7 * mid { f += K }
         return (g.plan, fine.hz, r, t.at + 2 * P * (f + (best.kind == 2 ? 1 : 2)))
     }
-    /// Dove comincia il giro di 160 (o 480) simboli. `kind`: 0 = 20 dati e 20 noti, 1 = 32 e 16, 2 = 75 bit/s.
+    /// Where the round of 160 (or 480) symbols begins. `kind`: 0 = 20 data and 20 known, 1 = 32 and 16, 2 = 75 bit/s.
     private static func rhythm(_ r: [C], _ kind: Int, _ hz: Double, pieces: Int = 1) -> (q: Float, at: Int) {
         let P = [40, 48, 32][kind], len = [20, 16, 32][kind], skip = P - len, turn = kind == 1 ? 480 : 160, n = min(kind == 1 ? 200 : 240, (r.count - 2 * turn - 200) / (2 * P)) / pieces * pieces
         guard n > 40 else { return (0, 0) }
@@ -148,7 +148,7 @@ enum Mil110 {
             for k in 0..<n {
                 let g = P * k + skip; var e: Float = 1e-20
                 if kind == 2 {
-                    var q = [C](repeating: C(), count: 4)       // i quattro posti della figura di quattro
+                    var q = [C](repeating: C(), count: 4)       // the four places of the figure of four
                     for j in 0..<32 { let v = r[o + 2 * (g + j)]; e += v.mag2; q[j & 3] = q[j & 3] + v * base[(g + j) % turn] * rot[j] }
                     let a = q[0] + q[1], b = q[2] + q[3], c = q[0] + C(re: -q[1].re, im: -q[1].im), d = q[2] + C(re: -q[3].re, im: -q[3].im)
                     s += max((a + b).mag2, (a + C(re: -b.re, im: -b.im)).mag2, (c + d).mag2, (c + C(re: -d.re, im: -d.im)).mag2) / (e * 32)
@@ -165,13 +165,13 @@ enum Mil110 {
     }
 }
 
-/// 75 bit/s: ogni coppia di bit è uno di quattro disegni di 32 simboli. Si sommano le energie di tutti gli echi, senza equalizzatore.
+/// 75 bit/s: each pair of bits is one of four 32-symbol patterns. The energies of all the echoes are added, without an equaliser.
 final class MilWalsh {
     private let p: Mil110.Plan; private var r: [C], set = 0, w = [Float](repeating: 1, count: 15), slope: Float = 0, turn: Float = 0
     private(set) var noise: Float = 0.5
     static let lead = 6
     init(_ r: [C], _ p: Mil110.Plan) { self.p = p; self.r = [C](repeating: C(), count: Self.lead) + r }
-    /// Due bit morbidi per ogni gruppo.
+    /// Two soft bits for each group.
     func push(_ new: [C]) -> [Float] {
         r += new; var out: [Float] = [], o = 0
         while o + 64 + 16 <= r.count {
@@ -180,13 +180,13 @@ final class MilWalsh {
             var m = [Float](repeating: 0, count: 4), prof = [[Float]](), halves = [[C]](), e: Float = 1e-20
             for j in 0..<64 { e += r[o + Self.lead + j].mag2 / 2 }
             for d in 0..<15 {
-                var a = [C](repeating: C(), count: 8)       // quattro disegni, prima e seconda metà
+                var a = [C](repeating: C(), count: 8)       // four patterns, first and second half
                 for j in 0..<32 { let v = r[o + d + 2 * j] * ref[j]; for k in 0..<4 { let t = Mil110.walsh[last ? k + 4 : k][j & 7]; let i = k + (j < 16 ? 0 : 4); a[i] = t == 0 ? a[i] + v : a[i] + C(re: -v.re, im: -v.im) } }
                 let q = (0..<4).map { (a[$0] + a[$0 + 4]).mag2 / (32 * e) }
                 prof.append(q); halves.append(a); for k in 0..<4 { m[k] += w[d] * q[k] }
             }
             let win = m.indices.max { m[$0] < m[$1] }!, tot = w.reduce(0, +); for k in 0..<4 { m[k] /= max(tot, 1e-6) }
-            // 00, 01, 11, 10 (tabella IX)
+            // 00, 01, 11, 10 (table IX)
             let v = [m[0], m[1], m[3], m[2]]; out += [(max(v[2], v[3]) - max(v[0], v[1])) * 32, (max(v[1], v[3]) - max(v[0], v[2])) * 32]
             var z = C(); for d in 0..<15 { let rest = (prof[d].reduce(0, +) - prof[d][win]) / 3; w[d] = 0.9 * w[d] + 0.1 * max(0, prof[d][win] - rest) * 8; z = z + halves[d][win + 4] * halves[d][win].conj }
             slope = max(-0.05, min(0.05, slope + 0.03 * atan2(z.im, z.re) / 16))
@@ -200,14 +200,14 @@ final class MilWalsh {
     }
 }
 
-/// Una trasmissione: dai mezzi simboli al testo.
+/// One transmission: from half symbols to text.
 final class MilMessage {
     let id: Int, plan: Mil110.Plan, start: Double, hz: Double
     private(set) var over = false, text = "", kind = "", good = 0, blocks = 0
     private let src: HalfSymbols?, order: [Int], fresh: Bool
     private var eq: StanagDemod?, tones: MilWalsh?, spin: Double, phase = 0.0, skip: Int, soft: [Float] = [], conv = ConvStream(), bits: [UInt8] = [], bad = 0, ended = false
 
-    /// `r` comincia con il segmento di preambolo `s`.
+    /// `r` begins with preamble segment `s`.
     init(id: Int, r: [C], s: Mil110.Start, base: Double, at: Double) {
         self.id = id; plan = s.plan; start = at; hz = base + s.hz; src = nil; spin = s.hz; fresh = true; order = plan.size > 0 ? Mil110.order(plan) : []
         let p = s.plan, lead = s.count + 1
@@ -221,18 +221,18 @@ final class MilMessage {
         }
         feed(r)
     }
-    /// Agganciata a metà: `first` è l'inizio di un blocco in `r`; `src` continua a dare mezzi simboli già centrati.
+    /// Locked on midway: `first` is the start of a block in `r`; `src` keeps giving half symbols already centred.
     init(id: Int, r: [C], plan p: Mil110.Plan, first: Int, src: HalfSymbols, hz: Double, at: Double) {
         self.id = id; plan = p; start = at; self.hz = hz; self.src = src; spin = 0; fresh = false; order = p.size > 0 ? Mil110.order(p) : []
         if p.rate == 75 { skip = first; tones = MilWalsh([], p) }
         else {
-            // si comincia prima del blocco, per addestrare l'equalizzatore; quei dati si buttano
+            // start before the block, to train the equaliser; those data are thrown away
             let lead = first / 960; skip = first - 960 * lead; eq = StanagDemod([], p.phases, lam: 0.99) { Mil110.frame(p, $0 - lead) }; toss = lead * 480 * p.data / (p.data + p.probe)
         }
         feed(r)
     }
     private var toss = 0
-    /// Audio (solo per chi è agganciato a metà) o mezzi simboli.
+    /// Audio (only when locked on midway) or half symbols.
     func push(_ x: [Float], _ r: [C]) { feed(src?.push(x) ?? r) }
     private func feed(_ n: [C]) {
         var r = n; if skip > 0 { let k = min(skip, r.count); r.removeFirst(k); skip -= k; phase -= 2 * .pi * spin * Double(k) / 4800 }
@@ -260,7 +260,7 @@ final class MilMessage {
         guard !v.bits.isEmpty else { return }
         blocks += 1; if v.fit > 0.92 { good += 1 }
         bits += v.bits
-        // la fine del messaggio è un segno fisso di 32 bit
+        // the end of the message is a fixed 32-bit mark
         let from = max(0, bits.count - v.bits.count - 32); var w: UInt32 = 0
         for i in from..<bits.count { w = w << 1 | UInt32(bits[i]); if i - from >= 31, w == 0x4B65A5B2 { bits.removeLast(bits.count - (i - 31)); ended = true; break } }
     }
@@ -272,7 +272,7 @@ final class MilMessage {
     private func read() {
         guard !plan.voice else { kind = "voce digitale: non leggibile"; return }
         guard plan.size == 0 || good * 10 >= blocks * 7 else { kind = "segnale debole"; return }
-        // chi trasmette ottetti senza bit di partenza comincia dal primo bit del messaggio
+        // whoever sends octets without start bits begins from the first bit of the message
         for o in fresh ? [0] : Array(0..<8) { for up in [false, true] {
             if let t = Self.octets(bits, o, up, least: fresh ? 8 : 24) { kind = "ottetti ASCII"; text = t; return }
         } }
@@ -290,22 +290,22 @@ final class MilMessage {
     var detail: String { plan.name + (kind.isEmpty ? "" : ", " + kind) }
 }
 
-/// Ascolta sempre: un messaggio breve dura meno di una finestra e il preambolo passa una volta sola.
+/// Always listening: a short message lasts less than one window and the preamble goes by only once.
 final class MilReader {
     static let mode = "MIL-188-110A"
     private let half = HalfSymbols(1800); private var r: [C] = [], base = 0, from = 0, id = 7_000_000, tries = 0, tryAt = -99.0
     private(set) var now: MilMessage?
 
-    /// `x` finisce all'istante `t`.
+    /// `x` ends at time `t`.
     func push(_ x: [Float], now t: Double) -> (hits: [Hit], reads: [Reading]) {
         let n = half.push(x); r += n
         var reads: [Reading] = [], hits: [Hit] = [], fed = false
-        // un segmento comincia ovunque; si guarda solo dove è già arrivato per intero
+        // a segment starts anywhere; only where it has already arrived in full is examined
         while r.count - from > 960 {
             let end = min(from + 960, r.count - 960); defer { from = end }
             guard let s = Mil110.find(r, from..<end, hz: [-75, -50, -25, 0, 25, 50, 75]) else { continue }
             let at = t - Double(r.count - s.at) / 4800
-            // lo stesso preambolo, segmento dopo segmento
+            // the same preamble, segment after segment
             if let m = now, !m.over { if at < busy { continue }; m.finish(); if let q = reading(m) { reads.append(q) } }
             id += 1; now = MilMessage(id: id, r: Array(r[s.at...]), s: s, base: 1800, at: at); fed = true; busy = at + 0.2 * Double(s.count + 1) + 0.1
         }
@@ -324,7 +324,7 @@ final class MilReader {
         var q = Reading(id: m.id, mode: Self.mode, start: m.start, freq: m.hz, snr: nil, text: m.text, from: nil, to: nil, grid: nil)
         q.detail = m.detail; q.checked = m.good * 10 >= m.blocks * 8 && m.blocks > 0; q.done = m.over; return q
     }
-    /// Il riconoscitore vede la trama ma il preambolo è già passato: `audio` finisce all'istante `t`.
+    /// The recogniser sees the framing but the preamble has already gone: `audio` ends at time `t`.
     @discardableResult func late(_ audio: [Float], now t: Double) -> Bool {
         guard now == nil, t - tryAt > 12 else { return false }; tryAt = t
         guard let l = Mil110.late(audio) else { return false }

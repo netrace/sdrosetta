@@ -1,16 +1,16 @@
 import Foundation
 
-/// Chiamata selettiva navale (ITU-R M.493): 100 baud, ogni carattere trasmesso due volte a 5 posti di distanza.
-/// Si aggancia la sequenza iniziale, si sommano le due copie e si accetta solo se torna il carattere di controllo.
+/// Maritime selective calling (ITU-R M.493): 100 baud, each character sent twice, 5 places apart.
+/// Locks on to the phasing sequence, adds up the two copies and accepts only if the check character matches.
 enum Dsc {
     struct Call: Equatable { var text: String, from: String?, to: String?, detail: String, start: Double, freq: Double }
 
-    /// Dieci bit di un valore: sette di dato, dal meno pesante, e tre che contano gli zeri.
+    /// Ten bits of a value: seven of data, least significant first, and three that count the zeros.
     static let words: [[Float]] = (0..<128).map { v in
         let z = 7 - v.nonzeroBitCount
         return (0..<7).map { v >> $0 & 1 == 1 ? 1 : -1 } + [2, 1, 0].map { z >> $0 & 1 == 1 ? Float(1) : -1 }
     }
-    private static let phasing: [Float] = {       // le prime 16 parole; -1 = qui comincia già il messaggio
+    private static let phasing: [Float] = {       // the first 16 words; -1 = the message already starts here
         let dx = [125, 125, 125, 125, 125, 125, -1, -1], rx = [111, 110, 109, 108, 107, 106, 105, 104]
         return zip(dx, rx).flatMap { a, b in (a < 0 ? [Float](repeating: 0, count: 10) : words[a]) + words[b] }
     }()
@@ -46,18 +46,18 @@ enum Dsc {
         }
         var msg: [Int] = [], weak = 0
         for i in 0..<48 {
-            // la seconda copia dell'ultimo carattere può mancare
+            // the second copy of the last character may be missing
             guard let a = soft(12 + 2 * i) else { break }
             let b = soft(17 + 2 * i) ?? [Float](repeating: 0, count: 10), v = zip(a, b).map { $0 + $1 }
             var best = (Float(-99), 0), second: Float = -99
             for w in 0..<128 { var q: Float = 0; for j in 0..<10 { q += v[j] * words[w][j] }; if q > best.0 { second = best.0; best = (q, w) } else if q > second { second = q } }
             if best.0 - second < 0.8 { weak += 1 }
             msg.append(best.1)
-            // fine: il carattere di chiusura, poi il controllo, che è la somma di tutto dal primo indicatore alla chiusura
+            // end: the closing character, then the check, which is the sum of everything from the first specifier to the closing
             if i >= 9, msg[i - 1] == 117 || msg[i - 1] == 122 || msg[i - 1] == 127, msg[0] == msg[1] {
                 let sum = msg[1..<i].reduce(0, ^)
                 if Tune.on { Tune.note("dsc \(msg) controllo \(sum) deboli \(weak)") }
-                // il controllo vale solo sette bit: serve anche che quasi tutto il resto sia netto e la struttura sensata
+                // the check is worth only seven bits: almost everything else must also be clear and the structure sensible
                 if sum == msg[i], weak * 5 <= i { return parse(Array(msg[1..<i])) }
             }
         }
@@ -65,13 +65,13 @@ enum Dsc {
         return nil
     }
 
-    // MARK: significato
+    // MARK: meaning
 
     private static let categories = [100: "routine", 106: "servizio", 108: "sicurezza", 110: "urgenza", 112: "soccorso"]
     private static let natures = [100: "incendio o esplosione", 101: "falla", 102: "collisione", 103: "incaglio", 104: "sbandamento, pericolo di rovesciarsi", 105: "affondamento", 106: "nave alla deriva", 107: "pericolo non specificato", 108: "abbandono nave", 109: "pirateria", 110: "uomo in mare", 112: "radioboa EPIRB"]
     private static let commands = [100: "fonia FM", 101: "fonia FM duplex", 103: "interrogazione", 104: "impossibile eseguire", 105: "fine chiamata", 106: "dati", 109: "fonia SSB", 110: "conferma di soccorso", 112: "inoltro di soccorso", 113: "telex FEC", 115: "telex ARQ", 118: "prova", 121: "posizione nave"]
 
-    /// Cinque caratteri a due cifre: nove cifre di MMSI e uno zero.
+    /// Five two-digit characters: nine MMSI digits and a zero.
     private static func mmsi(_ a: ArraySlice<Int>) -> String? {
         guard a.count == 5, a.allSatisfy({ $0 < 100 }) else { return nil }
         let s = a.map { String(format: "%02d", $0) }.joined()
@@ -88,7 +88,7 @@ enum Dsc {
         if h == 88, m == 88 { return "ora ignota" }
         return h < 24 && m < 60 ? String(format: "%02d:%02d UTC", h, m) : nil
     }
-    /// Frequenze o canali: tre caratteri ciascuno, quattro se la prima cifra è 4 (passi di 10 Hz).
+    /// Frequencies or channels: three characters each, four if the first digit is 4 (10 Hz steps).
     private static func channels(_ a: [Int]) -> String? {
         if a.allSatisfy({ $0 == 126 }) { return "" }
         if let p = a.first, p == 55, a.count >= 6 { return position(a[1...5]).map { $0 + (a.count >= 8 ? time(a[6...7]).map { " " + $0 } ?? "" : "") } }
@@ -108,7 +108,7 @@ enum Dsc {
         }
         return o.isEmpty ? "" : "su " + (o.count == 1 || o[0] == o[1] ? o[0] : o[0] + " e " + o[1])
     }
-    /// Struttura: un indicatore, i campi che gli spettano, la chiusura.
+    /// Structure: a specifier, the fields that belong to it, the closing.
     static func parse(_ m: [Int]) -> Call? {
         guard m.count >= 9, let end = m.last else { return nil }
         let b = Array(m.dropFirst().dropLast())
@@ -133,7 +133,7 @@ enum Dsc {
         if i < b.count {
             let a = b[i]; guard let w = commands[a] ?? (a == 126 ? "" : nil) else { return nil }
             if !w.isEmpty { p.append(w) }
-            // inoltri e conferme di soccorso portano i dati della nave in pericolo
+            // distress relays and acknowledgements carry the data of the ship in distress
             if a == 110 || a == 112, b.count >= i + 14, let s = mmsi(b[(i + 1)..<(i + 6)]), let n = natures[b[i + 6]], let pos = position(b[(i + 7)..<(i + 12)]) {
                 p += ["nave in pericolo \(who(s))", n, pos]; if let t = time(b[(i + 12)..<(i + 14)]) { p.append(t) }
             } else if b.count > i + 2 {
@@ -145,7 +145,7 @@ enum Dsc {
         c.text = p.joined(separator: ", "); return c
     }
 
-    /// Paese dalle tre cifre del MMSI; le stazioni costiere cominciano per 00, i gruppi per 0.
+    /// Country from the three MMSI digits; coast stations start with 00, groups with 0.
     static func country(_ s: String) -> String? {
         let coast = s.hasPrefix("00"), d = Int(String((coast ? String(s.dropFirst(2)) : s.hasPrefix("0") ? String(s.dropFirst()) : s).prefix(3))) ?? 0
         guard let n = lands[d] else { return coast ? "costiera" : nil }
@@ -159,8 +159,8 @@ enum Dsc {
         return t
     }()
 
-    // MARK: scrittura, per i segnali di prova
-    static func encode(_ m: [Int]) -> [Bool] {          // m: dall'indicatore alla chiusura compresa
+    // MARK: writing, for the test signals
+    static func encode(_ m: [Int]) -> [Bool] {          // m: from the specifier to the closing included
         let msg = [m[0]] + m + [m.reduce(0, ^), m.last!, m.last!]
         let dx = [Int](repeating: 125, count: 6) + msg, rx = [111, 110, 109, 108, 107, 106, 105, 104] + msg
         var b: [Bool] = (0..<200).map { $0 % 2 == 0 }

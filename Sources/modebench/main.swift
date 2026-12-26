@@ -4,15 +4,15 @@ import AVFoundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
-// Ogni banco occupa fino a 1,5 GB: tredici insieme hanno bloccato e riavviato un Mac da 16 GB (25/12/2026).
-// Ne girano al massimo tre alla volta, in tutto il Mac e a bassa priorità; gli altri aspettano il loro turno.
+// Each bench takes up to 1.5 GB: thirteen at once froze and restarted a 16 GB Mac (25/12/2026).
+// At most three run at a time, across the whole Mac and at low priority; the others wait their turn.
 setpriority(PRIO_PROCESS, 0, 10)
 var turn: Int32 = -1
 while turn < 0 {
     for k in 0..<3 where turn < 0 {
         let f = open("/tmp/sdrosetta-banco-\(getuid())-\(k).lock", O_CREAT | O_RDWR, 0o600)
         if f < 0 { continue }
-        if flock(f, LOCK_EX | LOCK_NB) == 0 { turn = f } else { close(f) }      // si libera da sé quando il processo finisce
+        if flock(f, LOCK_EX | LOCK_NB) == 0 { turn = f } else { close(f) }      // it is released by itself when the process ends
     }
     if turn < 0 { usleep(200_000) }
 }
@@ -25,7 +25,7 @@ func load(_ p: String) -> ([Float], Double)? {
 func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
     var all: [Int: Signal] = [:]
     let d = ModeDetector(sampleRate: rate)
-    if args.contains("--testi") { d.onRead = { if $0.done || $0.text.count > 5 { print("TESTO", $0.mode, $0.checked ? "" : "(incerto)", $0.text.suffix(60).replacingOccurrences(of: "\n", with: "¶")) } } }   // anche i lettori, per vedere i testi inventati
+    if args.contains("--testi") { d.onRead = { if $0.done || $0.text.count > 5 { print("TESTO", $0.mode, $0.checked ? "" : "(incerto)", $0.text.suffix(60).replacingOccurrences(of: "\n", with: "¶")) } } }   // the readers too, to see invented texts
     if live { d.onNew = { print(String(format: "%6.1fs  ", $0.first), show($0)) } }
     for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])); for s in d.signals { all[s.id] = s } }
     return all.values.sorted { $0.first < $1.first }
@@ -34,7 +34,7 @@ func show(_ s: Signal) -> String {
     let h = s.hit
     return (args.contains("--plausibili") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
 }
-if args.contains("--trascrivi") {   // voce → testo, come nell'app: --trascrivi file… [--lingue it_IT,en_GB]
+if args.contains("--trascrivi") {   // voice → text, as in the app: --trascrivi file… [--lingue it_IT,en_GB]
     let langs = (opt("--lingue") ?? "it_IT,en_GB").split(separator: ",").map(String.init)
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { print("non leggo", p); continue }
@@ -50,7 +50,7 @@ if args.contains("--trascrivi") {   // voce → testo, come nell'app: --trascriv
     }
     exit(0)
 }
-readBench()                      // --contenuto e --sens, in Read.swift
+readBench()                      // --contenuto and --sens, in Read.swift
 if args.contains("--voce") {
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { continue }
@@ -58,7 +58,7 @@ if args.contains("--voce") {
     }
     exit(0)
 }
-if args.contains("--ft") {        // messaggi FT8 e FT4 nelle registrazioni
+if args.contains("--ft") {        // FT8 and FT4 messages in the recordings
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { continue }
         print("==", (p as NSString).lastPathComponent)
@@ -66,7 +66,7 @@ if args.contains("--ft") {        // messaggi FT8 e FT4 nelle registrazioni
     }
     exit(0)
 }
-if args.contains("--ftsens") {    // quanti messaggi sintetici si leggono a ogni SNR (in 2,5 kHz)
+if args.contains("--ftsens") {    // how many synthetic messages are read at each SNR (in 2.5 kHz)
     let calls = ["IK4MRT", "G4XYZ", "DL1HBC", "W3LPL", "EA5KLM", "I1DON", "9A2AB", "K1ABC"], ends = ["JN54", "-12", "R+03", "RR73", "73", "IO91"]
     var jobs: [(Bool, Int, Int)] = []; for f in [false, true] { for s in stride(from: -24, through: -10, by: 2) { for k in 0..<30 { jobs.append((f, s, k)) } } }
     var ok: [String: Int] = [:], bad = 0; let l = NSLock()
@@ -106,14 +106,14 @@ if args.contains("--nominativi") {
     for (t, w) in c { let v = SpokenCalls.find(t); print(v == w ? "ok " : "NO ", v, v == w ? "" : "atteso \(w)", "|", t.prefix(60)) }
     exit(0)
 }
-if args.contains("--leggi") {   // lettura della frequenza scritta a mano
+if args.contains("--leggi") {   // parsing of the frequency typed by hand
     let c: [(String, Double?)] = [("14074", 14074), ("14074,5", 14074.5), ("14.074,50", 14074.5), ("14.074", 14074), ("14,074", 14074), ("7.171", 7171), ("518", 518), ("10099,3", 10099.3), ("10.099,3 kHz", 10099.3),
         ("14.0956 MHz", 14095.6), ("3.573", 3573), ("28.074,00", 28074), ("14.095,6", 14095.6), ("1.840", 1840), ("", nil), ("abc", nil), ("99999", nil), ("5", nil), ("489,0", 489), ("10.147,30", 10147.3)]
     for (s, w) in c { let v = KiwiTune.parse(s); print(v == w ? "ok " : "NO ", "\"\(s)\" →", v ?? -1, v.map(KiwiTune.show) ?? "") }
     for k in [14074, 518, 10099.3, 3573.05] { let v = KiwiTune.parse(KiwiTune.show(k)); print(v == k ? "ok " : "NO ", k, KiwiTune.show(k), v ?? -1) }
     exit(0)
 }
-if let h = opt("--kiwi") {   // prova dal vivo: --kiwi host:porta --khz 14074 [--mode LSB] [--sec 30] [--khz2 7074]
+if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode LSB] [--sec 30] [--khz2 7074]
     if h == "elenco" {
         let l = KiwiServer.parse(try! Data(contentsOf: KiwiServer.listURL)); print(l.count, "ricevitori")
         for s in l.filter({ $0.place.lowercased().contains((opt("--cerca") ?? "Italy").lowercased()) }).sorted(by: { $0.snr > $1.snr }) { print(s.free, "/", s.max, s.snr, s.place, "|", s.antenna.prefix(40), "|", s.url) }
@@ -130,7 +130,7 @@ if let h = opt("--kiwi") {   // prova dal vivo: --kiwi host:porta --khz 14074 [-
     if let f = opt("--khz2") { t.kHz = Double(f)!; q.async { d = nil; n = 0; k.retune(t) }; Thread.sleep(forTimeInterval: sec); report() }
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
-if let out = opt("--hell"), let src = opt("--from"), let (x, r) = load(src) {   // immagine del Feld Hell in formato PGM
+if let out = opt("--hell"), let src = opt("--from"), let (x, r) = load(src) {   // Feld Hell image in PGM format
     let d = ModeDetector(sampleRate: r), t0 = Date()
     for i in stride(from: 0, to: x.count, by: 400) { d.process(Array(x[i..<min(x.count, i + 400)])) }
     for s in d.signals { if let g = s.hell { try! (Data("P5 \(g.width) \(g.height) 255\n".utf8) + Data(g.pixels)).write(to: URL(fileURLWithPath: out)); print(show(s), g.width, "colonne,", Date().timeIntervalSince(t0), "s") } }
@@ -144,7 +144,7 @@ if let dir = opt("--clips"), let src = opt("--from"), let (x, r) = load(src) {
     for i in stride(from: 0, to: x.count, by: 400) { d.process(Array(x[i..<min(x.count, i + 400)])); st.consider(d) }
     print("spezzoni \(st.count), \(st.bytes) byte, problema: \(st.problem ?? "nessuno")")
     for s in d.signals { let q = s.qso; print(s.hit.mode, "| da", q.from ?? "-", "a", q.to ?? "-", "nome", q.name ?? "-", "qth", q.qth ?? "-", "rst", q.rst ?? "-", "\n   ", s.log.replacingOccurrences(of: "\n", with: "¶")) }
-    // nome dell'utente, poi tetto di spazio: quelli con nome devono restare
+    // user's name, then space limit: the named ones must stay
     if let s = d.signals.first(where: { $0.hit.mode.hasPrefix("PSK") }) { print("etichetta:", st.label(s, d, "PROVA NOME")) }
     st.maxBytes = 700_000; st.newSession()
     for i in stride(from: 0, to: min(x.count, Int(25 * r)), by: 400) { d.process(Array(x[i..<min(x.count, i + 400)])); st.consider(d) }
@@ -160,7 +160,7 @@ if args.count > 1, !args[1].hasPrefix("-") {
     exit(0)
 }
 
-if let out = opt("--scene") {   // più stazioni insieme, per provare l'app
+if let out = opt("--scene") {   // several stations together, to try the app
     var r = RNG(s: 7); let D = 60.0, n = Int(D * fs); var mix = [Float](repeating: 0, count: n)
     func put(_ x: [Float], _ a: Float, _ at: Double) { for i in x.indices where i + Int(at * fs) < n { mix[i + Int(at * fs)] += a * x[i] } }
     put(rtty(600, 45.45, 170, D, inv: false, &r), 1, 0); put(psk(950, 31.25, D, mode: 0, &r), 0.7, 0); put(cw(1200, 22, D, &r), 0.8, 0)
@@ -216,7 +216,7 @@ cases.append(Case(name: "Feld Hell", want: ["Feld Hell"], len: 25) { r in hell(F
 for w in [12.0, 20, 30] { cases.append(Case(name: "CW \(Int(w)) WPM", want: ["CW"], len: 25) { r in cw(F(&r, 100), w, 24, &r) }) }
 cases.append(Case(name: "ALE 2G", want: ["ALE 2G"], len: 20) { r in ale(18, &r) })
 cases.append(Case(name: "STANAG 4285", want: ["STANAG 4285"], len: 20) { r in serial(256, { $0 < 80 || ($0 - 80) % 48 >= 32 }, 18, &r) })
-cases.append(Case(name: "HFDL", want: ["HFDL"], len: 24) { r in       // raffiche da 2,2 s: tono, poi 30 simboli di dati e 15 noti
+cases.append(Case(name: "HFDL", want: ["HFDL"], len: 24) { r in       // 2.2 s bursts: tone, then 30 data symbols and 15 known ones
     let T = (0..<15).map { _ in r.i(2) == 1 ? 1.0 : -1.0 }; var y = [Float]()
     for _ in 0..<5 {
         y += (0..<2000).map { k in Float(sin(2 * Double.pi * 1440 / fs * Double(k))) }
@@ -236,7 +236,7 @@ cases.append(Case(name: "RSID (MT63-1000L)", want: ["MT63-1000L"], len: 8) { r i
 
 cases += utilityCases()
 
-// trappole: nessun nome di modo deve comparire
+// traps: no mode name must appear
 var traps: [Case] = utilityTraps()
 func trap(_ n: String, _ l: Double, _ f: @escaping (inout RNG) -> [Float]) { traps.append(Case(name: n, want: [], len: l, make: f)) }
 trap("solo rumore", 300) { _ in [] }
@@ -245,7 +245,7 @@ trap("portanti", 60) { r in
     return (0..<480000).map { k -> Float in let t = Double(k); return Float(sin(w[0] * t) + sin(w[1] * t) + sin(w[2] * t)) }
 }
 trap("impulsi 10/s", 60) { r in (0..<480000).map { $0 % 800 < 24 ? Float(r.g()) : 0 } }
-trap("raffiche di rumore", 60) { r in     // pacchetti larghi 200 Hz che vanno e vengono, come a 10102 kHz
+trap("raffiche di rumore", 60) { r in     // 200 Hz wide packets that come and go, as at 10102 kHz
     var y = [Float](repeating: 0, count: 480000), k = 0
     while k < 480000 {
         let on = Int(1600 + 8000 * r.u()), f = 3090.0, gap = Int(2400 + 16000 * r.u())
@@ -264,7 +264,7 @@ for p in args.indices where args[p] == "--voice" && p + 1 < args.count {
     if let (x, _) = load(args[p + 1]) { traps.append(Case(name: "voce " + (args[p + 1] as NSString).lastPathComponent, want: [], len: Double(x.count) / fs + 1) { _ in x }) }
 }
 
-// banda affollata: tante stazioni dello stesso modo, con forze e ritardi diversi, come a 14.074
+// crowded band: many stations of the same mode, with different strengths and delays, as at 14.074
 for m in SyncMode.all where ["FT8", "FT4", "JS8 normale", "JS8 veloce", "JS8 turbo"].contains(m.name) {
     let T = Double(m.nsym) * m.sym, slotLen = m.name == "FT4" ? 7.5 : m.sym >= 0.16 ? 15.0 : m.sym >= 0.1 ? 10 : 6
     traps.append(Case(name: "folla " + m.name, want: [m.name], len: 46) { r in

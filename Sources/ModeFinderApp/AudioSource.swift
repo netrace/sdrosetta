@@ -5,18 +5,18 @@ enum ChannelChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Cattura da un ingresso audio qualsiasi (scheda USB della radio, line-in, Loopback…).
+/// Capture from any audio input (radio USB card, line-in, Loopback…).
 final class AudioSource: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     let queue: DispatchQueue
-    var channel = ChannelChoice.mix                  // usato solo su `queue`
-    var onSamples: (([Float], Double) -> Void)?      // chiamato su `queue`
+    var channel = ChannelChoice.mix                  // used only on `queue`
+    var onSamples: (([Float], Double) -> Void)?      // called on `queue`
     private var session: AVCaptureSession?
 
     init(queue: DispatchQueue) { self.queue = queue }
 
     static func devices() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices
-            .filter { !$0.localizedName.hasPrefix("CADefaultDeviceAggregate") }     // dispositivo di servizio creato da macOS per l'app stessa
+            .filter { !$0.localizedName.hasPrefix("CADefaultDeviceAggregate") }     // service device created by macOS for the app itself
     }
 
     func start(_ device: AVCaptureDevice) throws {

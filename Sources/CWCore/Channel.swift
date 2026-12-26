@@ -1,7 +1,7 @@
 import Foundation
 import Accelerate
 
-/// Parametri di taratura (il banco di prova li può variare con variabili d'ambiente).
+/// Tuning parameters (the test bench can change them through environment variables).
 enum Tune {
     static func v(_ n: String, _ d: Double) -> Double { ProcessInfo.processInfo.environment["CW_" + n].flatMap(Double.init) ?? d }
     static let near = Int(v("near", 45)), mid = v("mid", 0.05), far = v("far", 0.02)
@@ -11,17 +11,17 @@ enum Tune {
     static let clipN = v("clipN", 7), clipP = v("clipP", 9)
 }
 
-/// Un canale: filtro stretto sul tono, stima di ampiezza e rumore, decisione morbida, Viterbi.
+/// One channel: narrow filter on the tone, amplitude and noise estimate, soft decision, Viterbi.
 final class Channel {
-    static let center = 440            // ritardo comune (campioni) del centro dei filtri
+    static let center = 440            // common delay (samples) of the filter centres
     static let rate = 8000.0 / Double(Blanker.block)
-    static let ahead = 150 - Tune.agc  // anteprima (0,6 s in tutto) per seguire il QSB
+    static let ahead = 150 - Tune.agc  // look-ahead (0.6 s in all) to follow QSB
     let L: Int
     private var hann: [Float]
     private let enbw: Double
     let vit: MorseViterbi
-    private var pw: [Double] = []      // potenza nel canale
-    private var side: [Double] = []    // potenza di rumore istantanea ai lati
+    private var pw: [Double] = []      // power in the channel
+    private var side: [Double] = []    // instantaneous noise power at the sides
     private var gain = 1.0
     private var rawP: [Double] = [], rawS: [Double] = []
     private var amp2 = 0.0, noise2 = 1e-12, sideSlow = 0.0
@@ -30,7 +30,7 @@ final class Channel {
     private(set) var level = 0.0
     private var scoreHist: [Double] = []
     private var held = 0, gap = 0, carriers: [ClosedRange<Int>] = []
-    /// Vero se a quel passo c'era una portante continua: le "lettere" finite lì dentro non sono CW.
+    /// True if there was a continuous carrier at that step: the "letters" that ended up inside it are not CW.
     func inCarrier(_ step: Int) -> Bool { carriers.contains { step > $0.lowerBound + 12 && step <= $0.upperBound + 25 } }
 
     init(windowMs: Double) {
@@ -42,7 +42,7 @@ final class Channel {
     }
 
     private func power(_ x: UnsafePointer<Float>, _ hz: Double) -> Double {
-        // rotazione complessa ricorsiva: finestra corta, errore trascurabile
+        // recursive complex rotation: short window, negligible error
         let w = 2 * Double.pi * hz / 8000
         var cr: Float = 1, ci: Float = 0
         let dr = Float(cos(w)), di = Float(sin(w))
@@ -58,14 +58,14 @@ final class Channel {
         return Double(re * re + im * im)
     }
 
-    /// `x` punta agli ultimi 880 campioni.
+    /// `x` points to the last 880 samples.
     func push(_ x: UnsafePointer<Float>, tone: Double, under: Double?, noise: (Double) -> Double?) {
         let p = x + (Self.center - L / 2)
         let raw = power(p, tone)
         let d = 8000.0 / Double(L)
         var sides: [Double] = []
         if let here = under {
-            // riportati al rumore presente sul tono; dove il filtro della radio taglia non c'è riferimento
+            // scaled to the noise present on the tone; where the radio's filter cuts there is no reference
             func take(_ ms: [Double]) {
                 for m in ms {
                     let f = tone + m * d
@@ -73,25 +73,25 @@ final class Channel {
                 }
             }
             take([-6.5, -5.0, -3.5, 3.5, 5.0, 6.5])
-            if sides.count < 4 { take([-2.3, 2.3]) }   // filtro stretto: ci si avvicina alla nota
+            if sides.count < 4 { take([-2.3, 2.3]) }   // narrow filter: get closer to the tone
         }
         sides.sort()
-        // media dei tre centrali: ignora QRM su uno o due lati
+        // average of the middle three: ignores QRM on one or two sides
         let mid: Double
         switch sides.count {
         case 5...: mid = (sides[1] + sides[2] + sides[3]) / 3 / 0.68
         case 3...4: mid = (sides[0] + sides[1]) / 2 / 0.55
         case 1...2: mid = sides[0] / (sides.count == 2 ? 0.5 : 1)
-        default: mid = -1             // nessun riferimento laterale: decide il percentile
+        default: mid = -1             // no side reference: the percentile decides
         }
-        // Contro-AGC: segnale e rumore vengono compressi insieme dalla radio, quindi il rapporto
-        // con il rumore laterale (mediana mobile) annulla pompaggio e recupero dopo le scariche.
+        // Counter-AGC: the radio compresses signal and noise together, so the ratio
+        // to the side noise (moving median) cancels pumping and recovery after static crashes.
         if Tune.agc > 0 {
             rawP.append(raw); rawS.append(mid)
             let W = Tune.agc
             guard rawP.count >= 2 * W + 1 else { return }
             let ok = rawS.filter { $0 >= 0 }.sorted(), peak = rawP.max()!
-            // senza lati si tiene l'ultima scala nota
+            // without sides the last known scale is kept
             if ok.count > W { gain = max(ok[Int(Double(ok.count - 1) * Tune.q)] + Tune.eps * peak, 1e-14) }
             let g = gain
             pw.append(rawP[W] / g); side.append(max(0, rawS[W]) / g)
@@ -113,10 +113,10 @@ final class Channel {
         let e = pw.count - 1
         let sd = side[max(0, i - 500)...e]
         sideSlow = sd.reduce(0, +) / Double(sd.count)
-        // caso peggiore per il percentile: portante fissa → rumore alto → canale muto
+        // worst case for the percentile: steady carrier → high noise → silent channel
         let q = pct(i - 600, e, 0.2, pw) / 0.45
         noise2 = max(min(sideSlow, 4 * pct(i - 500, e, 0.5, side)), q, 1e-14)
-        // tre scale temporali: la più corta insegue il QSB rapido, le altre reggono le pause
+        // three time scales: the shortest follows fast QSB, the others hold through pauses
         let near = pct(i - Tune.near, i + Tune.near, 0.88, pw)
         let mid = pct(i - Self.ahead, e, 0.88, pw)
         let far = pct(i - 600, e, 0.85, pw)
@@ -125,15 +125,15 @@ final class Channel {
     }
 
     private func emit(_ i: Int) {
-        // rumore istantaneo: durante una scarica i lati salgono e l'evidenza si azzera
+        // instantaneous noise: during a static crash the sides rise and the evidence drops to zero
         let a = max(0, i - 2), b = min(side.count - 1, i + 2)
         let inst = side[a...b].reduce(0, +) / Double(b - a + 1)
         let n0 = max(noise2, 0.8 * inst) + Tune.floor * amp2
         let x = pw[i] / n0
-        // sotto una scarica s scende verso 0 e il verdetto diventa "non so", non "tasto alzato"
+        // under a static crash s falls towards 0 and the verdict becomes "don't know", not "key up"
         let base = noise2 + Tune.floor * amp2
         let s = max(amp2 / base, Tune.smin) * (base / n0)
-        // ampiezza incerta (QSB): miscela di tre ipotesi
+        // uncertain amplitude (QSB): mixture of three hypotheses
         var m = -Double.infinity
         for (g, lw) in [(0.5, -1.4), (1.0, -0.7), (1.8, -1.4)] {
             let sg = s * g
@@ -143,7 +143,7 @@ final class Channel {
         let llr = max(-Tune.clipN, min(Tune.clipP, m)) * enbw / Self.rate * Tune.k
         level = min(1, max(0, 0.5 + m / 14))
         vit.step(llr)
-        // tasto giù per più di 1,3 s: è una portante (accordo, radiofaro), non una linea
+        // key down for more than 1.3 s: it is a carrier (tune-up, beacon), not a dash
         if m > 0 { held += 1 + gap; gap = 0 } else { gap += 1; if gap > 10 { held = 0; gap = 0 } }
         if held > 325 {
             if let l = carriers.last, l.lowerBound == vit.t - held { carriers.removeLast() }
@@ -153,7 +153,7 @@ final class Channel {
         if scoreHist.count > 1500 { scoreHist.removeFirst(500) }
     }
 
-    /// Evidenza accumulata al secondo negli ultimi ~5 s: misura quanto il modello CW spiega il segnale.
+    /// Evidence accumulated per second over the last ~5 s: measures how well the CW model explains the signal.
     var quality: Double {
         guard scoreHist.count > 100 else { return 0 }
         let k = min(1250, scoreHist.count - 1)

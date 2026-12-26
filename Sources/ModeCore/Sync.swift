@@ -1,12 +1,12 @@
 import Foundation
 import Accelerate
 
-/// Modi a slot (famiglia WSJT e JS8): si cerca la sequenza di sincronismo, che è nota e diversa per ogni modo.
+/// Slotted modes (WSJT family and JS8): the sync sequence is searched, which is known and different for each mode.
 struct SyncMode {
     var name: String, sym: Double, spacing: Double, tones: Int, nsym: Int
-    var sync: [(Int, [Int])]           // (indice simbolo, toni ammessi)
-    var rival: [(Int, [Int])] = []     // sincronismo di un modo gemello: 3 toni su 7 coincidono, spostati di un tono
-    var contrast = false               // il tono di sync NON compare negli altri simboli
+    var sync: [(Int, [Int])]           // (symbol index, allowed tones)
+    var rival: [(Int, [Int])] = []     // sync of a twin mode: 3 tones out of 7 coincide, shifted by one tone
+    var contrast = false               // the sync tone does NOT appear in the other symbols
     var threshold: Float, lo = 200.0, hi = 3300.0
     var width: Double { Double(tones) * spacing }
 
@@ -26,7 +26,7 @@ struct SyncMode {
         }
         var ft8 = js("FT8", 0.16, [ft8c, ft8c, ft8c]), js8 = js("JS8 normale", 0.16, [js8o, js8o, js8o])
         ft8.rival = js8.sync; js8.rival = ft8.sync
-        var turbo = js("JS8 turbo", 0.05, js8m); turbo.threshold = 0.45      // FT4 ha toni e simboli quasi uguali
+        var turbo = js("JS8 turbo", 0.05, js8m); turbo.threshold = 0.45      // FT4 has almost the same tones and symbols
         return [
             ft8, js8,
             js("JS8 veloce", 0.10, js8m), turbo, js("JS8 lento", 0.32, js8m),
@@ -41,16 +41,16 @@ struct SyncMode {
     }()
 }
 
-/// Correlatore incrementale per un modo: conserva solo le righe di spettro che servono.
+/// Incremental correlator for one mode: keeps only the spectrum rows it needs.
 final class SyncSearch {
     let m: SyncMode
     private let len: Int, step: Double, spec: Spec, cols: Int
-    private var rows: [[Float]] = [], sums: [[Float]] = []     // potenza e somma sui toni, passo = mezzo tono
+    private var rows: [[Float]] = [], sums: [[Float]] = []     // power and sum over the tones, step = half a tone
     private var pending: [Float] = [], base = 0, nextRow = 0, firstRow = 0
     private static let div = 4
     struct Found { var f: Double; var score: Float; var end: Double }
     private var recent: [Found] = []
-    /// Posti anche deboli, da provare a leggere: chi li usa mette la soglia in `weakLimit`.
+    /// Places, even weak ones, to try to read: whoever uses them sets the threshold in `weakLimit`.
     var weakLimit: Float = 9
     private(set) var weak: [Found] = []
 
@@ -80,7 +80,7 @@ final class SyncSearch {
         }
         let drop = Int(Double(nextRow) * step) - base
         if drop > 0 { pending.removeFirst(min(drop, pending.count)); base += drop }
-        // massimi locali nel tempo e in frequenza
+        // local maxima in time and frequency
         let now = Double(nextRow) * step / FS
         weak = []
         if weakLimit < m.threshold {
@@ -97,7 +97,7 @@ final class SyncSearch {
         return fresh
     }
 
-    /// Vero se nello stesso punto il modo gemello spiega meglio il segnale.
+    /// True if at the same point the twin mode explains the signal better.
     private func beaten(_ v: Float, _ r0: Int, _ c: Int) -> Bool {
         for dr in -2...2 where r0 + dr >= 0 && r0 + dr + need <= rows.count {
             for d in -4...4 where c + d >= 0 && c + d < cols {

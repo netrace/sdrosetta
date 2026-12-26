@@ -1,14 +1,14 @@
 import Foundation
 
-/// Demodulatore FSK a fase continua, su più centri e più istanti di campionamento insieme.
-/// Ogni bit si decide guardando anche i due prima e i due dopo: la fase continua lega i toni vicini e vale circa 3 dB sul bit da solo.
+/// Continuous-phase FSK demodulator, on several centres and sampling instants together.
+/// Each bit is decided by looking also at the two before and the two after: continuous phase ties the neighbouring tones and is worth about 3 dB over the single bit.
 final class FskBank {
-    struct Lane { var bits: [Float] = [], first = 0 }        // decisioni −1…1 (positivo = tono alto); `first`: numero del primo bit
-    let rate: Double, T: Double, shift: Double, centers: [Double], phases: Int, gains: [Float]        // guadagno 0: bit singoli, ogni tono riferito al proprio livello
+    struct Lane { var bits: [Float] = [], first = 0 }        // decisions −1…1 (positive = high tone); `first`: number of the first bit
+    let rate: Double, T: Double, shift: Double, centers: [Double], phases: Int, gains: [Float]        // gain 0: single bits, each tone referred to its own level
     private var level: [(Float, Float)]
-    var lanes: [Lane]                                        // centro · guadagno · fase
+    var lanes: [Lane]                                        // centre · gain · phase
     private var buf: [Float] = [], base = 0, next = 2
-    /// `gains`: pesi del tono alto da provare, per l'audio FM con enfasi sbagliata.
+    /// `gains`: weights of the high tone to try, for FM audio with the wrong emphasis.
     init(rate: Double, baud: Double, shift: Double, centers: [Double], phases: Int, gains: [Float] = [1]) {
         self.rate = rate; T = rate / baud; self.shift = shift; self.centers = centers; self.phases = phases; self.gains = gains
         lanes = Array(repeating: Lane(), count: centers.count * gains.count * phases)
@@ -16,22 +16,22 @@ final class FskBank {
         for i in lanes.indices { lanes[i].first = 2 }
     }
     func index(_ c: Int, _ g: Int, _ p: Int) -> Int { (c * gains.count + g) * phases + p }
-    /// Campione in cui comincia il bit `i` nella fase `p`.
+    /// Sample at which bit `i` begins in phase `p`.
     func at(_ p: Int, _ i: Int) -> Double { (Double(i) + Double(p) / Double(phases)) * T }
 
     func push(_ x: [Float]) {
         buf += x
-        let end = base + buf.count, last = Int(floor(Double(end - 2) / T)) - 4      // ultimo bit con tutto il contorno
+        let end = base + buf.count, last = Int(floor(Double(end - 2) / T)) - 4      // last bit with all its surroundings
         guard last >= next else { return }
-        let n = last - next + 1, m = n + 4, from = next - 2                          // si correlano anche due bit per parte
-        // somme progressive di ogni tono: la correlazione su un tratto qualsiasi è una differenza
+        let n = last - next + 1, m = n + 4, from = next - 2                          // two bits on each side are correlated too
+        // running sums of each tone: the correlation over any stretch is a difference
         var tones: [Double] = []; for c in centers { for f in [c - shift / 2, c + shift / 2] where !tones.contains(where: { abs($0 - f) < 0.01 }) { tones.append(f) } }
         let of = centers.map { c in [c - shift / 2, c + shift / 2].map { f in tones.firstIndex { abs($0 - f) < 0.01 }! } }
         var cor = [C](repeating: C(), count: tones.count * phases * m)
         var pr = [Float](repeating: 0, count: buf.count + 1), pi = pr
         for (k, f) in tones.enumerated() {
             let w = 2 * Double.pi * f / rate; var a: Float = 0, b: Float = 0
-            // il giro di fase si riparte da un valore esatto ogni 64 campioni
+            // the phase rotation restarts from an exact value every 64 samples
             let d = C(re: Float(cos(w)), im: Float(-sin(w))); var r = C()
             buf.withUnsafeBufferPointer { q in for i in 0..<q.count {
                 if i & 63 == 0 { let t = (w * Double(base + i)).truncatingRemainder(dividingBy: 2 * .pi); r = C(re: Float(cos(t)), im: Float(-sin(t))) }
@@ -47,7 +47,7 @@ final class FskBank {
                 }
             }
         }
-        let half = Double.pi * shift / rate, turn = half * T, ep = C(re: Float(cos(turn)), im: Float(sin(turn))), em = ep.conj      // avanzamento di fase in un bit
+        let half = Double.pi * shift / rate, turn = half * T, ep = C(re: Float(cos(turn)), im: Float(sin(turn))), em = ep.conj      // phase advance in one bit
         var u0 = [C](repeating: C(), count: m), u1 = u0, L = [C](repeating: C(), count: m * 4), R = L
         for c in centers.indices { for p in 0..<phases { for g in gains.indices {
             let k0 = (of[c][0] * phases + p) * m, k1 = (of[c][1] * phases + p) * m, w = gains[g]
@@ -56,7 +56,7 @@ final class FskBank {
                 u0[i] = cor[k0 + i] * e.conj; let v = cor[k1 + i] * e; u1[i] = C(re: v.re * w, im: v.im * w)
             }
             if w == 0 {
-                // con l'evanescenza selettiva un tono può arrivare molto più debole dell'altro: la soglia segue i due livelli
+                // with selective fading one tone can arrive much weaker than the other: the threshold follows the two levels
                 let q = index(c, g, p); var (h1, h0) = level[q]
                 for i in 2..<m - 2 {
                     let a = cor[k1 + i].mag, b = cor[k0 + i].mag; if h1 == 0 { h1 = a; h0 = b }
@@ -66,7 +66,7 @@ final class FskBank {
                 }
                 level[q] = (h1, h0); continue
             }
-            // somme dei due bit prima e dei due dopo, per le quattro combinazioni
+            // sums of the two bits before and the two after, for the four combinations
             for i in 1..<m - 1 {
                 L[4 * i] = em * (u0[i] + em * u0[i - 1]); L[4 * i + 1] = em * (u0[i] + ep * u1[i - 1])
                 L[4 * i + 2] = ep * (u1[i] + em * u0[i - 1]); L[4 * i + 3] = ep * (u1[i] + ep * u1[i - 1])
@@ -90,7 +90,7 @@ final class FskBank {
     }
 }
 
-/// AX.25: trame HDLC a 300 baud (scarto 200 Hz, qualsiasi centro) e a 1200 baud Bell 202, dai toni al testo.
+/// AX.25: HDLC frames at 300 baud (200 Hz shift, any centre) and at 1200 baud Bell 202, from tones to text.
 final class PacketDecoder {
     struct Frame { var bytes: [UInt8], start: Double, end: Double, freq: Double, quality: Float, fixed: Int, raw: Int }
     private struct Lane { var flags: [Int] = [], reg = 0, prev = false, done = 2 }
@@ -101,11 +101,11 @@ final class PacketDecoder {
     private static let up: [Float] = (0..<48).map { i in let t = (Double(i) - 23.5) / 3; return Float((abs(t) < 1e-9 ? 1 : sin(.pi * t * 0.95) / (.pi * t * 0.95)) * (0.5 - 0.5 * cos(2 * .pi * (Double(i) + 0.5) / 48))) }
     init() { states = [hf, vhf].map { Array(repeating: Lane(), count: $0.lanes.count) } }
 
-    /// `x` finisce all'istante `now` (secondi).
+    /// `x` ends at time `now` (seconds).
     func push(_ x: [Float], now: Double) -> [Reading] {
         if origin == nil { origin = now - Double(x.count) / FS }
         hf.push(x)
-        // tre campioni per uno: a 1200 baud un bit ne dura meno di sette
+        // three samples for one: at 1200 baud a bit lasts less than seven of them
         let y = tail + x; var z = [Float](repeating: 0, count: 3 * x.count)
         for i in x.indices { for k in 0..<3 { var s: Float = 0; for j in 0..<16 { s += y[i + 23 - j] * Self.up[3 * j + k] }; z[3 * i + k] = s } }
         tail = Array(y.suffix(24)); vhf.push(z)
@@ -114,7 +114,7 @@ final class PacketDecoder {
         return out
     }
 
-    /// Cerca le bandierine 01111110 e prova ciò che sta fra l'una e l'altra.
+    /// Looks for the 01111110 flags and tries what lies between one and the next.
     private func scan(_ bank: FskBank, _ b: Int) -> [Frame] {
         var out: [Frame] = []
         for c in bank.centers.indices { for g in bank.gains.indices { for p in 0..<bank.phases {
@@ -124,9 +124,9 @@ final class PacketDecoder {
                 for i in (s.done - first)..<n {
                     let l = v[i] > 0; s.reg = (s.reg << 1 | (l == s.prev ? 1 : 0)) & 0xFF; s.prev = l
                     guard s.reg == 0x7E else { continue }
-                    let e = first + i                                   // ultimo bit della bandierina
+                    let e = first + i                                   // last bit of the flag
                     for f in s.flags where e - f >= 144 {
-                        // fra f ed e: i bit dei dati vanno da f+1 a e-8; serve anche il livello prima
+                        // between f and e: the data bits run from f+1 to e-8; the level before is needed too
                         let d = UnsafeBufferPointer(rebasing: v[(f - first)...(e - 8 - first)])
                         guard let (by, q0, fixed) = Self.frame(d, last: f == s.flags.last, gate: bank.gains[g] == 0 ? 0.46 : 0.25) else { continue }
                         var h = Hasher(); for x in d { h.combine(x > 0) }
@@ -143,10 +143,10 @@ final class PacketDecoder {
         return out
     }
 
-    /// Dai livelli ai byte; se il CRC non torna si ribaltano uno o due bit fra i meno sicuri.
+    /// From levels to bytes; if the CRC does not match, one or two of the least certain bits are flipped.
     private static func frame(_ v: UnsafeBufferPointer<Float>, last: Bool, gate: Float) -> ([UInt8], Float, Int)? {
         var by = [UInt8](); by.reserveCapacity(v.count / 8)
-        /// nil se la trama non è intera; il CRC si guarda dopo
+        /// nil if the frame is not whole; the CRC is checked later
         func read(_ a: Int, _ b: Int) -> Bool {
             by.removeAll(keepingCapacity: true)
             var was = (v[0] > 0) != (a == 0 || b == 0), ones = 0, w = 0, k = 0
@@ -156,7 +156,7 @@ final class PacketDecoder {
                 else { let stuffed = ones == 5; ones = 0; if stuffed { continue }; k += 1 }
                 if k == 8 {
                     by.append(UInt8(w)); w = 0; k = 0
-                    // gli indirizzi si riconoscono subito: inutile leggere il resto se non lo sono
+                    // addresses are recognised at once: no point in reading the rest if they are not addresses
                     if by.count == 14, !Ax25.address(by[0..<14]) { return false }
                 }
             }
@@ -164,7 +164,7 @@ final class PacketDecoder {
         }
         var q: Float = 0; for x in v { q += abs(x) }; q /= Float(v.count)
         if last, read(-1, -1) { return (by, q, 0) }
-        // il rumore sta in media a 0,15 (0,36 a bit singoli), una trama a -2 dB sopra 0,38 (0,5): sul rumore non si perde tempo
+        // noise averages 0.15 (0.36 with single bits), a frame at -2 dB is above 0.38 (0.5): no time is wasted on noise
         guard q > gate else { return nil }
         let weak = v.indices.sorted { abs(v[$0]) < abs(v[$1]) }.prefix(12)
         for a in weak where read(a, -1) && Ax25.sure(by) { return (by, q, 1) }
@@ -172,8 +172,8 @@ final class PacketDecoder {
         return nil
     }
 
-    /// La stessa trama arriva da molti centri e istanti: se ne consegna una.
-    /// Una trama corretta vale solo se due letture diverse, corrette in punti diversi, danno gli stessi byte: il CRC da solo può tornare per caso.
+    /// The same frame arrives from many centres and instants: one is delivered.
+    /// A corrected frame counts only if two different readings, corrected at different points, give the same bytes: the CRC alone can match by chance.
     private func choose(_ f: [Frame], _ mode: String) -> [Reading] {
         var groups: [(f: [Frame], bytes: [UInt8])] = []
         for x in f { if let i = groups.firstIndex(where: { $0.bytes == x.bytes && abs($0.f[0].start - x.start) < 0.3 }) { groups[i].f.append(x) } else { groups.append(([x], x.bytes)) } }
@@ -182,7 +182,7 @@ final class PacketDecoder {
         var out: [Reading] = []
         for g in groups {
             let top = g.f.max { ($0.fixed == 0 ? 1 : 0, $0.quality) < ($1.fixed == 0 ? 1 : 0, $1.quality) }!
-            // due stazioni possono trasmettere insieme su frequenze diverse; sulla stessa no
+            // two stations can transmit together on different frequencies; not on the same one
             guard !told.contains(where: { $0.start < top.end - 0.1 && $0.end > top.start + 0.1 && ($0.bytes == g.bytes || abs($0.freq - top.freq) < 200) }), let a = Ax25(g.bytes) else { continue }
             told.append((g.bytes, top.start, top.end, top.freq)); told.removeAll { top.start - $0.end > 60 }
             var w: Float = 0, s = 0.0; for x in g.f { let k = x.quality * x.quality; w += k; s += Double(k) * x.freq }
@@ -196,13 +196,13 @@ final class PacketDecoder {
     }
 }
 
-/// Una trama AX.25 aperta nei suoi campi.
+/// An AX.25 frame split into its fields.
 struct Ax25 {
     var from = "", dest = "", via: [String] = [], kind = "UI", ui = true, pid: UInt8 = 0xF0, info: [UInt8] = []
 
-    /// CRC-16 CCITT in coda ai byte.
+    /// CRC-16 CCITT at the end of the bytes.
     static func crc(_ b: [UInt8]) -> Bool { Fsk.crc(b.dropLast(2)) == UInt16(b[b.count - 2]) | UInt16(b[b.count - 1]) << 8 }
-    /// Un campo indirizzo possibile: sei fra lettere, cifre e spazi finali, col bit di fine a zero.
+    /// A possible address field: six letters, digits and trailing spaces, with the end bit at zero.
     private static func call(_ b: ArraySlice<UInt8>) -> String? {
         var s = "", blank = false
         for x in b.prefix(6) {
@@ -215,20 +215,20 @@ struct Ax25 {
         return s.count >= 3 ? s : nil
     }
     static func address(_ b: ArraySlice<UInt8>) -> Bool { call(b.prefix(7)) != nil && call(b.dropFirst(7)) != nil && b[b.startIndex + 6] & 1 == 0 }
-    /// Condizioni più severe per una trama corretta a mano: nominativo vero e testo leggibile.
+    /// Stricter conditions for a frame repaired by hand: real callsign and readable text.
     static func sure(_ b: [UInt8]) -> Bool {
         guard let a = Ax25(b), a.ui, a.pid == 0xF0, Qso.isCall(String(a.from.prefix { $0 != "-" })), !a.info.isEmpty else { return false }
         let micE = [0x60, 0x27, 0x1C, 0x1D].contains(a.info[0])
         return a.info.dropFirst(micE ? 9 : 0).allSatisfy { $0 >= 32 && $0 != 127 || $0 == 13 || $0 == 10 }
     }
 
-    /// Trama intera, CRC compreso.
+    /// Whole frame, CRC included.
     init?(_ b: [UInt8]) {
         var i = 0, a: [String] = [], ended = false
         while !ended, i + 7 <= b.count - 2, a.count < 10 {
             guard let c = Self.call(b[i..<i + 7]) else { return nil }
             let s = b[i + 6], n = s >> 1 & 15
-            // l'asterisco segna chi ha già ripetuto la trama
+            // the asterisk marks who has already repeated the frame
             a.append(c + (n == 0 ? "" : "-\(n)") + (i >= 14 && s & 0x80 != 0 ? "*" : "")); ended = s & 1 == 1; i += 7
         }
         guard ended, a.count >= 2, i < b.count - 2 else { return nil }
@@ -243,7 +243,7 @@ struct Ax25 {
         if ui || c & 1 == 0 { guard i < b.count - 2 else { return nil }; pid = b[i]; i += 1 }
         info = Array(b[i..<b.count - 2])
     }
-    /// Testo per l'utente, locatore, destinatario.
+    /// Text for the user, locator, addressee.
     var readable: (text: String, grid: String?, to: String) {
         let head = from + ">" + ([dest] + via).joined(separator: ",")
         guard ui else { return (head + " <" + kind + ">" + (info.isEmpty ? "" : " " + (pid == 0xF0 ? Aprs.clean(info[...]) : String(format: "PID %02X", pid))), nil, dest) }
@@ -253,11 +253,11 @@ struct Ax25 {
     }
 }
 
-/// Contenuto APRS (specifica 1.0.1): posizioni, messaggi, stato, meteo, oggetti.
+/// APRS content (specification 1.0.1): positions, messages, status, weather, objects.
 enum Aprs {
     struct Item { var text: String, grid: String?, to: String? }
 
-    /// Testo com'è, senza i caratteri di controllo.
+    /// Text as it is, without control characters.
     static func clean(_ b: ArraySlice<UInt8>) -> String {
         let s = String(bytes: b, encoding: .utf8) ?? String(b.map { Character(UnicodeScalar($0)) })
         return String(String.UnicodeScalarView(s.unicodeScalars.map { $0.value < 32 || $0.value >= 127 && $0.value < 160 ? " " : $0 })).trimmingCharacters(in: .whitespaces)
@@ -276,14 +276,14 @@ enum Aprs {
         let plain = Item(text: clean(b[...])), body = b[1...]
         switch t {
         case 0x21, 0x3D: return position(body) ?? plain                                                 // ! =
-        case 0x2F, 0x40: return b.count > 8 ? position(b[8...]) ?? plain : plain                         // / @ con l'ora
+        case 0x2F, 0x40: return b.count > 8 ? position(b[8...]) ?? plain : plain                         // / @ with the time
         case 0x60, 0x27, 0x1C, 0x1D: return micE(b, dest) ?? plain                                       // ` '
-        case 0x3A:                                                                                       // : messaggi
+        case 0x3A:                                                                                       // : messages
             guard b.count >= 11, b[10] == 0x3A else { return plain }
             let who = clean(b[1..<10]); var m = clean(b[11...]), n = ""
             if let k = m.lastIndex(of: "{"), m.distance(from: k, to: m.endIndex) <= 6 { n = String(m[m.index(after: k)...]); m = String(m[..<k]) }
             return Item(text: "→ \(who): \(m)" + (n.isEmpty ? "" : " [\(n)]"), to: who)
-        case 0x3E:                                                                                       // > stato
+        case 0x3E:                                                                                       // > status
             let s = clean(body); var u = Substring(s)
             if s.count >= 7, s.prefix(6).allSatisfy(\.isNumber), Array(s)[6] == "z" { u = s.dropFirst(7) }
             let g = s.prefix(6).uppercased(), k = Array(g)
@@ -293,27 +293,27 @@ enum Aprs {
                 if q.count >= e + 2, q[e] == "/" || q[e] == "\\", q.count == e + 2 || q[e + 2] == " " { return Item(text: String(s.dropFirst(e + 2)).trimmingCharacters(in: .whitespaces), grid: six ? String(g.prefix(4)) + g.suffix(2).lowercased() : String(g.prefix(4))) }
             }
             return Item(text: String(u))
-        case 0x5F: return b.count > 9 ? weather(clean(b[9...])).map { Item(text: $0) } ?? plain : plain   // _ meteo senza posizione
-        case 0x3B:                                                                                       // ; oggetti
+        case 0x5F: return b.count > 9 ? weather(clean(b[9...])).map { Item(text: $0) } ?? plain : plain   // _ weather without position
+        case 0x3B:                                                                                       // ; objects
             guard b.count > 18, b[10] == 0x2A || b[10] == 0x5F, let p = position(b[18...]) else { return plain }
             return Item(text: "[" + clean(b[1..<10]) + (b[10] == 0x5F ? " ✕" : "") + "] " + p.text, grid: nil)
-        case 0x29:                                                                                       // ) punti fissi
+        case 0x29:                                                                                       // ) fixed points
             guard let e = body.firstIndex(where: { $0 == 0x21 || $0 == 0x5F }), e >= 4, e <= 10, let p = position(b[(e + 1)...]) else { return plain }
             return Item(text: "[" + clean(b[1..<e]) + "] " + p.text, grid: nil)
-        case 0x7D: return Item(text: clean(body))                                                        // } traffico di terzi
+        case 0x7D: return Item(text: clean(body))                                                        // } third-party traffic
         default:
-            // certi ripetitori mettono la posizione dopo un'intestazione
+            // some repeaters put the position after a header
             if let i = b.prefix(40).firstIndex(of: 0x21), let p = position(b[(i + 1)...]) { return Item(text: join([clean(b[..<i]), p.text]), grid: p.grid) }
             return plain
         }
     }
 
-    /// Posizione normale (`DDMM.mmN/DDDMM.mmE$`) o compressa in base 91.
+    /// Normal position (`DDMM.mmN/DDDMM.mmE$`) or base-91 compressed.
     static func position(_ s: ArraySlice<UInt8>) -> Item? {
         let b = Array(s); guard let f = b.first else { return nil }
         if f >= 48 && f <= 57 || f == 32 {
             guard b.count >= 19, b[4] == 0x2E, b[14] == 0x2E else { return nil }
-            // gli spazi al posto delle ultime cifre dicono che la posizione è approssimata: si prende il centro
+            // spaces in place of the last digits say that the position is approximate: the centre is taken
             func deg(_ r: Range<Int>, _ d: Int) -> (Double, Int)? {
                 var v = Array(b[r]).filter { $0 != 0x2E }; let blank = v.filter { $0 == 32 }.count
                 guard v.dropLast(blank).allSatisfy({ $0 >= 48 && $0 <= 57 }), blank <= 4 else { return nil }
@@ -326,7 +326,7 @@ enum Aprs {
             let lat = b[7] & 0xDF == 83 ? -la : la, lon = b[17] & 0xDF == 87 ? -lo : lo
             return finish(lat, lon, symbol: b[18], rest: b[19...], exact: x < 2, extra: "")
         }
-        // compressa: simbolo, 4 + 4 cifre in base 91, simbolo, rotta e velocità
+        // compressed: symbol, 4 + 4 base-91 digits, symbol, course and speed
         guard b.count >= 13, f == 0x2F || f == 0x5C || f >= 65 && f <= 90 || f >= 97 && f <= 106, b[1...8].allSatisfy({ $0 >= 33 && $0 <= 123 }) else { return nil }
         func num(_ i: Int) -> Double { b[i..<i + 4].reduce(0.0) { $0 * 91 + Double($1 - 33) } }
         let lat = 90 - num(1) / 380926, lon = -180 + num(5) / 190463
@@ -350,16 +350,16 @@ enum Aprs {
         return Item(text: join([place(lat, lon)] + e + [t.trimmingCharacters(in: .whitespaces)]), grid: g)
     }
 
-    /// Misure meteo: vento `ddd/sss`, poi una lettera e le cifre. Nil se non ce n'è nessuna.
+    /// Weather measurements: wind `ddd/sss`, then a letter and the digits. Nil if there are none.
     static func weather(_ s: String, wind: (Int, Double)? = nil) -> String? {
         var a = Array(s)[...], out: [String] = [], dir: Int?, speed: Double?, gust: Double?
         if a.count >= 7, a[a.startIndex + 3] == "/" { dir = Int(String(a.prefix(3))); speed = Double(String(a.dropFirst(4).prefix(3))); a = a.dropFirst(7) }
-        else if let w = wind { dir = w.0; speed = w.1 * 1.15078 }                     // nodi → miglia
+        else if let w = wind { dir = w.0; speed = w.1 * 1.15078 }                     // knots → miles
         while let k = a.first {
             let n = k == "b" ? 5 : k == "h" ? 2 : "csgtrpPlLs#".contains(k) ? 3 : 0
             guard n > 0, a.count > n else { break }
             let f = String(a.dropFirst().prefix(n)); guard f.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "-" || $0 == "." || $0 == " ") }) else { break }
-            a = a.dropFirst(n + 1); guard let v = Double(f) else { continue }        // puntini: strumento assente
+            a = a.dropFirst(n + 1); guard let v = Double(f) else { continue }        // dots: instrument absent
             switch k {
             case "c": dir = Int(v)
             case "s": if speed == nil { speed = v }
@@ -378,7 +378,7 @@ enum Aprs {
         return join(out + [rest])
     }
 
-    /// Mic-E: la latitudine sta nel destinatario, il resto in nove byte.
+    /// Mic-E: the latitude is in the destination, the rest in nine bytes.
     static func micE(_ b: [UInt8], _ dest: String) -> Item? {
         let d = Array(dest.prefix { $0 != "-" }.utf8); guard d.count == 6, b.count >= 9 else { return nil }
         var v: [Int] = []
@@ -406,11 +406,11 @@ enum Aprs {
         var lon = Double(g) + mm / 60; if d[5] >= 80 { lon = -lon }
         let dc = Int(b[5]) - 28; var speed = (Int(b[4]) - 28) * 10 + dc / 10, course = dc % 10 * 100 + Int(b[6]) - 28
         if speed >= 800 { speed -= 800 }; if course >= 400 { course -= 400 }
-        // messaggio breve scelto dall'operatore: bit a 1 con lettere P-Z (previsto) o A-K (personale)
+        // short message chosen by the operator: bits at 1 with letters P-Z (standard) or A-K (custom)
         let bits = d[0..<3].reduce(0) { $0 << 1 | ($1 >= 80 || $1 >= 65 && $1 <= 75 ? 1 : 0) }, own = d[0..<3].contains { $0 >= 65 && $0 <= 75 }
         let word = bits == 0 ? "EMERGENCY" : own ? "Custom \(7 - bits)" : ["", "Priority", "Special", "Committed", "Returning", "In service", "En route", "Off duty"][bits]
         var rest = b.count > 9 ? b[9...] : [], alt = ""
-        // tipo di apparato, poi eventuale quota «xxx}» in base 91
+        // type of equipment, then optional altitude "xxx}" in base 91
         if let c = rest.first, [0x3E, 0x5D, 0x60, 0x27].contains(c) { rest = rest.dropFirst() }
         if let k = rest.firstIndex(of: 0x7D), k >= rest.startIndex + 3, k <= rest.startIndex + 4, rest[(k - 3)..<k].allSatisfy({ $0 >= 33 && $0 <= 123 }) {
             alt = "\(rest[(k - 3)..<k].reduce(0) { $0 * 91 + Int($1) - 33 } - 10000) m"; rest = rest[(k + 1)...]

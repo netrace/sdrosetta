@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compila "SDRosetta.app" in questa cartella. Bastano i Command Line Tools di Apple.
+# Builds "SDRosetta.app" in this folder. Apple's Command Line Tools are enough.
 set -e
 cd "${0:A:h}"
 nice swift build -j 4 -c release --product ModeFinderApp
@@ -32,12 +32,12 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>NSMicrophoneUsageDescription</key><string>Serve per ascoltare l'audio della radio e riconoscere i modi digitali.</string>
 </dict></plist>
 P
-# macOS traduce da sé i suoi menu nelle lingue che trova qui; l'unico testo nostro è la richiesta del microfono
+# macOS translates its own menus into the languages it finds here; our only text is the microphone request
 mkdir -p "$APP/Contents/Resources/it.lproj" "$APP/Contents/Resources/en.lproj"
 echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della radio e riconoscere i modi digitali.";' > "$APP/Contents/Resources/it.lproj/InfoPlist.strings"
 echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 mkdir -p "$APP/Contents/Frameworks"; Librerie/codec2.sh; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
 cp Librerie/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; codesign --force --sign - "$APP/Contents/Frameworks/libcodec2.dylib"
-rm -f "$APP"/Contents/Resources/{Crediti,Licenza}.txt; cp CREDITS.md "$APP/Contents/Resources/Credits.txt"; cp LICENSE "$APP/Contents/Resources/License.txt"      # le licenze vanno con ogni copia; .txt si apre ovunque
+rm -f "$APP"/Contents/Resources/{Crediti,Licenza}.txt; cp CREDITS.md "$APP/Contents/Resources/Credits.txt"; cp LICENSE "$APP/Contents/Resources/License.txt"      # the licences go with every copy; .txt opens everywhere
 codesign --force --sign - "$APP"
 echo "Fatto: $PWD/$APP"

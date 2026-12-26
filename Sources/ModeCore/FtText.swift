@@ -1,13 +1,13 @@
 import Foundation
 
-/// Un messaggio FT8 o FT4 letto: il CRC garantisce il testo.
+/// A decoded FT8 or FT4 message: the CRC guarantees the text.
 public struct FtMessage: Sendable, Equatable {
-    public let mode: String, start: Double, freq: Double, snr: Int, text: String     // `start` in secondi di ascolto, `freq` audio
+    public let mode: String, start: Double, freq: Double, snr: Int, text: String     // `start` in seconds of listening, `freq` audio
     public let from: String?, to: String?, grid: String?
     public var cq: Bool { text.hasPrefix("CQ") }
 }
 
-/// Dai 77 bit alle parole. I nominativi lunghi viaggiano ridotti a un codice: si riconoscono se già sentiti per intero.
+/// From the 77 bits to words. Long callsigns travel reduced to a code: they are recognised if already heard in full.
 final class FtText {
     struct Line { var text: String, from: String?, to: String?, grid: String? }
     private var h22: [Int: String] = [:], h12: [Int: String] = [:], h10: [Int: String] = [:]
@@ -46,7 +46,7 @@ final class FtText {
         return .call(s)
     }
 
-    /// `sure` falso: decodifica al limite, si accettano solo i formati con nominativi credibili.
+    /// `sure` false: borderline decode, only formats with credible callsigns are accepted.
     func read(_ b: [UInt8], sure: Bool) -> Line? {
         func v(_ a: Int, _ n: Int) -> Int { b[a..<a + n].reduce(0) { $0 << 1 | Int($1) } }
         func join(_ p: [String?]) -> String { p.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
@@ -69,10 +69,10 @@ final class FtText {
                 switch g - 32400 { case 0: return nil; case 1: extra = ""; case 2: extra = "RRR"; case 3: extra = "RR73"; case 4: extra = "73"
                 default: let d = g - 32435; guard d >= -50, d <= 50 else { return nil }; extra = (r ? "R" : "") + String(format: "%+03d", d) }
             }
-            // RR73 è anche un locatore, in mezzo all'Artico: vale come saluto
+            // RR73 is also a locator, in the middle of the Arctic: it counts as a sign-off
             if grid == "RR73" { grid = nil }
             return Line(text: join([a.text, c.text, extra]), from: c.call, to: a.call, grid: grid)
-        case 3:       // gare tipo RTTY Roundup
+        case 3:       // RTTY Roundup type contests
             guard let a = who(v(1, 28), nil), let c = who(v(29, 28), nil), keep([a, c]) else { return nil }
             if case .token = c { return nil }
             let s = v(61, 13), place = Self.places
@@ -95,7 +95,7 @@ final class FtText {
             for _ in 0..<13 { var r = 0; for i in 0..<9 { r = r << 8 | d[i]; d[i] = r / 42; r %= 42 }; s = String(Self.full[r]) + s }
             s = s.trimmingCharacters(in: .whitespaces)
             return s.isEmpty ? nil : Line(text: s, from: nil, to: nil, grid: nil)
-        case 0 where n3 == 1:     // spedizioni: due corrispondenti in un colpo
+        case 0 where n3 == 1:     // DXpeditions: two correspondents in one go
             guard let a = who(v(0, 28), nil), let c = who(v(28, 28), nil), keep([a, c]) else { return nil }
             let h = h10[v(56, 10)]
             return Line(text: "\(a.text) RR73; \(c.text) \(h.map { "<\($0)>" } ?? "<…>") " + String(format: "%+03d", 2 * v(66, 5) - 30), from: h, to: c.call, grid: nil)
@@ -107,12 +107,12 @@ final class FtText {
     }
     private static let places = "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY NB NS QC ON MB SK AB BC NWT NF LB NU YT PEI DC".split(separator: " ").map(String.init)
 
-    /// I 50 bit di FST4W: come il WSPR, ma con i nominativi scritti alla maniera di FT8.
+    /// The 50 bits of FST4W: like WSPR, but with callsigns written the FT8 way.
     func beacon(_ b: [UInt8]) -> (text: String, call: String?, grid: String?, dbm: Int?)? {
         func v(_ a: Int, _ n: Int) -> Int { b[a..<a + n].reduce(0) { $0 << 1 | Int($1) } }
         func square(_ g: Int) -> String { String([Character(UnicodeScalar(UInt8(65 + g / 1800))), Character(UnicodeScalar(UInt8(65 + g / 100 % 18)))]) + String(format: "%02d", g % 100) }
         func an(_ i: Int) -> Character { Self.an[i + 1] }
-        if b[49] == 0, b[48] == 1 {         // locatore a sei lettere e nominativo ridotto a un codice
+        if b[49] == 0, b[48] == 1 {         // six-letter locator and callsign reduced to a code
             guard b[47] == 0 else { return nil }
             let g = v(22, 25), x = g / 25 % 25, y = g % 25, who = h22[v(0, 22)]; guard g / 625 < 32400, x < 24 && y < 24 || x == 24 && y == 24 else { return nil }
             let q = square(g / 625) + (x == 24 ? "" : String([Character(UnicodeScalar(UInt8(65 + x))), Character(UnicodeScalar(UInt8(65 + y)))]))
@@ -134,7 +134,7 @@ final class FtText {
         learn(s); return ("\(s) \(dbm)", s, nil, dbm)
     }
 
-    // MARK: scrittura, per i segnali di prova
+    // MARK: writing, for the test signals
     static func pack(_ text: String) -> [UInt8]? {
         let w = text.split(separator: " ").map(String.init); guard w.count >= 2 else { return nil }
         func bits(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(v >> (n - 1 - $0) & 1) } }

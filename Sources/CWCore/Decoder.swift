@@ -1,30 +1,30 @@
 import Foundation
 
-/// Facciata: riceve audio mono a qualsiasi frequenza e produce testo.
-/// Non è thread-safe: usarla da una sola coda.
+/// Facade: takes mono audio at any rate and produces text.
+/// Not thread-safe: use it from a single queue.
 public final class CWDecoder {
     public struct Status {
         public var tone: Double?, wpm = 0.0, snr = 0.0, key = 0.0, quality = 0.0, tentative = ""
         public init() {}
     }
     public var onText: ((String) -> Void)?
-    /// Spettro di potenza (dB) fra `spectrumLow` e `spectrumHigh`, circa 31 volte al secondo.
+    /// Power spectrum (dB) between `spectrumLow` and `spectrumHigh`, about 31 times per second.
     public var onSpectrum: (([Float], Float) -> Void)?
     public static let spectrumLow = ToneFinder.loHz, spectrumHigh = ToneFinder.hiHz
     public private(set) var status = Status()
 
-    /// Tono fissato dall'utente, oppure nil per la ricerca automatica.
-    /// Il tono l'ha scelto l'utente: si legge anche se accanto c'è di peggio.
+    /// Tone fixed by the user, or nil for automatic search.
+    /// The user chose the tone: it is read even if there is worse next to it.
     public var trust = false
     public var lockedTone: Double? { didSet { if let f = lockedTone, f != oldValue { lock(f) } } }
     public var blankerEnabled = true { didSet { blanker.enabled = blankerEnabled } }
-    /// Costo di partenza: alto = meno caratteri fantasma, basso = più sensibile.
+    /// Start-up cost: high = fewer phantom characters, low = more sensitive.
     public var squelch = 7.0 { didSet { channels.forEach { $0.vit.startCost = squelch } } }
 
-    /// Un CW decodificabile alza la media sul tono di almeno questo fattore rispetto al rumore.
+    /// A decodable CW raises the average on the tone by at least this factor over the noise.
     static let debug = ProcessInfo.processInfo.environment["CW_DEBUG"] != nil
     static let minRatio = 3.2
-    private var present = true        // c'è davvero un segnale sul tono seguito?
+    private var present = true        // is there really a signal on the tracked tone?
     private let windows: [Double]
     private var resampler: Resampler
     private let blanker = Blanker()
@@ -33,8 +33,8 @@ public final class CWDecoder {
     private var active = 1
     private var emittedStep = -1
     private var pending: [Float] = []
-    private var hist: [Float] = []     // audio 8 kHz recente, per rileggere l'inizio della chiamata
-    private var consumed = 0           // indice in hist già passato ai canali
+    private var hist: [Float] = []     // recent 8 kHz audio, to re-read the start of the call
+    private var consumed = 0           // index in hist already passed to the channels
     private var sinceFFT = 0, steps = 0
     private var tone: Double?
     private var rival: (hz: Double, count: Int)?
@@ -86,7 +86,7 @@ public final class CWDecoder {
         }
     }
 
-    /// Aggancia il picco più vicino al punto scelto; se è il segnale già seguito il testo continua.
+    /// Locks on to the peak nearest to the chosen point; if it is the signal already being tracked the text continues.
     private func lock(_ f: Double) {
         let near = finder.peaks().filter { abs($0.hz - f) < 30 && $0.z > 4 }.min { abs($0.hz - f) < abs($1.hz - f) }
         let target = near?.hz ?? f
@@ -99,7 +99,7 @@ public final class CWDecoder {
         if CWDecoder.debug { print("picchi", pk.prefix(3).map { String(format: "%.0f:%.1f", $0.hz, $0.ratio) }.joined(separator: " ")) }
         if let t = tone { present = trust || pk.contains { abs($0.hz - t) < 25 && $0.ratio > 2.2 } }
         if let l = lockedTone {
-            // tono fisso: solo inseguimento fine intorno alla scelta dell'utente
+            // fixed tone: only fine tracking around the user's choice
             if let t = tone, let m = pk.filter({ $0.z > 4 && abs($0.hz - t) < 15 && abs($0.hz - l) < 45 }).min(by: { abs($0.hz - t) < abs($1.hz - t) }) {
                 tone = t + max(-3, min(3, 0.25 * (m.hz - t))); status.tone = tone
             }
@@ -111,12 +111,12 @@ public final class CWDecoder {
         }
         let mine = pk.first { abs($0.hz - f) < 22 }
         if let m = mine, m.z > 4 {
-            tone = f + max(-3, min(3, 0.25 * (m.hz - f)))   // AFC lento
+            tone = f + max(-3, min(3, 0.25 * (m.hz - f)))   // slow AFC
             lost = 0
         } else { lost += 1 }
         status.tone = tone
         let weak = (mine?.ratio ?? 0) < Self.minRatio
-        // cambia segnale solo se un altro è nettamente migliore e lo resta
+        // switches signal only if another is clearly better and stays so
         if let p = pk.first(where: { abs($0.hz - f) >= 22 }), p.z > 7, p.ratio > Self.minRatio,
            (lost > 10 && channels[active].quality < 1.0) || (p.z > 5 * max(mine?.z ?? 0, 1) && p.strength > 5 * (mine?.strength ?? 0))
             || (weak && p.ratio > 2 * (mine?.ratio ?? 1.6)) {
@@ -135,7 +135,7 @@ public final class CWDecoder {
         needBreak = anyText
     }
 
-    /// Riparte da zero (nuovo ingresso, pulsante "riaggancia").
+    /// Starts over (new input, "relock" button).
     public func reset() {
         channels = []; tone = nil; status = Status(); finder.reset(); hist = []; consumed = 0
         emittedStep = -1; rival = nil; needBreak = anyText
@@ -151,15 +151,15 @@ public final class CWDecoder {
         anyText = true; onText?(s)
     }
 
-    /// Scarta il fruscio "travestito" da lettera: evidenza troppo bassa in assoluto o rispetto
-    /// ai caratteri appena ricevuti (pause in cui l'AGC rialza il rumore).
+    /// Discards noise "disguised" as a letter: evidence too low in absolute terms or compared with
+    /// the characters just received (pauses in which the AGC raises the noise).
     private func credible(_ d: MorseViterbi.Decoded) -> Bool {
         let typical = evidence.isEmpty ? 0 : evidence.sorted()[evidence.count / 2]
         return d.evidence > max(squelch * 2 / 7, 0.13 * typical)
     }
 
     private func collect() {
-        // sceglie il filtro che spiega meglio il segnale, con isteresi
+        // picks the filter that explains the signal best, with hysteresis
         let q = channels.map { $0.quality }
         if let b = q.indices.max(by: { q[$0] < q[$1] }), b != active, q[b] > q[active] * 1.12 + 0.5 { active = b }
         for (k, c) in channels.enumerated() {
@@ -179,7 +179,7 @@ public final class CWDecoder {
         }
     }
 
-    /// Per i file: spinge silenzio e consegna ciò che resta.
+    /// For files: pushes silence and delivers what is left.
     public func finish(sampleRate: Double) {
         process([Float](repeating: 0, count: Int(sampleRate * 3)))
         flushTentative()

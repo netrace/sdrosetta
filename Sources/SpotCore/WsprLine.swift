@@ -1,18 +1,18 @@
 import Foundation
 
-/// Coda per WSPRnet. Il sito non pubblica una specifica: i campi sono quelli che mandano WSJT-X e KiwiSDR, un avvistamento per richiesta.
+/// Queue for WSPRnet. The site publishes no specification: the fields are those sent by WSJT-X and KiwiSDR, one spot per request.
 struct WsprLine {
     struct Item { var id: Int, spot: WsprSpot }
     private(set) var queue: [Item] = [], next = Double.infinity, failures = 0
     private var told: [String: Double] = [:], made = 0
 
     mutating func add(_ s: WsprSpot, now: Double, random: Double) -> Refusal? {
-        // ogni turno conta, ma una volta sola per banda
+        // every slot counts, but only once per band
         let k = "\(s.call) \(Rules.band(s.hz) ?? "") \(Int(s.time.timeIntervalSince1970) / 120)"
         guard told[k] == nil else { return .duplicate }
         told[k] = now; made += 1; queue.append(Item(id: made, spot: s))
         if queue.count > 1000 { queue.removeFirst() }
-        // un po' di ritardo a caso: a fine turno mandano tutti insieme
+        // a little random delay: at the end of the slot everybody sends together
         if next == .infinity { next = now + 5 + 40 * random }
         return nil
     }

@@ -61,7 +61,7 @@ The result is `SDRosetta.app` in this folder.
 .build/release/modebench FILE.wav
 ```
 
-`prove/tutto.sh` runs all the tests; those on real recordings, which are not in the repository, are skipped. The code structure is described in [CLAUDE.md](CLAUDE.md). Code comments are in Italian.
+`prove/tutto.sh` runs all the tests; those on real recordings, which are not in the repository, are skipped. The code structure is described in [CLAUDE.md](CLAUDE.md).
 
 ## KiwiSDR
 

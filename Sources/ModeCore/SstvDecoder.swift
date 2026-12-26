@@ -1,33 +1,33 @@
 import Foundation
 
-/// Audio demodulato attorno a 1750 Hz, con posizioni assolute: serve a SSTV e meteofax.
+/// Audio demodulated around 1750 Hz, with absolute positions: used by SSTV and weather fax.
 final class FmTrack {
     static let center = 1750.0
     let center: Double
-    private(set) var z: [C] = [], z0 = 0                   // z0: campione assoluto di z[0]
+    private(set) var z: [C] = [], z0 = 0                   // z0: absolute sample of z[0]
     private var raw: [Float] = []
     private let win: [Float] = { let w = hann(14), s = w.reduce(0, +); return w.map { $0 / s } }()
     var end: Int { z0 + z.count }
 
     init(_ x: [Float], from: Int, center: Double = FmTrack.center) { self.center = center; z0 = from + win.count / 2; raw = x; grow() }
     func add(_ x: [Float]) { raw += x; grow() }
-    /// `raw` comincia sempre mezzo filtro prima del prossimo campione da calcolare.
+    /// `raw` always begins half a filter before the next sample to compute.
     private func grow() {
         guard raw.count > win.count + 1 else { return }
         let b = baseband(raw, center, win, step: 1), first = end - win.count / 2
-        // la fase riparte da zero a ogni pezzo: la si riporta a quella assoluta
+        // the phase restarts from zero at each piece: it is brought back to the absolute one
         let p = -2 * Double.pi * (center * Double(first) / FS).truncatingRemainder(dividingBy: 1), w = C(re: Float(cos(p)), im: Float(sin(p)))
         z += b.map { $0 * w }; raw.removeFirst(b.count)
     }
     func drop(before k: Int) { let n = min(max(0, k - z0), z.count); if n > 80_000 { z.removeFirst(n); z0 += n } }
-    /// Frequenza media fra due istanti (in campioni assoluti), pesata sull'ampiezza.
+    /// Average frequency between two instants (in absolute samples), weighted by amplitude.
     @inline(__always) func freq(_ a: Double, _ b: Double) -> Float {
         let i = max(1, Int(a.rounded()) - z0), j = min(z.count, max(i + 1, Int(b.rounded()) - z0)); guard i < j else { return 0 }
         var re: Float = 0, im: Float = 0
         for k in i..<j { let u = z[k], v = z[k - 1]; re += u.re * v.re + u.im * v.im; im += u.im * v.re - u.re * v.im }
         return Float(center) + atan2f(im, re) * Float(FS / (2 * .pi))
     }
-    /// Quanto il tratto è un tono puro a `f`: 1 tutto, circa 0 altrimenti.
+    /// How much the stretch is a pure tone at `f`: 1 entirely, about 0 otherwise.
     func purity(_ a: Int, _ n: Int, _ f: Double) -> Float {
         let i = a - z0; guard i >= 0, i + n <= z.count else { return 0 }
         let w = -2 * Double.pi * (f - center) / FS, d = C(re: Float(cos(w)), im: Float(sin(w)))
@@ -37,13 +37,13 @@ final class FmTrack {
     }
 }
 
-/// Immagini SSTV. Si parte dal codice VIS oppure, a immagine già iniziata, dal periodo di riga riconosciuto:
-/// allora si torna indietro nella memoria audio fin dove il sincronismo c'era già.
+/// SSTV images. It starts from the VIS code or, with the image already under way, from the recognised line period:
+/// then it goes back in the audio memory to where the sync was already present.
 final class SstvDecoder {
     enum Kind { case gbr(scottie: Bool), robot36, robot72, pd }
     struct Mode { var name: String, kind: Kind, period: Double, sync: Double, scan: Double, width: Int, height: Int
-        var perLine: Int { if case .pd = kind { return 2 }; return 1 } }                // righe d'immagine per ogni impulso
-    /// Durate in millisecondi, dalle descrizioni pubbliche dei modi.
+        var perLine: Int { if case .pd = kind { return 2 }; return 1 } }                // image rows for each pulse
+    /// Durations in milliseconds, from the public descriptions of the modes.
     static let modes: [Mode] = {
         let p = Dictionary(uniqueKeysWithValues: Picture.sstv)
         func m(_ n: String, _ k: Kind, _ s: Double, _ c: Double, _ w: Int, _ h: Int) -> Mode { Mode(name: n, kind: k, period: p[n]!, sync: s, scan: c, width: w, height: h) }
@@ -55,14 +55,14 @@ final class SstvDecoder {
     }()
 
     private struct Job {
-        var m: Mode, img: RadioImage, first: Double, period: Double      // campioni assoluti del primo impulso, campioni per riga
-        var marks: [(n: Int, at: Double, q: Float)] = [], next = 0, exact: Bool, ref: Float,        // ref: forza tipica di un impulso di questa immagine
+        var m: Mode, img: RadioImage, first: Double, period: Double      // absolute samples of the first pulse, samples per line
+        var marks: [(n: Int, at: Double, q: Float)] = [], next = 0, exact: Bool, ref: Float,        // ref: typical strength of a pulse of this image
             shift = 0.0, drawn = (0.0, 0.0), told = 0, odd = 0
     }
     private var fm: FmTrack?, job: Job?, nextID = 1, ended = -1.0
-    private(set) var busy: String?          // modo dell'immagine in corso
+    private(set) var busy: String?          // mode of the current image
 
-    /// `history`: audio recente che finisce all'istante `now` (campioni assoluti); `header`: codice VIS e campione in cui finisce.
+    /// `history`: recent audio ending at time `now` (absolute samples); `header`: VIS code and sample at which it ends.
     func push(_ new: [Float], now: Int, history: () -> [Float], period: String?, header: (String, Int)?) -> [RadioImage] {
         var out: [RadioImage] = []
         fm?.add(new)
@@ -72,8 +72,8 @@ final class SstvDecoder {
         } else if job == nil, let p = period, let m = Self.modes.first(where: { $0.name == p }) { open(m, now, history, vis: nil) }
         guard var j = job, let fm else { busy = nil; return out }
         follow(&j, fm)
-        // righe consecutive senza impulso: la trasmissione è finita
-        let wait = max(8, Int(5 * FS / j.period)), tail = j.marks.suffix(wait)       // un'evanescenza può durare qualche secondo
+        // consecutive lines without a pulse: the transmission is over
+        let wait = max(8, Int(5 * FS / j.period)), tail = j.marks.suffix(wait)       // a fade can last a few seconds
         let lost = tail.count == wait && tail.reduce(0) { $0 + $1.q } < 0.5 * j.ref * Float(wait)
         let lines = j.m.height / j.m.perLine, full = j.next >= lines
         if lost {
@@ -101,7 +101,7 @@ final class SstvDecoder {
             var a = Double(v); if case .gbr(true) = m.kind { a += (9 + 1.5 + m.scan + 1.5 + m.scan) * FS / 1000 }
             new(a, true, 0.6); return
         }
-        // fase: dove cadono gli impulsi negli ultimi secondi
+        // phase: where the pulses fall in the last seconds
         let k = min(12, max(4, Int(9 * FS / P))), base = f.end - Int(Double(k) * P) - s; guard base > max(f.z0, Int(ended)) else { fm = nil; return }
         var fold: [Float] = []
         for o in stride(from: 0, to: Int(P), by: 6) {
@@ -110,7 +110,7 @@ final class SstvDecoder {
         }
         let i = fold.indices.max { fold[$0] < fold[$1] }!, ref = fold[i]
         guard ref > 0.3, ref > 2 * fold.sorted()[fold.count / 2] else { fm = nil; return }
-        // all'indietro finché gli impulsi ci sono, inseguendo lo scarto dell'orologio
+        // backwards as long as there are pulses, following the clock offset
         var at = Double(base + i * 6) + Double(k) * P, step = P, seen: [(Double, Float)] = []
         while at - step > Double(max(f.z0, Int(ended) + 1)) {
             let e = at - step, (d, q) = peak(f, e, s, 12, 0)
@@ -119,20 +119,20 @@ final class SstvDecoder {
         }
         let n = Self.edge(seen.map(\.1), ref); if n > 0 { new(seen[n - 1].0, false, ref) } else { fm = nil }
     }
-    /// Quanti impulsi, contando dal primo, appartengono all'immagine: il punto in cui da forti diventano deboli.
+    /// How many pulses, counting from the first, belong to the image: the point where they go from strong to weak.
     private static func edge(_ q: [Float], _ ref: Float) -> Int {
         var s: Float = 0, top: (Float, Int) = (0, 0)
         for (i, v) in q.enumerated() { s += min(v, ref) - 0.6 * ref; if s > top.0 { top = (s, i + 1) } }
         return top.1
     }
-    /// Scarto e forza dell'impulso più vicino all'istante atteso.
+    /// Offset and strength of the pulse nearest to the expected instant.
     private func peak(_ f: FmTrack, _ at: Double, _ s: Int, _ reach: Int, _ shift: Double) -> (Double, Float) {
         var b: (Float, Int) = (0, 0)
         for d in stride(from: -reach, through: reach, by: 3) { let q = f.purity(Int(at.rounded()) + d, s, 1200 + shift); if q > b.0 { b = (q, d) } }
         for d in [b.1 - 2, b.1 - 1, b.1 + 1, b.1 + 2] { let q = f.purity(Int(at.rounded()) + d, s, 1200 + shift); if q > b.0 { b = (q, d) } }
         return (Double(b.1) + at.rounded() - at, b.0)
     }
-    /// Impulsi delle righe arrivate, poi retta che li unisce tutti: posizione e durata vera della riga.
+    /// Pulses of the lines received, then the straight line that joins them all: position and true duration of the line.
     private func follow(_ j: inout Job, _ f: FmTrack) {
         let s = Int(j.m.sync * FS / 1000), lines = j.m.height / j.m.perLine
         while j.next < lines {
@@ -151,7 +151,7 @@ final class SstvDecoder {
         for pass in 0..<3 {
             let w = use.reduce(0.0) { $0 + Double($1.q) }, mx = use.reduce(0.0) { $0 + Double($1.q) * Double($1.n) } / w, my = use.reduce(0.0) { $0 + Double($1.q) * $1.at } / w
             let xx = use.reduce(0.0) { $0 + Double($1.q) * pow(Double($1.n) - mx, 2) }, xy = use.reduce(0.0) { $0 + Double($1.q) * (Double($1.n) - mx) * ($1.at - my) }
-            // finché le righe sono poche la durata nominale vale più della misura
+            // as long as the lines are few the nominal duration is worth more than the measurement
             let nominal = j.m.period * FS / 1000, trust = 400.0
             let slope = (xy + trust * nominal) / (xx + trust)
             guard abs(slope / nominal - 1) < 0.004 else { return }
@@ -163,12 +163,12 @@ final class SstvDecoder {
     }
 
     private func draw(_ j: inout Job, _ f: FmTrack) {
-        // se la retta si è spostata si ridisegna tutto, altrimenti solo le righe nuove
+        // if the straight line has moved everything is redrawn, otherwise only the new rows
         let end = Double(j.next) * j.period, moved = abs(j.first - j.drawn.0) + abs(end - Double(j.next) * j.drawn.1) > 1.5
         let ms = FS / 1000, w = j.m.width, L = j.m.perLine, shift = Float(j.shift); var from = moved ? 0 : j.img.rows / L
         if case .robot36 = j.m.kind, moved || from % 2 == 1 { from = max(0, from - 1) }
         if moved { j.drawn = (j.first, j.period) }
-        /// una striscia di `ms` millisecondi, in valori 0…255
+        /// a strip of `ms` milliseconds, in values 0…255
         func strip(_ at: Double, _ dur: Double, _ n: Int) -> [Float] {
             let p = dur * ms * (j.period / (j.m.period * ms)) / Double(n), wide = max(p, 4), z = at + p * Double(n)
             return (0..<n).map { let c = min(max(at + (Double($0) + 0.5) * p, at + wide / 2), z - wide / 2); return min(255, max(0, (f.freq(c - wide / 2, c + wide / 2) - shift - 1500) * 255 / 800)) }
@@ -181,7 +181,7 @@ final class SstvDecoder {
         func yuv(_ row: Int, _ y: [Float], _ ry: [Float], _ by: [Float]) {
             let v = (0..<w).map { i in rgb(y[i], ry[i * ry.count / w], by[i * by.count / w]) }; put(row, v.map(\.0), v.map(\.1), v.map(\.2))
         }
-        if case .robot36 = j.m.kind, j.odd == 0 {      // quale delle due righe porta il rosso lo dice il separatore
+        if case .robot36 = j.m.kind, j.odd == 0 {      // the separator tells which of the two lines carries the red
             var v = 0; for n in 0..<j.next { let t = j.first + Double(n) * j.period + 100.5 * ms, q = f.freq(t, t + 3.5 * ms) - shift; if q > 1200, q < 2600 { v += (q < 1900) == (n % 2 == 0) ? 1 : -1 } }
             if j.next > 20 { j.odd = v >= 0 ? 1 : -1 }
         }

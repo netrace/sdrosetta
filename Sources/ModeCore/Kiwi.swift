@@ -5,17 +5,17 @@ public enum KiwiMode: String, CaseIterable, Codable, Sendable, Identifiable {
     public var id: String { rawValue }
 }
 
-/// Dove e come ascoltare.
+/// Where and how to listen.
 public struct KiwiTune: Codable, Equatable, Sendable {
     public var url = "", name = "", kHz = 14074.0, mode = KiwiMode.usb, lo = 200.0, hi = 3200.0
     public init() {}
-    /// Tono prodotto in CW da un segnale esattamente sulla frequenza scelta.
+    /// Tone produced in CW by a signal exactly on the chosen frequency.
     public static let cwTone = 700.0
     public var label: String { Self.show(kHz) + " kHz " + mode.rawValue }
     public static func show(_ k: Double) -> String {
 String(format: "%.2f", locale: Locale(identifier: "it_IT"), k)
     }
-    /// Accetta 14074, 14074,5, 14.074,50 e anche i MHz scritti come 14,074.
+    /// Accepts 14074, 14074,5, 14.074,50 and also MHz written as 14,074.
     public static func parse(_ s: String) -> Double? {
         var t = s.lowercased().replacingOccurrences(of: "khz", with: "").replacingOccurrences(of: " ", with: "")
         let mhz = t.hasSuffix("mhz"); if mhz { t = String(t.dropLast(3)) }
@@ -25,11 +25,11 @@ String(format: "%.2f", locale: Locale(identifier: "it_IT"), k)
         if mhz || v <= 32 { v *= 1000 }
         return (10...32000).contains(v) ? (v * 1000).rounded() / 1000 : nil
     }
-    /// Frequenza radio (kHz) di un segnale che nell'audio sta a f Hz.
+    /// Radio frequency (kHz) of a signal that sits at f Hz in the audio.
     public func radio(_ f: Double) -> Double? {
         switch mode { case .usb: return kHz + f / 1000; case .lsb: return kHz - f / 1000; case .cw: return kHz + (f - Self.cwTone) / 1000; default: return nil }
     }
-    /// Su WWV e WWVH data e ora stanno su una nota a 100 Hz, che il filtro solito taglierebbe.
+    /// On WWV and WWVH date and time are on a 100 Hz tone, which the usual filter would cut.
     var onWwv: Bool { mode == .usb && [2500.0, 5000, 10000, 15000, 20000, 25000].contains { abs($0 - kHz) < 0.02 } }
     var command: String {
         let (m, a, b, f): (String, Double, Double, Double) = switch mode {
@@ -43,10 +43,10 @@ String(format: "%.2f", locale: Locale(identifier: "it_IT"), k)
     }
 }
 
-/// Riceve l'audio di un KiwiSDR con lo stesso protocollo della sua pagina web. Una sola connessione per volta.
+/// Receives the audio of a KiwiSDR with the same protocol as its web page. One connection at a time.
 public final class KiwiSource {
     public enum State: Equatable, Sendable { case off, connecting, on, waiting(String), failed(String) }
-    public var onSamples: (([Float], Double) -> Void)?       // chiamati su `queue`
+    public var onSamples: (([Float], Double) -> Void)?       // called on `queue`
     public var onState: ((State) -> Void)?
     public private(set) var smeter = -127.0                  // dBm
     private let queue: DispatchQueue, session: URLSession
@@ -61,17 +61,17 @@ public final class KiwiSource {
         session = URLSession(configuration: c, delegate: nil, delegateQueue: q)
     }
 
-    // da chiamare su `queue`
+    // to be called on `queue`
     public func start(_ t: KiwiTune) { stop(); tune = t; tries = 0; heard = false; ask() }
     public func stop() { close(); state = .off }
-    /// Cambia frequenza, modo o filtro senza ricollegarsi.
+    /// Changes frequency, mode or filter without reconnecting.
     public func retune(_ t: KiwiTune) {
         if t.url != tune.url { if state != .off { start(t) }; return }
         tune = t
         if ready { send(t.command); skip = 0.6 }
     }
 
-    /// Indirizzo della pagina web → indirizzo del flusso audio.
+    /// Web page address → audio stream address.
     public static func base(_ s: String) -> URL? {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.contains("://") { t = "http://" + t }
@@ -83,7 +83,7 @@ public final class KiwiSource {
         gen += 1; timer?.cancel(); timer = nil; ready = false
         task?.cancel(with: .goingAway, reason: nil); task = nil
     }
-    /// Prima di collegarsi si chiede al ricevitore se accetta programmi: chi vuole solo il browser spesso non risponde affatto, e si resterebbe in attesa.
+    /// Before connecting, the receiver is asked whether it accepts programs: those that want only browsers often do not answer at all, and one would be left waiting.
     private func ask() {
         guard let b = Self.base(tune.url) else { connect(); return }
         state = .connecting; let g = gen
@@ -125,7 +125,7 @@ public final class KiwiSource {
             }
         }
     }
-    /// Caduta della linea: si riprova qualche volta, sempre più di rado.
+    /// Dropped line: it is retried a few times, less and less often.
     private func drop(_ why: String) {
         close(); tries += 1
         guard tries <= 5 else { state = .failed("KiwiSDR non raggiungibile: \(why)"); return }
@@ -145,9 +145,9 @@ public final class KiwiSource {
         for p in s.split(separator: " ") {
             let k = p.split(separator: "=", maxSplits: 1).map(String.init), v = k.count > 1 ? k[1] : ""
             switch k[0] {
-            // chiusura mentre si riceve: il gestore limita i programmi diversi dal browser. È una sua scelta: non si insiste
+            // closed while receiving: the owner limits programs other than the browser. It is their choice: we do not insist
             case "too_busy" where state == .on: return fail("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme\(Int(v).map { " (massimo \($0))" } ?? ""): scegline un altro")
-            // se si stava già ascoltando, il posto può essere ancora il nostro di prima: si riprova
+            // if we were already listening, the slot may still be our previous one: retry
             case "too_busy" where heard: return drop("al rientro i posti sono occupati")
             case "too_busy": return fail("Questo KiwiSDR ha tutti i posti occupati: scegline un altro o riprova più tardi")
             case "badp" where v != "0": return fail(v == "1" ? "Questo KiwiSDR chiede una password" : "Questo KiwiSDR rifiuta il collegamento: forse ne hai già uno aperto")
@@ -170,25 +170,25 @@ public final class KiwiSource {
     }
     private func audio(_ d: [UInt8]) {
         let flags = d[3]
-        guard flags & 0x18 == 0 else { return }                   // compresso o stereo: arriva solo prima che i comandi abbiano effetto
+        guard flags & 0x18 == 0 else { return }                   // compressed or stereo: it only arrives before the commands take effect
         smeter = Double(Int(d[8]) << 8 | Int(d[9])) / 10 - 127
         let little = flags & 0x80 != 0, n = (d.count - 10) / 2
         var x = [Float](repeating: 0, count: n)
         for i in 0..<n { let a = UInt16(d[10 + 2 * i]), b = UInt16(d[11 + 2 * i]); x[i] = Float(Int16(bitPattern: little ? b << 8 | a : a << 8 | b)) / 32768 }
         state = .on; tries = 0; heard = true
-        if skip > 0 { skip -= Double(n) / rate; return }           // assestamento di filtro e AGC dopo la sintonia
+        if skip > 0 { skip -= Double(n) / rate; return }           // filter and AGC settling after tuning
         onSamples?(x, rate)
     }
 }
 
-/// Elenco pubblico dei ricevitori.
+/// Public list of receivers.
 public struct KiwiServer: Identifiable, Equatable, Sendable {
     public var url: String, name: String, place: String, antenna: String, users: Int, max: Int, snr: Int, limits: Bool
     public var id: String { url }
     public var free: Int { Swift.max(0, max - users) }
 
     public static let listURL = URL(string: "http://rx.linkfanel.net/kiwisdr_com.js")!
-    /// Il file è un frammento JavaScript: si prende l'elenco e si tolgono le virgole finali.
+    /// The file is a JavaScript fragment: the list is taken and the trailing commas removed.
     public static func parse(_ d: Data) -> [KiwiServer] {
         var s = String(decoding: d, as: UTF8.self)
         guard let a = s.firstIndex(of: "["), let b = s.lastIndex(of: "]"), a < b else { return [] }
@@ -202,8 +202,8 @@ public struct KiwiServer: Identifiable, Equatable, Sendable {
                               snr: Int(t("snr").split(separator: ",").last ?? "") ?? 0, limits: t("sdr_hw").contains("Limits"))
         }
     }
-    /// Stato attuale chiesto al ricevitore stesso.
-    /// `apps`: quanti programmi diversi dal browser il gestore accetta insieme (nil = non dichiarato).
+    /// Current status asked of the receiver itself.
+    /// `apps`: how many programs other than the browser the owner accepts at once (nil = not declared).
     public static func status(_ d: Data) -> (users: Int, max: Int, apps: Int?)? {
         var v: [String: String] = [:]
         for l in String(decoding: d, as: UTF8.self).split(whereSeparator: \.isNewline) { let p = l.split(separator: "=", maxSplits: 1); if p.count == 2 { v[String(p[0])] = String(p[1]) } }

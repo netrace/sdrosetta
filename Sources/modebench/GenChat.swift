@@ -1,8 +1,8 @@
 import Foundation
 @testable import ModeCore
 
-/// Trasmettitore di prova per MFSK, DominoEX e THOR. I toni sono stati confrontati con quelli che escono dalle classi di fldigi:
-/// `modebench --toni MODO "TESTO"` li stampa.
+/// Test transmitter for MFSK, DominoEX and THOR. The tones were compared with those produced by fldigi's classes:
+/// `modebench --toni MODE "TEXT"` prints them.
 struct ChatTx {
     let bps: Int, depth: Int, ifk: Bool
     private var shift = 0, bits: [Int] = [], sent: [[Int]] = [], prev = 0
@@ -13,7 +13,7 @@ struct ChatTx {
         if ifk { prev = (prev + 2 + v) % 18; tones.append(prev) }
         else { var t = v, k = v >> 1; while k > 0 { t ^= k; k >>= 1 }; tones.append(t) }
     }
-    /// Un bit nel codice K=7, poi nell'intercalatore: il bit i di ogni gruppo esce i·depth simboli dopo.
+    /// One bit into the K=7 code, then into the interleaver: bit i of each group comes out i·depth symbols later.
     mutating func bit(_ b: Int) {
         shift = (shift << 1 | b) & 127
         for p in [0x6d, 0x4f] { bits.append((shift & p).nonzeroBitCount & 1) }
@@ -51,7 +51,7 @@ struct ChatTx {
         return x.tones
     }
     static func make(_ m: String, _ t: String, second: String = "") -> [Int] { m.hasPrefix("MFSK") ? mfsk(m, t) : m.hasPrefix("THOR") ? thor(t, second: second) : domino(t, second: second) }
-    /// Velocità e passo.
+    /// Speed and spacing.
     static func rate(_ m: String) -> (baud: Double, spacing: Double, tones: Int) {
         if let p = ToneReader.plan(m) { return (p.baud, p.spacing, p.tones) }
         let s = Mfsk.speeds.first { m.hasSuffix(" " + $0.2) }!; return (s.0, s.1, 18)

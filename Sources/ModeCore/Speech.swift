@@ -2,29 +2,29 @@ import AVFoundation
 import NaturalLanguage
 import Speech
 
-/// Un pezzo di parlato trascritto. `sure` è la fiducia del modello, parola per parola.
+/// A transcribed piece of speech. `sure` is the model's confidence, word by word.
 public struct SpokenLine: Identifiable, Sendable {
     public struct Word: Sendable { public let text: String, sure: Double }
     public let id: Int, start: Double, language: String, words: [Word]
-    public let calls: [String: Int]      // nominativi sentiti e quante volte, da tutte le versioni
+    public let calls: [String: Int]      // callsigns heard and how many times, from all the versions
     public var text: String { words.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-/// Trascrive la voce con i modelli di macOS già presenti sul Mac: l'audio non esce da qui.
-/// `add` e `reset` vanno chiamati sempre dalla stessa coda; `onLine` arriva da un'altra.
+/// Transcribes voice with the macOS models already on the Mac: the audio never leaves it.
+/// `add` and `reset` must always be called from the same queue; `onLine` arrives from another.
 public final class SpeechWriter {
     public static let languages = [("it_IT", "Italiano"), ("en_GB", "Inglese"), ("fr_FR", "Francese"), ("es_ES", "Spagnolo"), ("de_DE", "Tedesco")]
     public var onLine: ((SpokenLine) -> Void)?
-    /// Vuoto = spento. Con più lingue si sceglie da soli, pezzo per pezzo.
+    /// Empty = off. With several languages the choice is automatic, piece by piece.
     public var locales: [String] = [] { didSet { if locales.isEmpty { buf = []; talking = false } } }
-    private var buf: [Float] = [], base = 0, rate = 0.0          // `base` = posizione assoluta di buf[0]
+    private var buf: [Float] = [], base = 0, rate = 0.0          // `base` = absolute position of buf[0]
     private var talking = false, id = 0, generation = 0, lastTask: Task<Void, Never>?
     private let lock = NSLock()
     private var liveGeneration = 0
 
     public init() {}
     public static var supported: Bool { if #available(macOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
-    /// Lingue già scaricate da macOS, le sole che si usano.
+    /// Languages already downloaded by macOS, the only ones used.
     public static func installed() async -> [String] {
         guard #available(macOS 26, *), SpeechTranscriber.isAvailable else { return [] }
         let have = Set(await SpeechTranscriber.installedLocales.map { $0.identifier })
@@ -35,7 +35,7 @@ public final class SpeechWriter {
         buf = []; base = 0; talking = false; generation += 1
         lock.lock(); liveGeneration = generation; lock.unlock()
     }
-    /// `voice`: in questo momento il rilevatore sente parlare.
+    /// `voice`: at this moment the detector hears speech.
     public func add(_ x: [Float], _ r: Double, voice: Bool) {
         guard !locales.isEmpty else { return }
         if r != rate { reset(); rate = r }
@@ -44,14 +44,14 @@ public final class SpeechWriter {
             talking = true
             if buf.count >= Int(20 * r) { cut(at: pause()) }
         } else if talking { finish() }
-        else if buf.count > Int(19 * r) { drop(buf.count - Int(18 * r)) }   // il riconoscimento arriva dopo 10-15 secondi: si tiene l'inizio
+        else if buf.count > Int(19 * r) { drop(buf.count - Int(18 * r)) }   // recognition arrives after 10-15 seconds: the beginning is kept
     }
     public func finish() { if talking { talking = false; cut(at: buf.count) } }
-    /// Attende le trascrizioni in corso (per i test).
+    /// Waits for the transcriptions in progress (for the tests).
     public func wait() async { await lastTask?.value }
 
     private func drop(_ n: Int) { buf.removeFirst(n); base += n }
-    /// Il punto più silenzioso nella seconda metà: così non si spezzano le parole.
+    /// The quietest point in the second half: this way words are not split.
     private func pause() -> Int {
         let f = Int(rate / 50), n = buf.count / f, e = (0..<n).map { k in buf[k * f..<(k + 1) * f].reduce(Float(0)) { $0 + $1 * $1 } }
         var best = (Float.infinity, n)
@@ -81,20 +81,20 @@ public final class SpeechWriter {
         guard !all.isEmpty else { return nil }
         var pick = all[0]
         if all.count > 1 {
-            // le fiducie di modelli diversi non si confrontano; la lingua si riconosce dalle parole di tutte le versioni insieme
+            // confidences of different models are not comparable; the language is recognised from the words of all the versions together
             let rec = NLLanguageRecognizer()
             rec.languageConstraints = all.map { NLLanguage(String($0.0.prefix(2))) }
             rec.processString(all.map { $0.1.map(\.text).joined() }.joined(separator: " "))
             if let d = rec.dominantLanguage, let a = all.first(where: { $0.0.hasPrefix(d.rawValue) }) { pick = a }
         }
         let w = pick.1
-        // su rumore e segnali il modello inventa con fiducia quasi nulla
+        // on noise and signals the model makes things up with almost no confidence
         let c = w.filter { $0.text != " " }.map(\.sure)
         guard !c.isEmpty, c.reduce(0, +) / Double(c.count) > 0.15 else { return nil }
-        // una lingua che non c'è esce come sillabe a caso, spesso in altri alfabeti
+        // a language that is not there comes out as random syllables, often in other alphabets
         let letters = w.map(\.text).joined().unicodeScalars.filter { $0.properties.isAlphabetic }, latin = letters.filter { $0.value < 0x250 }.count
         if ["it", "en", "fr", "de", "es", "pt"].contains(where: { pick.0.hasPrefix($0) }), latin < 4 || latin * 10 < letters.count * 9 { return nil }
-        // un nominativo dettato a volte riesce meglio in una lingua che nell'altra: si guardano tutte
+        // a dictated callsign sometimes comes out better in one language than in the other: all are examined
         var calls: [String: Int] = [:]
         for v in all { for (k, n) in Dictionary(SpokenCalls.find(v.1.map(\.text).joined()).map { ($0, 1) }, uniquingKeysWith: +) { calls[k] = max(calls[k] ?? 0, n) } }
         calls = calls.filter { c in !calls.keys.contains { $0 != c.key && $0.hasPrefix(c.key) } }

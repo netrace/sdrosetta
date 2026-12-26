@@ -2,7 +2,7 @@ import Foundation
 @testable import ModeCore
 import CWCore
 
-/// Voce digitale: `--freedv VOCE.wav [--modo "FreeDV 700D"] [--db 20,5,0] [--uscita CARTELLA]`. Codec2 trasmette, il riconoscitore intero riceve.
+/// Digital voice: `--freedv VOICE.wav [--modo "FreeDV 700D"] [--db 20,5,0] [--uscita FOLDER]`. Codec2 transmits, the whole recogniser receives.
 func freeDvWave(_ mode: String, _ speech: [Float], call: String) -> [Float]? {
     typealias P = UnsafeMutableRawPointer
     guard let a = Codec2.api, let c = FreeDvReader.codes[mode], let d = a.open(c),
@@ -30,7 +30,7 @@ func freeDvBench() {
     Codec2.lock.lock(); let waves = Dictionary(uniqueKeysWithValues: modes.map { ($0, freeDvWave($0, y, call: "IK4MRT")!) }); Codec2.lock.unlock()
     DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
         let (m, db) = jobs[i]; var r = RNG(s: UInt64(i + 7)); let w = waves[m]!, shift = Double(r.i(400)) - 200
-        // spostata di `shift` Hz come una sintonia a orecchio
+        // shifted by `shift` Hz like tuning by ear
         var z = w; let h = 63; for k in w.indices where k >= h && k + h < w.count { var im: Float = 0; for j in stride(from: 1, through: h, by: 2) { im += Float(2 / (.pi * Double(j)) * (0.54 + 0.46 * cos(.pi * Double(j) / 63))) * (w[k - j] - w[k + j]) }; let t = 2 * Double.pi * shift * Double(k) / 8000; z[k] = w[k] * Float(cos(t)) - im * Float(sin(t)) }
         let x = channel(z, pre: 3, total: Double(z.count) / 8000 + 6, Chan(snr: db, fade: args.contains("--fading"), filter: nil), &r)
         let peak = 0.5 / max(1e-6, x.map(abs).max()!)

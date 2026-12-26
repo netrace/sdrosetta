@@ -1,13 +1,13 @@
 import Foundation
 
-/// Ampiezza di toni ogni 25 Hz, ogni 1,25 ms, con finestre di 10 e di 5 ms: serve a tutti i modi FSK a pacchetti, che vanno cercati su tutta la banda.
+/// Amplitude of tones every 25 Hz, every 1.25 ms, with windows of 10 and 5 ms: used by all the packet FSK modes, which must be searched across the whole band.
 final class ToneBank {
-    static let low = 250, step = 25, count = 120, hop = 10          // da 250 a 3225 Hz
-    static let keep = 1000                                          // passi tenuti dal giro prima
+    static let low = 250, step = 25, count = 120, hop = 10          // from 250 to 3225 Hz
+    static let keep = 1000                                          // steps kept from the previous round
     private var tail = [Float](repeating: 0, count: 80), at = 0
     private static let table: [C] = (0..<320).map { let a = -2 * Double.pi * Double($0) / 320; return C(re: Float(cos(a)), im: Float(sin(a))) }
     private(set) var slow = [[Float]](repeating: [], count: count), fast = [[Float]](repeating: [], count: count)
-    private(set) var base = 0                                       // passo assoluto del primo elemento
+    private(set) var base = 0                                       // absolute step of the first element
     var end: Int { base + slow[0].count }
 
     func push(_ x: [Float]) {
@@ -31,11 +31,11 @@ final class ToneBank {
     static func hz(_ t: Int) -> Double { Double(low + t * step) }
 }
 
-/// PACTOR-1 in ascolto: pacchetti da 0,96 s (96 bit a 100 baud o 192 a 200) ogni 1,25 s, scarto 200 Hz, CRC-16.
-/// Fonte: ARRL, «PACTOR» (specifica del protocollo); tabella di Huffman confrontata con hf di T. Sailer (hfkernel/fsk/pactor.c).
+/// PACTOR-1 listening: 0.96 s packets (96 bits at 100 baud or 192 at 200) every 1.25 s, 200 Hz shift, CRC-16.
+/// Source: ARRL, "PACTOR" (protocol specification); Huffman table compared with T. Sailer's hf (hfkernel/fsk/pactor.c).
 final class PactorReader {
     static let mode = "PACTOR-1"
-    /// Lunghezza e codice (il primo bit trasmesso è il meno pesante) di ogni carattere.
+    /// Length and code (the first bit sent is the least significant) of each character.
     static let huffman: [(len: Int, code: Int)] = """
         15:31cf 15:51cf 15:11cf 15:61cf 15:21cf 15:41cf 15:1cf 15:7f0f 15:3f0f 15:5f0f 6:2c 15:1f0f 15:6f0f 6:c 15:2f0f 15:4f0f
         15:770f 15:370f 15:570f 15:170f 15:670f 15:270f 15:470f 15:70f 15:7b0f 15:3b0f 15:71cf 15:5b0f 10:263 15:1b0f 15:f0f 15:7f63
@@ -52,7 +52,7 @@ final class PactorReader {
 
     struct Packet { let step: Int, tone: Int, baud: Int, data: [UInt8], status: UInt8, breakIn: Bool, power: Float; var sure = false }
 
-    /// Dati → codici di carattere. Nullo: compressione che non si conosce.
+    /// Data → character codes. Nil: unknown compression.
     static func unpack(_ d: [UInt8], _ status: UInt8) -> [Int]? {
         switch status & 0x0C {
         case 0: return d.filter { $0 != 0x1E }.map(Int.init)
@@ -68,13 +68,13 @@ final class PactorReader {
     }
     static func show(_ c: [Int]) -> String { String(c.compactMap { c -> Character? in c == 13 || c == 0 || c == 7 ? nil : c == 10 ? "\n" : c >= 32 && c < 127 ? Character(UnicodeScalar(UInt8(c))) : accents[c] ?? "·" }) }
 
-    // MARK: ricerca
+    // MARK: search
     private var from = 80, packets: [Packet] = [], sessions: [Session] = [], ids = 7_500_000, calls: [(String, Double)] = []
     private struct Session {
         let id: Int, start: Double; var tone: Double, last: Double, count = -1, codes: [Int] = [], prev: [Int] = [], from: String? = nil, to: String? = nil, baud = 100, odd = false, fresh = true
     }
 
-    /// `now` = istante della fine dell'audio dato al banco.
+    /// `now` = time of the end of the audio given to the bank.
     func push(_ b: ToneBank, now: Double) -> (hits: [Hit], reads: [Reading]) {
         let time = { (s: Int) in now - Double(b.end - s) * 0.00125 }
         var found: [Packet] = [], called: [(step: Int, tone: Int, to: String)] = []; let lock = NSLock()
@@ -84,7 +84,7 @@ final class PactorReader {
             let lo = b.slow[t], hi = b.slow[t + 8], lo2 = b.fast[t], hi2 = b.fast[t + 8]; var mine: [Packet] = [], ring: [(Int, Int, String)] = []
             for s in first..<end {
                 let o = s - b.base
-                // i primi bit alternano: 0x55 dritto o rovesciato, oppure CS3 di chi prende la parola
+                // the first bits alternate: 0x55 straight or inverted, or the CS3 of whoever takes over
                 for baud in [100, 200] {
                     let gap = baud == 100 ? 8 : 4, x = baud == 100 ? lo : lo2, y = baud == 100 ? hi : hi2
                     let bit = { (k: Int) -> Bool in y[o + k * gap] > x[o + k * gap] }
@@ -103,7 +103,7 @@ final class PactorReader {
             }
             lock.lock(); found += mine; called += ring; lock.unlock()
         }
-        // lo stesso pacchetto si legge da più istanti e, se è forte, anche da toni lontani: vale il più intenso
+        // the same packet can be read from several instants and, if strong, also from distant tones: the most intense counts
         var new: [Packet] = []
         for g in Self.groups(found, { ($0.step, $0.tone) }, same: { $0.data == $1.data && $0.status == $1.status && $0.baud == $1.baud }) {
             let q = g.max { $0.power < $1.power }!, tone = q.tone
@@ -112,19 +112,19 @@ final class PactorReader {
         var hits: [Hit] = [], reads: [Reading] = []
         for g in Self.groups(called, { ($0.step, $0.tone) }, same: { $0.to == $1.to }) {
             let q = g[g.count / 2], at = time(q.step), f = ToneBank.hz(q.tone) + 100; hits.append(hit(f))
-            guard !calls.contains(where: { $0.0 == q.to && at - $0.1 < 30 }) else { continue }     // la chiamata si ripete a ogni giro
+            guard !calls.contains(where: { $0.0 == q.to && at - $0.1 < 30 }) else { continue }     // the call repeats at every round
             calls.append((q.to, at)); calls.removeAll { at - $0.1 > 120 }; ids += 1
             var r = Reading(id: ids, mode: Self.mode, start: at, freq: f, snr: nil, text: q.to, from: nil, to: q.to, grid: nil); r.detail = "chiamata"; reads.append(r)
         }
         packets += new; packets.sort { $0.step < $1.step }
-        // il CRC da 16 bit ogni tanto torna per caso, e qui si prova ovunque: ne servono due al passo giusto sulla stessa frequenza
+        // the 16-bit CRC matches by chance now and then, and here it is tried everywhere: two are needed, correctly spaced, on the same frequency
         for i in packets.indices where !packets[i].sure {
             packets[i].sure = packets.indices.contains { j in
                 let a = packets[i], c = packets[j], d = abs(a.step - c.step)
-                // stesso formato e stessa velocità; contatore uguale solo se è la stessa cosa ripetuta
+                // same format and same speed; same counter only if it is the same thing repeated
                 guard a.status & 0x3C == c.status & 0x3C, a.baud == c.baud, a.status & 3 != c.status & 3 || a.data == c.data else { return false }
                 guard j != i, abs(packets[i].tone - packets[j].tone) <= 1, d > 700, d < 10_500 else { return false }
-                return [1000, 1120, 768].contains { c in let r = d % c; return min(r, c - r) <= 6 }      // corto, lungo, FEC
+                return [1000, 1120, 768].contains { c in let r = d % c; return min(r, c - r) <= 6 }      // short, long, FEC
             }
         }
         for p in packets where p.sure { let t = time(p.step); if take(p, t) { hits.append(hit(ToneBank.hz(p.tone) + 100)) } }
@@ -142,7 +142,7 @@ final class PactorReader {
     private func hit(_ f: Double) -> Hit { Hit(mode: Self.mode, lo: f - 150, hi: f + 150, certainty: .verified, score: 2, detail: "pacchetti letti, CRC corretto") }
 
     private var used = Set<Int>()
-    /// Mette il pacchetto nella sua conversazione; falso se già visto.
+    /// Puts the packet in its conversation; false if already seen.
     private func take(_ p: Packet, _ t: Double) -> Bool {
         let key = p.step * 128 + p.tone; guard used.insert(key).inserted else { return false }
         if used.count > 500 { used = Set(used.sorted().suffix(200)) }
@@ -151,7 +151,7 @@ final class PactorReader {
         if let k = sessions.firstIndex(where: { abs($0.tone - f) <= 40 }) { i = k } else { ids += 1; sessions.append(Session(id: ids, start: t, tone: f, last: t)); i = sessions.count - 1 }
         sessions[i].last = max(t, sessions[i].last); sessions[i].baud = p.baud; sessions[i].fresh = true
         if p.status & 0x80 != 0 {
-            // fine del collegamento: nominativo alla rovescia, a 200 baud con ogni bit raddoppiato
+            // end of the link: callsign backwards, at 200 baud with each bit doubled
             var b = p.data; if p.baud == 200 { b = stride(from: 0, to: b.count - 1, by: 2).map { k in (0..<8).reduce(UInt8(0)) { v, j in v | ((UInt16(p.data[k + 1]) << 8 | UInt16(p.data[k])) >> UInt16(2 * j) & 1 == 1 ? 1 << UInt8(j) : 0) } } }
             let c = String(b.reversed().compactMap { $0 >= 47 && $0 < 91 ? Character(UnicodeScalar($0)) : nil }).drop { $0 == "U" && b.last == 0x55 }
             if SpokenCalls.valid(String(c)), sessions[i].from == nil { sessions[i].from = String(c) }
@@ -161,12 +161,12 @@ final class PactorReader {
         sessions[i].odd = false
         let n = Int(p.status & 3)
         if n == sessions[i].count, !p.breakIn || sessions[i].prev == c {
-            // ripetizione; può portare di più se è cambiata la velocità
+            // repetition; it may carry more if the speed has changed
             let old = sessions[i].prev; if c.count > old.count, Array(c.prefix(old.count)) == old { sessions[i].codes += c[old.count...]; sessions[i].prev = c }
             return true
         }
         if p.breakIn, sessions[i].codes.last.map({ $0 != 10 && $0 != 13 }) ?? false { sessions[i].codes.append(10) }
-        // il primo pacchetto di chi chiama: livello, il suo nominativo, a capo
+        // the caller's first packet: level, its callsign, new line
         if sessions[i].codes.isEmpty, let cr = c.firstIndex(of: 13), cr > 3 {
             let w = Self.show(Array(c[1..<cr])); if let q = c.first, q >= 48, q < 58, SpokenCalls.valid(w) { sessions[i].from = w }
         }
@@ -177,11 +177,11 @@ final class PactorReader {
         return true
     }
 
-    /// `n` ottetti con il CRC, dritti o rovesciati; prima con le ampiezze così come sono, poi alla pari se un tono è attenuato.
+    /// `n` octets with the CRC, straight or inverted; first with the amplitudes as they are, then levelled if one tone is attenuated.
     private static func packet(_ x: [Float], _ y: [Float], _ o: Int, _ gap: Int, _ n: Int) -> ([UInt8], UInt8, Float)? {
         var a: Float = 0, b: Float = 0; var weak: Float = 0
         for i in 0..<n * 8 { let k = o + i * gap; if y[k] > x[k] { b += y[k]; weak += x[k] } else { a += x[k]; weak += y[k] } }
-        // nel rumore i due toni si dividono l'energia: (forte − debole)/(somma) = 0,41
+        // in noise the two tones share the energy: (strong − weak)/(sum) = 0.41
         guard a + b - weak > 0.5 * (a + b + weak) else { return nil }
         for g in a > 0 && b > 0 ? [Float(1), sqrt(a / b)] : [] {
             var d = [UInt8](repeating: 0, count: n); for i in 0..<n * 8 where y[o + i * gap] * g > x[o + i * gap] { d[i >> 3] |= 1 << UInt8(i & 7) }
@@ -192,7 +192,7 @@ final class PactorReader {
         }
         return nil
     }
-    /// Chiamata: nominativo in 8 ottetti a 100 baud e di nuovo i primi 6 a 200 baud. Valgono solo se dicono la stessa cosa.
+    /// Call: callsign in 8 octets at 100 baud and the first 6 again at 200 baud. They count only if they say the same thing.
     private static func call(_ x: [Float], _ y: [Float], _ x2: [Float], _ y2: [Float], _ o: Int, _ high: Bool) -> String? {
         let byte = { (k: Int) -> UInt8 in (0..<8).reduce(UInt8(0)) { v, j in let p = o + 64 + (k * 8 + j) * 8; return (y[p] > x[p]) == high ? v | 1 << UInt8(j) : v } }
         var c = [UInt8](); let up = { (v: UInt8) in v >= 65 && v <= 90 || v >= 47 && v <= 57 }
@@ -211,7 +211,7 @@ final class PactorReader {
     }
 }
 
-/// I modi FSK a pacchetti, sempre in ascolto sullo stesso banco di toni.
+/// The packet FSK modes, always listening on the same tone bank.
 final class ArqReaders {
     private let bank = ToneBank(), pactor = PactorReader(), sitor = SitorAReader()
     func push(_ x: [Float], now: Double) -> (hits: [Hit], reads: [Reading]) {

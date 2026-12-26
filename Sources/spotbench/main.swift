@@ -1,7 +1,7 @@
 import Foundation
 import SpotCore
 
-// Banco di prova dell'invio: server finti su localhost e orologio simulato. Non esce mai dalla macchina.
+// Test bench for reporting: fake servers on localhost and a simulated clock. It never leaves the machine.
 var bad = 0, total = 0
 func check(_ what: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") { total += 1; if !ok { bad += 1 }; print(ok ? "ok      " : "SBAGLIATO", what, ok ? "" : detail()) }
 func same<T: Equatable>(_ what: String, _ a: T, _ b: T) { check(what, a == b, "\n   avuto  \(a)\n   atteso \(b)") }
@@ -17,7 +17,7 @@ func setup(psk: Bool = true, wspr: Bool = false) -> SpotSettings { var s = SpotS
 func heard(_ call: String, _ c: Clock, grid: String? = "JN45", hz: Int = 14_075_500, mode: String = "FT8", snr: Int? = -10, ago: Double = 0, proof: Spot.Proof = .crc, origin: Spot.Origin = .own) -> Spot {
     Spot(call: call, grid: grid, hz: hz, mode: mode, snr: snr, time: c.date.addingTimeInterval(-ago), proof: proof, origin: origin)
 }
-/// Fa scorrere il tempo a passi di 5 secondi e raccoglie i datagrammi con l'ora di arrivo.
+/// Advances time in 5-second steps and collects the datagrams with their arrival time.
 func run(_ s: SpotSender, _ c: Clock, _ f: FakePsk, _ seconds: Double, each: ((Double) -> Void)? = nil) -> [(at: Double, data: Data)] {
     var out: [(Double, Data)] = []; let end = c.t + seconds
     while c.t < end {
@@ -44,7 +44,7 @@ do {
         99 92 00 20  04 4E 31 44 51  06 46 4E 34 32 68 6E  0D 48 6F 6D 65 62 72 65 77 20 76 35 2E 36  00 00
         99 93 00 2C  04 4E 31 44 51  00 D6 B3 27  03 50 53 4C  01  47 95 32 54  06 4B 42 31 4D 42 58  00 D6 B4 CB  03 50 53 4C  01  47 95 32 68  00 00
         """))
-    // modelli pubblicati: ricevitore con antenna, avvistamento con locatore; il terzo è il modello con SNR senza la riga dell'iMD e con frequenza di 5 byte
+    // published templates: receiver with antenna, spot with locator; the third is the template with SNR without the iMD line and with a 5-byte frequency
     var ant = me; ant.antenna = "Dipolo"
     let g = PskPacket.Layout(id: 0x9993, snr: false, grid: true, wide: false), full = PskPacket.Layout(id: 0x9994, snr: true, grid: true, wide: true)
     let s = Spot(call: "DL1ABC", grid: "JO62", hz: 10_489_540_000, mode: "FT8", snr: -21, time: Date(timeIntervalSince1970: 1200960105), proof: .crc, origin: .own)
@@ -85,7 +85,7 @@ do {
 print("— raggruppamento, doppioni, intervalli: quattro ore simulate")
 do {
     let c = Clock(), f = FakePsk(), s = SpotSender(environment: world(c, psk: f.port), software: "Banco 1", automatic: false), r = Reader(); s.configure(setup())
-    // 12 stazioni a ogni turno di 15 secondi; una cambia banda ogni mezz'ora
+    // 12 stations at every 15-second slot; one changes band every half hour
     let got = run(s, c, f, 4 * 3600) { t in
         guard Int(t) % 15 == 0 else { return }
         for i in 0..<12 { s.hear(heard("DL\(i % 10)A\(i < 10 ? "A" : "B")", c)) }
@@ -128,7 +128,7 @@ do {
     _ = run(s, c, f, 3000) { _ in if seen.n > tries.count { tries.append(c.t - start) } }
     check("riprova con calma: dopo \(tries.map { Int($0) }) s", tries.count == 4 && zip(zip(tries.dropFirst(), tries), [300.0, 600, 1200]).allSatisfy { $0.0 - $0.1 >= $1 && $0.0 - $0.1 < $1 + 60 })
     check("lo dice e tiene la coda", s.status.pskReporter.problem != nil && s.status.pskReporter.waiting == 1, "\(s.status)")
-    do {    // la porta 0 è rifiutata dal sistema, senza mandare nulla
+    do {    // port 0 is refused by the system, without sending anything
         let c = Clock(), s = SpotSender(environment: world(c, psk: 0), software: "Banco 1", automatic: false); s.configure(setup())
         s.hear(heard("DL1ABC", c)); _ = run(s, c, f, 400); let x = s.status.pskReporter
         check("anche se fallisce il socket", x.waiting == 1 && x.sent == 0 && x.problem?.hasPrefix("Invio non riuscito") == true, "\(x)")

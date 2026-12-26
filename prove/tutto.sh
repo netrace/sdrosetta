@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Prove complete, circa due minuti: tabella sintetica, trappole, registrazioni vere a confronto con prove/atteso.txt.
-# Con --accetta la situazione attuale diventa quella attesa.
+# Full tests, about two minutes: synthetic table, traps, real recordings compared with prove/atteso.txt.
+# With --accetta the current situation becomes the expected one.
 cd "${0:A:h}/.."; [[ -x .build/release/modebench ]] || ./mb.sh
 T=$(mktemp -d); B=.build/release/modebench
-# le registrazioni vere non stanno nel repository: contengono voci e trasmissioni di altri
+# the real recordings are not in the repository: they contain voices and transmissions of others
 R=(registrazioni-vere/*.wav(N)); V=(); for f in prove/voci/*.wav(N); do V+=(--voice $f); done
 $B --seeds 1 --base 900 > $T/tab & $B --traps --seeds 2 --base 40 $V > $T/trap & wait
 (( $#R )) && print -l $R | tr '\n' '\0' | xargs -0 -P 6 -n 1 sh prove/riga.sh | sort > $T/reg

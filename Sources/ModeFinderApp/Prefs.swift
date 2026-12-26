@@ -1,27 +1,27 @@
 import SwiftUI
 import ModeCore
 
-/// Scelte del setup. Ogni valore si salva appena cambia, con la chiave scritta accanto.
+/// Setup choices. Each value is saved as soon as it changes, with the key written next to it.
 final class Prefs: ObservableObject {
     static let shared = Prefs()
     enum Look: String, CaseIterable, Identifiable { case auto, light, dark; var id: String { rawValue } }
     private static let d = UserDefaults.standard
     private func put(_ v: Any, _ k: String) { Self.d.set(v, forKey: k) }
 
-    // stazione: resta ciò che l'utente ha scritto, anche a metà; chi lo usa lo controlla
+    // station: what the user typed stays, even half done; whoever uses it checks it
     @Published var call: String { didSet { put(call, "stationCall") } }
     @Published var grid: String { didSet { put(grid, "stationGrid") } }
     @Published var rig: String { didSet { put(rig, "stationRig") } }
     @Published var antenna: String { didSet { put(antenna, "stationAntenna") } }
-    // invio dei nominativi: spento di partenza
+    // callsign reporting: off by default
     @Published var spotOn: Bool { didSet { put(spotOn, "spotOn") } }
     @Published var spotPsk: Bool { didSet { put(spotPsk, "spotPskReporter") } }
     @Published var spotWspr: Bool { didSet { put(spotWspr, "spotWsprnet") } }
-    // aspetto
+    // appearance
     @Published var language: Lang { didSet { put(language.rawValue, "language"); useLanguage() } }
     @Published var look: Look { didSet { put(look.rawValue, "appearance"); useLook() } }
     @Published var clipsMax: Int { didSet { put(clipsMax, "clipsMaxMB") } }
-    // disposizione della finestra
+    // window layout
     @Published var fallHeight: Double { didSet { put(fallHeight, "paneWaterfall") } }
     @Published var sideWidth: Double { didSet { put(sideWidth, "paneSidebar") } }
     @Published var bookWidth: Double { didSet { put(bookWidth, "paneStations") } }
@@ -39,7 +39,7 @@ final class Prefs: ObservableObject {
         showBook = d.object(forKey: "showStations") as? Bool ?? true
         useLanguage()
     }
-    /// I menu e i pannelli di macOS seguono la lingua dal prossimo avvio.
+    /// macOS menus and panels follow the language from the next launch.
     private func useLanguage() { Lang.now = language; put([language.rawValue], "AppleLanguages") }
     func useLook() {
         NSApp?.appearance = switch look { case .auto: nil; case .light: NSAppearance(named: .aqua); case .dark: NSAppearance(named: .darkAqua) }
@@ -47,12 +47,12 @@ final class Prefs: ObservableObject {
 
     var callCheck: Check { Check.call(Check.tidyCall(call)) }
     var gridCheck: Check { Check.grid(Check.tidyGrid(grid)) }
-    /// Nominativo e locatore solo se scritti bene.
+    /// Callsign and locator only if well formed.
     var goodCall: String? { callCheck == .good ? Check.tidyCall(call) : nil }
     var goodGrid: String? { gridCheck == .good ? Check.tidyGrid(grid) : nil }
 }
 
-/// Esito del controllo mentre si scrive: `partial` = fin qui va bene, ma non è finito.
+/// Result of the check while typing: `partial` = fine so far, but not finished.
 enum Check: Equatable {
     case empty, partial, good, bad
 
@@ -61,7 +61,7 @@ enum Check: Equatable {
         let p = s.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard s.count <= 16, p.count <= 3, p.allSatisfy({ fits($0, "^[A-Z0-9]{0,10}$") }) else { return .bad }
         if p.allSatisfy({ !$0.isEmpty }), p.contains(where: { fits($0, "^(3DA|[0-9]?[A-Z]{1,2}|[A-Z][0-9])[0-9]{1,4}[A-Z]{1,6}$") }) { return .good }
-        // l'inizio di un nominativo possibile: prefisso, poi la cifra di zona, poi le lettere
+        // the beginning of a possible callsign: prefix, then the zone digit, then the letters
         return fits(p.last!, "^(3DA?|[0-9]?[A-Z]{0,2}|[A-Z][0-9])[0-9]{0,4}[A-Z]{0,6}$") ? .partial : .bad
     }
     static func grid(_ s: String) -> Check {
@@ -73,15 +73,15 @@ enum Check: Equatable {
     }
     private static func fits(_ s: String, _ r: String) -> Bool { s.range(of: r, options: .regularExpression) != nil }
     static func tidyCall(_ s: String) -> String { s.uppercased().filter { !$0.isWhitespace } }
-    /// JN45ab: maiuscole le prime due lettere, minuscole le seconde.
+    /// JN45ab: first two letters in capitals, second two in lower case.
     static func tidyGrid(_ s: String) -> String {
         String(s.uppercased().filter { !$0.isWhitespace }.enumerated().map { i, c in i == 4 || i == 5 ? Character(c.lowercased()) : c })
     }
 }
 
-/// Distanze fra locatori.
+/// Distances between locators.
 enum Locator {
-    /// Centro del riquadro: latitudine e longitudine in gradi.
+    /// Centre of the square: latitude and longitude in degrees.
     static func center(_ g: String) -> (lat: Double, lon: Double)? {
         guard Check.grid(g) == .good else { return nil }
         let v = g.uppercased().unicodeScalars.map { Double($0.value) }, a = 65.0, z = 48.0
@@ -97,7 +97,7 @@ enum Locator {
     }
 }
 
-/// Colori leggibili sia sul chiaro sia sullo scuro.
+/// Colours readable on both light and dark.
 extension Color {
     private static func pair(_ light: NSColor, _ dark: NSColor) -> Color {
         Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })

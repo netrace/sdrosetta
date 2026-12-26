@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un lettore che segue un segnale e ne accumula il testo.
+/// A reader that follows a signal and accumulates its text.
 protocol LiveText: AnyObject {
     var mode: String { get }
     var band: (Double, Double) { get }
@@ -9,14 +9,14 @@ protocol LiveText: AnyObject {
 }
 extension OliviaReader: LiveText {}
 
-/// Modi il cui testo cresce in una sola voce, invece che un messaggio per riga.
+/// Modes whose text grows in a single entry, instead of one message per row.
 public enum Streamed {
     static let families = ["Olivia", "Contestia", "MFSK", "THOR", "DominoEX", "MT63", "Throb", "PSK63R", "PSK125R", "PSK250R", "PSK500R", "PSK63F", "MIL-188-110A", "PACTOR", "SITOR-A", "FreeDV"]
     public static func has(_ m: String) -> Bool { families.contains { m.hasPrefix($0) } }
-    /// Modo ADIF di una famiglia.
+    /// ADIF mode of a family.
     public static func adif(_ m: String) -> String { m.hasPrefix("FreeDV") ? "DIGITALVOICE" : m.hasPrefix("Olivia") ? "OLIVIA" : m.hasPrefix("Contestia") ? "CONTESTI" : m.hasPrefix("DominoEX") ? "DOMINO" : m.hasPrefix("THOR") ? "THOR" : m.hasPrefix("MT63") ? "MT63" : m.hasPrefix("Throb") ? "THRB" : m.hasPrefix("PSK") ? "PSK" : m.hasPrefix("PACTOR") ? "PAC" : m.hasPrefix("SITOR") ? "TOR" : "MFSK" }
-    /// Chi trasmette, dall'ultimo «DE nominativo».
-    /// Con `twice` il nominativo deve comparire almeno due volte: senza correzione d'errore una lettera sbagliata ne fa un altro, valido ma falso.
+    /// Who is transmitting, from the last "DE callsign".
+    /// With `twice` the callsign must appear at least twice: without error correction one wrong letter makes another, valid but false.
     static func sender(_ t: String, twice: Bool = false) -> String? {
         let w = t.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "/" }).map(String.init)
         return w.indices.dropFirst().last { i in w[i - 1] == "DE" && SpokenCalls.valid(w[i]) && (!twice || w.filter { $0 == w[i] }.count > 1) }.map { w[$0] }
@@ -24,11 +24,11 @@ public enum Streamed {
     static func clean(_ c: Int) -> String { c == 13 ? "" : c == 10 ? "\n" : c >= 32 && c < 127 || c > 160 && c < 256 ? String(UnicodeScalar(UInt32(c))!) : "" }
 }
 
-/// Codice convoluzionale (K=7) letto a pezzi: si ridecodifica un po' di passato e si tengono i bit lontani dalla fine.
+/// Convolutional code (K=7) read in pieces: a bit of the past is decoded again and the bits far from the end are kept.
 struct ConvStream {
     private var s: [Float] = [], begun = false
     init() {}
-    /// Nuovi bit certi e bontà del tratto; con `end` escono tutti.
+    /// New certain bits and quality of the stretch; with `end` all of them come out.
     mutating func push(_ x: [Float], end: Bool = false) -> (bits: [UInt8], fit: Float) {
         s += x; let head = begun ? 80 : 0, tail = end ? 0 : 50
         guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1) }
@@ -37,7 +37,7 @@ struct ConvStream {
         return (out, v.fit)
     }
 }
-/// Bit → lettere con l'alfabeto MFSK: un codice finisce quando dopo due zeri arriva un uno.
+/// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros.
 struct MfskText {
     private var reg = 1
     mutating func push(_ bits: [UInt8], secondary: Bool = false) -> (text: String, good: Int, bad: Int) {

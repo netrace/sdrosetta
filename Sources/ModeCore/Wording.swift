@@ -1,25 +1,25 @@
 import Foundation
 
-/// Distingue il testo scritto da qualcuno da quello che un decodificatore tira fuori dal rumore.
-/// Ogni lettera porta un punteggio: quanto è più probabile dopo la precedente in un testo che fra bit a caso.
-/// Poi si dividono i tratti di testo dai tratti di spazzatura; cambiare idea costa, quindi un errore isolato non spezza il testo.
+/// Tells text written by someone from what a decoder pulls out of the noise.
+/// Each letter carries a score: how much more likely it is after the previous one in a text than among random bits.
+/// Then stretches of text are separated from stretches of garbage; changing one's mind has a cost, so an isolated error does not break the text.
 struct Wording {
-    /// Da dove viene la lettera: serve a sapere quanto spesso il caso la produce.
+    /// Where the letter comes from: used to know how often chance produces it.
     enum Alphabet { case mfsk, domino }
-    struct Glyph { var c: Int, d: Float }                        // c: codice; 256 e oltre alfabeto secondario; -1 codice inesistente
+    struct Glyph { var c: Int, d: Float }                        // c: code; 256 and above secondary alphabet; -1 non-existent code
     private var tail: [Glyph] = [], fixed = "", inText = false, last = -2, same = 0
     private let chance: [Float]
-    static let turn: Float = 8                                   // prezzo per passare da spazzatura a testo e viceversa
+    static let turn: Float = 8                                   // price for going from garbage to text and vice versa
 
     init(_ a: Alphabet) { chance = a == .mfsk ? Self.mfsk : Self.domino }
 
-    // MARK: probabilità
-    // il caso: bit alla pari per MFSK, sedici gruppi alla pari per DominoEX
+    // MARK: probability
+    // chance: equally likely bits for MFSK, sixteen equally likely groups for DominoEX
     private static let mfsk: [Float] = ((0..<512).map { c in
         let v = c < 256 ? Varicode.mfsk[c] : (288..<288 + Varicode.thor.count).contains(c) ? Varicode.thor[c - 288] : 0
         return v == 0 ? 0 : pow(2, -Float(Int.bitWidth - v.leadingZeroBitCount)) }).map { max(1e-7, $0) }
     private static let domino: [Float] = Varicode.domino.map { v in v & 0x88 == 0x88 ? 1 / 4096.0 : v & 0x80 != 0 ? 1 / 256.0 : 1 / 16.0 }
-    /// minuscole, maiuscole, cifre, spazi, segni, altro
+    /// lower case, capitals, digits, spaces, punctuation, other
     private static func kind(_ c: Int) -> Int { c >= 97 && c <= 122 ? 0 : c >= 65 && c <= 90 ? 1 : c >= 48 && c <= 57 ? 2 : c == 32 || c == 10 || c == 13 ? 3 : c > 32 && c < 127 ? 4 : 5 }
     private static let next: [[Float]] = [[0.80, 0.01, 0.01, 0.14, 0.035, 0.005], [0.10, 0.55, 0.14, 0.17, 0.035, 0.005], [0.03, 0.22, 0.35, 0.32, 0.075, 0.005],
                                           [0.36, 0.32, 0.15, 0.09, 0.075, 0.005], [0.15, 0.15, 0.15, 0.45, 0.095, 0.005], [0.30, 0.20, 0.10, 0.20, 0.10, 0.10]]
@@ -33,16 +33,16 @@ struct Wording {
         p[32] = 0.84; p[10] = 0.08; p[13] = 0.08
         return p
     }()
-    /// Punteggio di `c` dopo `b`, in logaritmi naturali.
+    /// Score of `c` after `b`, in natural logarithms.
     func score(_ c: Int, after b: Int, same: Int = 0) -> Float {
         if c < 0 { return -4 }
-        if c == 0 || c == 2 || c == 4 || c == 256 { return 0.5 }                                      // riposo, inizio e fine trasmissione
+        if c == 0 || c == 2 || c == 4 || c == 256 { return 0.5 }                                      // idle, start and end of transmission
         if c > 255 { return log((b > 255 ? 0.5 : 0.004) / 95 / chance[c]) }
-        if c == b, same > 1 { return -1.5 }                                                           // file di segni uguali: riposo, o un disturbo regolare
+        if c == b, same > 1 { return -1.5 }                                                           // rows of identical signs: idle, or a regular disturbance
         let k = b < 0 || b > 255 ? 3 : Self.kind(b)
         return max(-7, log((b > 255 ? 0.05 : 1) * Self.next[k][Self.kind(c)] * Self.share[c] / chance[c]))
     }
-    /// Quanto è probabile una lettera in un testo, senza guardare che cosa la precede (per la lettura a percorsi di DominoEX).
+    /// How likely a letter is in a text, regardless of what precedes it (for DominoEX path reading).
     static let prior: [Float] = (0..<512).map { c in
         if c == 0 || c == 256 { return log(0.01) }
         if c > 255 { return log(0.01 / 95) }
@@ -50,15 +50,15 @@ struct Wording {
         return log(w[kind(c)] * share[c])
     }
 
-    // MARK: testo
-    /// `bonus`: quanto il segnale stesso assicura che la lettera è buona.
+    // MARK: text
+    /// `bonus`: how much the signal itself assures that the letter is good.
     mutating func add(_ c: Int, bonus: Float = 0) { tail.append(Glyph(c: c, d: score(c, after: last, same: same) + bonus)); same = c == last ? same + 1 : 1; if c >= 0 { last = c }; if tail.count > 500 { freeze() } }
-    /// Una trasmissione nuova: ciò che segue deve dimostrare da capo di essere testo.
+    /// A new transmission: what follows must prove from scratch that it is text.
     mutating func pause() { freeze(all: true); inText = false; last = -2 }
     private func paths() -> [Bool] {
-        var a: Float = inText ? 0 : -Self.turn, b: Float = inText ? -Self.turn : 0, back: [(Bool, Bool)] = []          // a testo, b spazzatura
+        var a: Float = inText ? 0 : -Self.turn, b: Float = inText ? -Self.turn : 0, back: [(Bool, Bool)] = []          // a text, b garbage
         for (i, g) in tail.enumerated() {
-            // dopo il segno di fine trasmissione si ricomincia da capo
+            // after the end-of-transmission mark start from scratch
             if i > 1, tail[i - 1].c == 13, tail[i - 2].c == 4 { b = max(a, b); a = b - Self.turn; back.append((b - Self.turn > a, true)); a += g.d; continue }
             let stayA = a >= b - Self.turn, stayB = b >= a - Self.turn
             back.append((stayA, !stayB)); (a, b) = ((stayA ? a : b - Self.turn) + g.d, stayB ? b : a - Self.turn)
@@ -74,15 +74,15 @@ struct Wording {
         guard !tail.isEmpty else { return }
         let ok = paths(), n = all ? tail.count : tail.count - 200; write(tail[..<n], ok[..<n], &fixed); inText = ok[n - 1]; tail.removeFirst(n)
     }
-    /// Testo buono fin qui.
+    /// Good text so far.
     var text: String {
         var t = fixed; write(tail[...], paths()[...], &t)
         while t.hasSuffix(" … ") { t.removeLast(3) }
         return t
     }
-    /// L'ultima cosa sentita è testo?
+    /// Is the last thing heard text?
     var good: Bool { tail.isEmpty ? inText : paths().last! }
-    /// Punteggio del miglior tratto di testo.
+    /// Score of the best stretch of text.
     static func weigh(_ c: [(Int, Float)], _ a: Alphabet) -> Float {
         let w = Wording(a); var b = -2, same = 0, run: Float = 0, top: Float = 0
         for (x, bonus) in c { run = max(0, run + w.score(x, after: b, same: same) + bonus); same = x == b ? same + 1 : 1; if x >= 0 { b = x }; top = max(top, run) }

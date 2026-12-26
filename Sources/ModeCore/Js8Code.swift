@@ -1,7 +1,7 @@
 import Foundation
 
-/// Codice LDPC(174,87) e CRC di JS8 (quello dell'FT8 del 2018). Le tabelle fanno parte del protocollo e vengono da
-/// JS8Core, (c) 2018 Jordan Sherer, licenza MIT; il resto è scritto qui. Prima gli 87 bit di parità, poi i dati.
+/// LDPC(174,87) code and CRC of JS8 (that of the 2018 FT8). The tables are part of the protocol and come from
+/// JS8Core, (c) 2018 Jordan Sherer, MIT licence; the rest is written here. The 87 parity bits first, then the data.
 enum Js8Code {
     static let checks: [[Int]] = [
         [0,29,59,88,117,146], [1,30,60,89,118,146], [2,31,61,90,119,147], [3,32,62,91,120,148], [1,33,63,92,121,149], [4,32,64,93,122,147], [5,33,65,94,123,150], [6,34,66,95,119,151],
@@ -33,7 +33,7 @@ enum Js8Code {
         3dd01a59d86310743ec752 8abdb889efbe39a510a118 3f231f212055371cf3e2a2
         """.split(separator: " ").map { h in Array(h.flatMap { c -> [UInt8] in let v = c.hexDigitValue!; return (0..<4).map { UInt8(v >> (3 - $0) & 1) } }.prefix(87)) }
     static let ldpc = Ldpc(checks, bits: 174, good: good)
-    static func crc(_ b: ArraySlice<UInt8>) -> Int {      // 75 bit, allungati a 88 con zeri
+    static func crc(_ b: ArraySlice<UInt8>) -> Int {      // 75 bits, extended to 88 with zeros
         var r = 0
         for x in Array(b) + [UInt8](repeating: 0, count: 13) { let t = r >> 11 & 1; r = (r << 1 | Int(x)) & 0xFFF; if t == 1 { r ^= 0xC06 } }
         return r ^ 42

@@ -1,8 +1,8 @@
 import SwiftUI
 import ModeCore
 
-/// Frequenza della radio collegata alla scheda audio: il Mac non può leggerla, la scrive l'utente.
-/// Vale fino alla chiusura dell'app: una frequenza vecchia farebbe sbagliare log e segnalazioni.
+/// Frequency of the radio connected to the sound card: the Mac cannot read it, the user types it.
+/// Valid until the app closes: an old frequency would spoil the log and the reports.
 final class DialModel: ObservableObject {
     @Published var open = false
     @Published var text = ""
@@ -14,7 +14,7 @@ final class DialModel: ObservableObject {
     static let presets: [(String, [Double])] = [("FT8", [3573, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 144174]), ("FT4", [3575, 7047.5, 10140, 14080, 21140, 28180]), ("WSPR", [3568.6, 7038.6, 10138.7, 14095.6, 21094.6, 28124.6]), ("JS8", [3578, 7078, 10130, 14078, 21078, 28078])]
     init() { mode = Self.modes.first { $0.rawValue == UserDefaults.standard.string(forKey: "dialMode") } ?? .usb }
 
-    /// 7074, 14.074,50, 14,074 o 144.174: sotto 100, e dove cadono i 2 metri e i 70 cm, sono MHz.
+    /// 7074, 14.074,50, 14,074 or 144.174: below 100, and where 2 metres and 70 cm fall, they are MHz.
     static func parse(_ s: String) -> Double? {
         var t = s.lowercased().replacingOccurrences(of: "khz", with: "").filter { !$0.isWhitespace }
         let mhz = t.hasSuffix("mhz"); if mhz { t = String(t.dropLast(3)) }

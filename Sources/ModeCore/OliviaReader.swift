@@ -1,6 +1,6 @@
 import Foundation
 
-/// Testo continuo di Olivia e Contestia. Comincia quando il riconoscitore trova il codice di Walsh e recupera dalla memoria ciò che è già passato.
+/// Continuous text of Olivia and Contestia. Starts when the recogniser finds the Walsh code and recovers from memory what has already gone by.
 final class OliviaReader {
     let mode: String
     private let cont: Bool, n: Int, bps: Int, T: Double, spacing: Double, id: Int
@@ -8,15 +8,15 @@ final class OliviaReader {
     private(set) var over = false
     var band: (Double, Double) { (f0, f0 + Double(n) * spacing) }
     private var L: Int { cont ? 32 : 64 }
-    private var limit: Float { cont ? 0.36 : 0.26 }             // sul solo rumore 0,19 e 0,11
+    private var limit: Float { cont ? 0.36 : 0.26 }             // on noise alone 0.19 and 0.11
 
-    /// `audio` finisce all'istante `now`.
+    /// `audio` ends at time `now`.
     init?(_ hit: Hit, id: Int, audio: [Float], now: Int) {
         let p = hit.mode.split(whereSeparator: { $0 == " " || $0 == "/" }); guard p.count == 3, let n = Int(p[1]), let bw = Double(p[2]) else { return nil }
         mode = hit.mode; cont = p[0] == "Contestia"; self.n = n; bps = n.trailingZeroBitCount; spacing = bw / Double(n); T = FS / spacing; self.id = id
         f0 = hit.lo + spacing / 2; buf = audio; base = now - audio.count
         let B = Double(L) * T, blocks = 3; guard Double(audio.count) > Double(blocks + 1) * B + T else { return nil }
-        // allineamento: tono, quarto di simbolo e posto nel blocco
+        // alignment: tone, quarter of a symbol and place in the block
         let from = Double(now) - Double(blocks + 1) * B - T; var best: (Float, Double, Double) = (0, 0, 0)
         for d in [-1.0, -0.75, -0.25, 0, 0.25, 0.75, 1] { for q in 0..<4 {
             let f = f0 + d * spacing, s0 = from + Double(q) * T / 4, soft = (0..<(blocks + 1) * L).map { bits(s0 + Double($0) * T, f) }
@@ -27,12 +27,12 @@ final class OliviaReader {
         } }
         guard best.0 / Float(blocks * bps) > limit + 0.04 else { return nil }
         f0 = best.1; at = best.2
-        // all'indietro finché si legge
+        // backwards as long as it can be read
         var miss = 0, back = at, good = at
         while back - B > Double(base), miss < 3 { let (_, q, a) = block(back - B); back = q > limit ? a : back - B; if q > limit { miss = 0; good = back } else { miss += 1 } }
         first = good; at = good
     }
-    /// Bit morbidi di un simbolo.
+    /// Soft bits of a symbol.
     private func bits(_ p: Double, _ f: Double) -> [Float] {
         let i = Int(p.rounded()) - base, len = Int(T); var v = [Float](repeating: 0, count: bps), s: Float = 1e-20
         guard i >= 0, i + len <= buf.count else { return v }
@@ -44,7 +44,7 @@ final class OliviaReader {
         }
         return v.map { $0 / s }
     }
-    /// Un blocco: testo, bontà e inizio corretto di un ottavo di simbolo se serve.
+    /// One block: text, quality and start corrected by an eighth of a symbol if needed.
     private func block(_ p: Double) -> (String, Float, Double) {
         var top: (String, Float, Double) = ("", 0, p)
         for d in [0, -0.125, 0.125] {

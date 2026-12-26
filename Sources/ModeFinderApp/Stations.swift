@@ -2,24 +2,24 @@ import SwiftUI
 import ModeCore
 import SpotCore
 
-/// Un radioamatore sentito su una banda in un certo modo.
+/// A radio amateur heard on a band in a certain mode.
 struct Station: Identifiable, Codable, Equatable {
     var id = UUID()
     var call: String, mode: String, submode: String?
     var kHz: Double?, first: Date, last: Date, times: Int
-    var logged = false                // l'utente dice di averci fatto collegamento
-    var checked: Bool?, grid: String? // facoltativi: gli elenchi salvati prima non li hanno. `checked`: ricevuto con CRC
+    var logged = false                // the user says they made contact with them
+    var checked: Bool?, grid: String? // optional: lists saved earlier do not have them. `checked`: received with CRC
     var sure: Bool { times >= 2 || checked == true }
 }
 
-/// Elenco dei nominativi: resta su disco finché non lo si svuota.
+/// Callsign list: it stays on disk until it is emptied.
 final class StationBook: ObservableObject {
     @Published private(set) var list: [Station] = []
     @Published var problem: String?
-    @Published var editing: Station?     // stato delle finestrelle
+    @Published var editing: Station?     // state of the small windows
     @Published var text = ""
     @Published var asking = false
-    @Published var picked: UUID?         // riga scelta con mouse o tastiera
+    @Published var picked: UUID?         // row chosen with mouse or keyboard
     @Published var find = ""
     @Published var removing: Station?
     private let file: URL
@@ -30,14 +30,14 @@ final class StationBook: ObservableObject {
             else { try? FileManager.default.moveItem(at: file, to: folder.appendingPathComponent("Nominativi illeggibili \(Int(Date().timeIntervalSince1970)).json")) }
         }
     }
-    /// `times`: quante volte in questo pezzo; con `total` è invece il conto complessivo del segnale.
+    /// `times`: how many times in this piece; with `total` it is instead the overall count of the signal.
     func hear(_ call: String, mode: String, submode: String? = nil, kHz: Double?, at t: Date, times: Int, total: Bool = false, checked: Bool? = nil, grid: String? = nil, store: Bool = true) {
         if let i = list.firstIndex(where: { $0.call == call && $0.mode == mode && $0.submode == submode && Self.band($0.kHz) == Self.band(kHz) && t.timeIntervalSince($0.last) < 3600 }) {
             var s = list[i]; s.last = max(s.last, t); s.times = total ? max(s.times, times) : s.times + times; s.kHz = kHz ?? s.kHz; s.checked = checked ?? s.checked; s.grid = grid ?? s.grid
             if s != list[i] { let grew = s.times != list[i].times; list[i] = s; if grew, store { save() } }
         } else { list.append(Station(call: call, mode: mode, submode: submode, kHz: kHz, first: t, last: t, times: times, checked: checked, grid: grid)); if store { save() } }
     }
-    /// Quante volte è stato sentito nell'ultima ora.
+    /// How many times it was heard in the last hour.
     func times(_ call: String, mode: String, kHz: Double?) -> Int {
         list.last { $0.call == call && $0.mode == mode && Self.band($0.kHz) == Self.band(kHz) && -$0.last.timeIntervalSinceNow < 3600 }?.times ?? 0
     }
@@ -58,18 +58,18 @@ final class StationBook: ObservableObject {
     static func band(_ kHz: Double?) -> String? {
         kHz.flatMap { Rules.band(Int(($0 * 1000).rounded())) }
     }
-    /// I più recenti in alto, filtrati dalla casella di ricerca.
+    /// Most recent at the top, filtered by the search box.
     var shown: [Station] {
         let w = find.uppercased().split(separator: " ")
         return list.filter { s in let t = [s.call, s.submode ?? s.mode, s.grid, SpokenCalls.country(s.call).map(core)].compactMap { $0 }.joined(separator: " ").uppercased(); return w.allSatisfy { t.contains($0) } }
             .sorted { $0.last > $1.last }
     }
-    /// Formato ADIF, letto da tutti i programmi di log.
+    /// ADIF format, read by all logging programs.
     func adif() -> String {
         let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.timeZone = TimeZone(identifier: "UTC")
         func f(_ n: String, _ v: String?) -> String { v.map { "<\(n):\($0.utf8.count)>\($0) " } ?? "" }
         func t(_ x: Date, _ p: String) -> String { d.dateFormat = p; return d.string(from: x) }
-        // dati della stazione dal setup, solo se scritti bene; ADIF vuole lettere semplici
+        // station data from the setup, only if well formed; ADIF wants plain letters
         let p = Prefs.shared
         func plain(_ s: String) -> String? { let a = s.folding(options: .diacriticInsensitive, locale: nil).filter { $0.isASCII && $0 != "<" }.trimmingCharacters(in: .whitespaces); return a.isEmpty ? nil : a }
         let mine = f("STATION_CALLSIGN", p.goodCall) + f("MY_GRIDSQUARE", p.goodGrid) + f("MY_RIG", plain(p.rig)) + f("MY_ANTENNA", plain(p.antenna))
@@ -85,7 +85,7 @@ final class StationBook: ObservableObject {
     }
 }
 
-/// Colonna dei nominativi. Frecce per scorrere, barra spaziatrice per la spunta, Canc per togliere.
+/// Callsign column. Arrows to scroll, space bar for the tick, Delete to remove.
 struct StationPanel: View {
     @ObservedObject var book: StationBook
     @ObservedObject var prefs: Prefs

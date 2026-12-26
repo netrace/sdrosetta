@@ -1,17 +1,17 @@
 import Foundation
 
-/// Una trasmissione HFDL letta, pronta da stampare: testata e righe, in inglese aeronautico come le strisce di bordo.
+/// A decoded HFDL transmission, ready to print: header and lines, in aviation English like cockpit printouts.
 public struct HfdlMessage: Sendable, Equatable {
     public enum Way: Sendable { case down, up, squitter }
-    public let start: Double, rate: Int, way: Way        // secondi dall'inizio dell'ascolto
+    public let start: Double, rate: Int, way: Way        // seconds from the start of listening
     public let head: String, body: [String]
     public var text: String { ([head] + body.map { "  " + $0 }).joined(separator: "\n") }
 }
-/// Un aereo sentito, con ciò che si è saputo di lui dai vari messaggi.
+/// An aircraft heard, with what has been learned about it from the various messages.
 public struct HfdlFlight: Sendable, Equatable, Identifiable {
     public let id: Int
-    public var icao: String?, reg: String?, flight: String?, code: String?      // `code` = volo come lo scrive l'ACARS
-    public var lat: Double?, lon: Double?, fix: Int?                             // ora UTC del punto, in secondi
+    public var icao: String?, reg: String?, flight: String?, code: String?      // `code` = flight as ACARS writes it
+    public var lat: Double?, lon: Double?, fix: Int?                             // UTC time of the position, in seconds
     public var last = 0.0, count = 0
     public var name: String { flight ?? code ?? reg ?? icao.map { "ICAO " + $0 } ?? "UNKNOWN" }
     public var company: String? { HfdlLog.company(flight) ?? HfdlLog.company(code) }
@@ -19,20 +19,20 @@ public struct HfdlFlight: Sendable, Equatable, Identifiable {
     public var position: String? { lat.flatMap { a in lon.map { HfdlLog.point(a, $0) } } }
 }
 
-/// Una stazione di terra: canali annunciati e canali che gli aerei dicono di sentire.
+/// A ground station: channels announced and channels the aircraft say they hear.
 public struct HfdlStation: Sendable, Equatable, Identifiable {
     public let id: Int, name: String
     public var active: [Int] = [], received: [Int: Int] = [:], last = 0.0
     public var all: [Int] { HfdlLog.ground[id]?.kHz ?? [] }
-    /// Tutta la rete, anche le stazioni mai sentite (`last` = 0).
+    /// The whole network, including stations never heard (`last` = 0).
     public static let network = HfdlLog.ground.keys.sorted().map { HfdlStation(id: $0, name: HfdlLog.gs($0)) }
     public static func clock(_ t: Int) -> String { HfdlLog.clock(t) }
 }
 
-/// Interpreta le trame e ricorda chi è chi: la rete chiama gli aerei con un numero, assegnato al collegamento.
+/// Interprets the frames and remembers who is who: the network calls aircraft by a number, assigned at log-on.
 public final class HfdlLog {
     public init() {}
-    public var base = 0.0            // ora assoluta dell'inizio dell'ascolto, sommata ai tempi di aerei e stazioni
+    public var base = 0.0            // absolute time of the start of listening, added to the times of aircraft and stations
     struct Ground { let name: String, lat: Double, lon: Double, kHz: [Int] }
     static let ground: [Int: Ground] = [
         1: .init(name: "SAN FRANCISCO", lat: 38.385, lon: -121.760, kHz: [21934, 17919, 13276, 11327, 10081, 8927, 6559, 5508]),
@@ -52,7 +52,7 @@ public final class HfdlLog {
         16: .init(name: "GUAM", lat: 13.489, lon: 144.828, kHz: [21928, 17919, 13312, 11306, 8927, 6652, 5451]),
         17: .init(name: "CANARIAS", lat: 27.961, lon: -15.406, kHz: [21955, 17928, 13303, 11348, 8948, 6529])]
     static func gs(_ i: Int) -> String { ground[i]?.name ?? "GS \(i)" }
-    /// Le frequenze sono trasmesse come posizioni nella tabella della stazione.
+    /// Frequencies are transmitted as positions in the station's table.
     static func freqs(_ g: Int, _ mask: Int) -> String {
         guard mask != 0 else { return "NIL" }
         let t = ground[g]?.kHz ?? []
@@ -64,10 +64,10 @@ public final class HfdlLog {
     private var seen: [Int: HfdlStation] = [:]
     private func station(_ g: Int, _ f: (inout HfdlStation) -> Void) { var s = seen[g] ?? HfdlStation(id: g, name: Self.gs(g)); s.last = now; f(&s); seen[g] = s }
     private static func list(_ g: Int, _ mask: Int) -> [Int] { let t = ground[g]?.kHz ?? []; return (0..<t.count).filter { mask >> $0 & 1 == 1 }.map { t[$0] } }
-    private var numbers: [Int: Int] = [:], nextID = 1        // stazione << 8 | numero → aereo
+    private var numbers: [Int: Int] = [:], nextID = 1        // station << 8 | number → aircraft
     private var now = 0.0
 
-    // MARK: controlli
+    // MARK: checks
 
     static func crc(_ b: ArraySlice<UInt8>, _ n: Int) -> Bool {
         let s = b.startIndex; guard n >= 1, b.count >= n + 2 else { return false }
@@ -87,7 +87,7 @@ public final class HfdlLog {
         return crc(b[...], h.len)
     }
 
-    // MARK: lettura
+    // MARK: reading
 
     func read(_ b: [UInt8], start: Double, rate: Int) -> HfdlMessage? {
         guard Self.valid(b) else { return nil }
@@ -103,7 +103,7 @@ public final class HfdlLog {
                 let l = b[at..<at + n]; at += n
                 let ok = n > 2 && Self.crc(l, n - 2)
                 let r = ok ? link(Array(l.dropLast(2)), g, p.aircraft, h.up) : ["MSG GARBLED"]
-                // in salita ogni riga dice a chi è diretta; in discesa parla uno solo
+                // on the uplink each line says who it is addressed to; on the downlink only one speaks
                 if h.up { let w = p.aircraft == 255 ? "" : label(g, p.aircraft) + "  "; lines.append(w + r[0]); lines += r.dropFirst().map { "  " + $0 } } else { lines += r }
             }
         }
@@ -112,20 +112,20 @@ public final class HfdlLog {
         return HfdlMessage(start: start, rate: rate, way: h.up ? .up : .down, head: (h.up ? "UPLINK    " : "DOWNLINK  ") + who, body: lines)
     }
 
-    private var lastLogon: Int?                 // chi si presenta non ha ancora un numero
+    private var lastLogon: Int?                 // whoever is logging on does not have a number yet
     private func key(_ g: Int, _ n: Int) -> Int { g << 8 | n }
     private func index(_ id: Int?) -> Int? { id.flatMap { i in fleet.firstIndex { $0.id == i } } }
-    /// Un numero può passare a un altro aereo: dopo un'ora di silenzio non vale più.
+    /// A number can pass to another aircraft: after an hour of silence it is no longer valid.
     private func who(_ g: Int, _ n: Int) -> Int? { index(numbers[key(g, n)]).flatMap { now - fleet[$0].last < 3600 ? $0 : nil } }
     private func label(_ g: Int, _ n: Int) -> String { who(g, n).map { "\(fleet[$0].name) (AC\(n))" } ?? "AC\(n)" }
     private func speaker(_ g: Int, _ n: Int) -> String { if n == 255 { return index(lastLogon).map { fleet[$0].name } ?? "NEW ACFT" }; return label(g, n) }
 
-    /// Trova o crea l'aereo; indirizzo ICAO e marche sono certi, il numero può essere riassegnato.
+    /// Finds or creates the aircraft; ICAO address and registration are certain, the number can be reassigned.
     private func note(_ g: Int, _ n: Int, icao: String? = nil, reg: String? = nil) -> Int {
         var i = icao.flatMap { a in fleet.firstIndex { $0.icao == a } } ?? reg.flatMap { r in fleet.firstIndex { $0.reg == r } }
         if n != 255, let j = who(g, n) {
             let same = (reg == nil || fleet[j].reg == nil || fleet[j].reg == reg) && (icao == nil || fleet[j].icao == nil || fleet[j].icao == icao)
-            if let k = i, k != j, same {       // due mezze schede dello stesso aereo
+            if let k = i, k != j, same {       // two half records of the same aircraft
                 let o = fleet[j], id = fleet[k].id
                 fleet[k].icao = fleet[k].icao ?? o.icao; fleet[k].reg = fleet[k].reg ?? o.reg; fleet[k].flight = fleet[k].flight ?? o.flight; fleet[k].code = fleet[k].code ?? o.code
                 if fleet[k].lat == nil { fleet[k].lat = o.lat; fleet[k].lon = o.lon; fleet[k].fix = o.fix }
@@ -139,7 +139,7 @@ public final class HfdlLog {
         return i!
     }
 
-    /// Stesso volo scritto allo stesso modo, senza dati in contrasto: è lo stesso aereo sentito in due momenti.
+    /// Same flight written the same way, with no conflicting data: it is the same aircraft heard at two moments.
     private func unify(_ i: Int) -> Int {
         let a = fleet[i]
         func clash(_ x: String?, _ y: String?) -> Bool { x != nil && y != nil && x != y }
@@ -254,7 +254,7 @@ public final class HfdlLog {
         if code == "SA", let m = Self.media(t) { out += m } else if !t.isEmpty { out += Self.wrap(t) }
         return out
     }
-    /// Avviso su quali collegamenti radio l'aereo ha perso o trovato.
+    /// Notice about which radio links the aircraft has lost or found.
     static func media(_ t: String) -> [String]? {
         let c = Array(t), link: [Character: String] = ["V": "VHF", "S": "SATCOM", "H": "HF", "G": "GLOBALSTAR", "C": "ICO SATCOM", "2": "VDL2", "X": "INMARSAT", "I": "IRIDIUM"]
         guard c.count >= 9, c[0] == "0", c[1] == "E" || c[1] == "L", let l = link[c[2]], c[3..<9].allSatisfy(\.isNumber) else { return nil }
@@ -273,15 +273,15 @@ public final class HfdlLog {
         return out.map { "TEXT    " + $0 }
     }
 
-    // MARK: formati
+    // MARK: formats
 
     static func clock(_ t: Int) -> String { String(format: "%02d%02d:%02dZ", t / 3600 % 24, t / 60 % 60, t % 60) }
-    /// Gradi e primi, come nei piani di volo: N3953E03804.
+    /// Degrees and minutes, as in flight plans: N3953E03804.
     static func point(_ la: Double, _ lo: Double) -> String {
         let a = Int((abs(la) * 60).rounded()), o = Int((abs(lo) * 60).rounded())
         return String(format: "%@%02d%02d%@%03d%02d", la < 0 ? "S" : "N", a / 60, a % 60, lo < 0 ? "W" : "E", o / 60, o % 60)
     }
-    /// Miglia nautiche e rilevamento dal primo punto al secondo.
+    /// Nautical miles and bearing from the first point to the second.
     static func away(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> (Double, Double) {
         let r = Double.pi / 180, p = a * r, q = c * r, l = (d - b) * r
         let h = pow(sin((q - p) / 2), 2) + cos(p) * cos(q) * pow(sin(l / 2), 2)
@@ -307,7 +307,7 @@ public final class HfdlLog {
         let a = f.prefix(3); if a.count == 3, a.allSatisfy(\.isLetter) { return companies[String(a)] }
         return companies[String(f.prefix(2))]
     }
-    /// Stato di registrazione dai blocchi di indirizzi ICAO.
+    /// State of registry from the ICAO address blocks.
     private static let states: [(Int, Int, String)] = [(0x008000, 0x00FFFF, "SOUTH AFRICA"), (0x010000, 0x017FFF, "EGYPT"), (0x020000, 0x027FFF, "MOROCCO"), (0x040000, 0x040FFF, "ETHIOPIA"), (0x04C000, 0x04CFFF, "KENYA"), (0x060000, 0x0603FF, "MAURITIUS"), (0x06A000, 0x06A3FF, "QATAR"),
         (0x100000, 0x1FFFFF, "RUSSIA"), (0x300000, 0x33FFFF, "ITALY"), (0x340000, 0x37FFFF, "SPAIN"), (0x380000, 0x3BFFFF, "FRANCE"), (0x3C0000, 0x3FFFFF, "GERMANY"), (0x400000, 0x43FFFF, "UNITED KINGDOM"), (0x440000, 0x447FFF, "AUSTRIA"), (0x448000, 0x44FFFF, "BELGIUM"), (0x458000, 0x45FFFF, "DENMARK"),
         (0x460000, 0x467FFF, "FINLAND"), (0x468000, 0x46FFFF, "GREECE"), (0x470000, 0x477FFF, "HUNGARY"), (0x478000, 0x47FFFF, "NORWAY"), (0x480000, 0x487FFF, "NETHERLANDS"), (0x488000, 0x48FFFF, "POLAND"), (0x490000, 0x497FFF, "PORTUGAL"), (0x498000, 0x49FFFF, "CZECHIA"), (0x4A0000, 0x4A7FFF, "ROMANIA"),

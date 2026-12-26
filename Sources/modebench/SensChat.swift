@@ -4,7 +4,7 @@ import CWCore
 
 let chatModes = ["MFSK8", "MFSK16", "MFSK31", "MFSK32", "MFSK64", "MFSK128"] + ["DominoEX ", "THOR "].flatMap { p in ["4", "5", "8", "11", "16", "22"].map { p + $0 } }
 
-/// Lettere in comune, nell'ordine.
+/// Letters in common, in order.
 func common(_ a: [Character], _ b: [Character]) -> Int {
     var p = [Int](repeating: 0, count: b.count + 1)
     for x in a { var d = 0; for j in b.indices { let u = p[j + 1]; p[j + 1] = x == b[j] ? d + 1 : max(u, p[j]); d = u } }
@@ -15,7 +15,7 @@ func chatRead(_ x: [Float]) -> [Reading] {
     for k in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[k..<min(x.count, k + 4000)])) }
     return got.values.sorted { $0.id < $1.id }
 }
-/// Scene particolari: un'immagine in mezzo al testo, due stazioni che si rispondono.
+/// Special scenes: an image in the middle of the text, two stations answering each other.
 func chatScenes() {
     var r = RNG(s: 5); let call = "CQ CQ de IK4MRT IK4MRT pse k, tutto bene qui a Bologna, ti mando una foto. ", card = testCard(96, 72)
     for m in ["MFSK16", "MFSK32", "MFSK64"] { for spp in [8, 4] {
@@ -34,8 +34,8 @@ func chatScenes() {
         print("due stazioni", m, k); for g in chatRead(x) { print("    ", line(g), "da", g.from ?? "-") }
     }
 }
-/// `--sens CHAT [--solo MODO] [--da --a --passo --prove --secondi]`: per ogni modo e SNR, quota di testo letta giusta / quota di lettere sbagliate o inventate,
-/// senza e con fading; poi rumore puro e registrazioni vere, dove non deve uscire nulla.
+/// `--sens CHAT [--solo MODE] [--da --a --passo --prove --secondi]`: for each mode and SNR, share of text read correctly / share of wrong or invented letters,
+/// without and with fading; then pure noise and real recordings, where nothing must come out.
 func chatBench() {
     if let i = args.firstIndex(of: "--toni") { print(ChatTx.make(args[i + 1], args[i + 2], second: args.count > i + 3 ? args[i + 3] : "").map(String.init).joined(separator: " ")); return }
     if args.contains("--scene") { chatScenes(); return }
@@ -69,13 +69,13 @@ func chatBench() {
     }
     if !args.contains("--niente-scene") { chatScenes() }
     if !args.contains("--niente-rumore") {
-        // rumore puro, 5 minuti alla volta, e registrazioni vere
+        // pure noise, 5 minutes at a time, and real recordings
         let dir = "registrazioni-vere", files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted(); var fake = 0
         DispatchQueue.concurrentPerform(iterations: 36 + files.count) { i in
             var got: [Reading], name: String
             if i < 12 { var r = RNG(s: UInt64(i + 900)); name = "rumore \(i)"; got = chatRead(channel([], pre: 0, total: 300, Chan(snr: 0, impulses: i % 3 == 0 ? 2 : 0), &r)) }
             else if i < 36 {
-                // segnali che non portano testo leggibile da qui: toni a caso e altri modi
+                // signals that carry no text readable from here: random tones and other modes
                 var r = RNG(s: UInt64(i + 900)), y: [Float]; let k = (i - 12) % 12, tones: [Int] = (0..<1000).map { _ in r.i(k == 0 ? 32 : 16) }
                 switch k {
                 case 0: y = modebench.tones(Array(tones.prefix(460)), 1 / 7.8125, 7.8125, 900)

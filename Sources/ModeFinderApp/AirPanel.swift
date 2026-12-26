@@ -1,21 +1,21 @@
 import SwiftUI
 import ModeCore
 
-/// Una trama stampata, numerata come i bollettini NAVTEX.
+/// A printed frame, numbered like NAVTEX bulletins.
 struct AirEntry: Identifiable {
     let id: Int, stamp: String, kHz: Double?, msg: HfdlMessage
     var top: String { "ZCZC \(String(format: "%03d", id))  \(stamp)" + (kHz.map { String(format: "  %.0f KHZ", $0) } ?? "") + "  \(msg.rate) BPS" }
     var text: String { "\(top)\n\(msg.text)\nNNNN" }
 }
 
-/// Registro degli aerei. Resta quando si cambia frequenza: lo svuota solo CLR.
+/// Aircraft log. It stays when the frequency changes: only CLR empties it.
 final class AirBook: ObservableObject {
     enum Page: String, CaseIterable { case traffic = "TRAFFIC", ground = "GND FREQ" }
     @Published private(set) var log: [AirEntry] = []
     @Published private(set) var fleet: [HfdlFlight] = []
     @Published private(set) var ground: [HfdlStation] = []
     @Published var page = Page.traffic
-    @Published var only: Int?            // mostra solo i messaggi di questo aereo
+    @Published var only: Int?            // shows only this aircraft's messages
     @Published var problem: String?
     private var serial = 0
 
@@ -38,7 +38,7 @@ final class AirBook: ObservableObject {
     }
 }
 
-/// Colori degli schermi di bordo: titoli bianchi, etichette ciano, dati verdi, posizione magenta, avvisi ambra.
+/// Cockpit display colours: white titles, cyan labels, green data, magenta position, amber warnings.
 private enum Ink {
     static let back = Color(red: 0.02, green: 0.03, blue: 0.03), dim = Color(white: 0.58), white = Color(white: 0.95)
     static let cyan = Color(red: 0.35, green: 0.88, blue: 0.95), green = Color(red: 0.32, green: 0.93, blue: 0.42)
@@ -91,7 +91,7 @@ struct AirPanel: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
         }.defaultScrollAnchor(.bottom)
     }
-    /// La prima parola è l'etichetta, staccata dai dati con due spazi.
+    /// The first word is the label, set apart from the data by two spaces.
     private func line(_ s: String) -> some View {
         let t = s.trimmingCharacters(in: .whitespaces), pad = String(s.prefix(while: { $0 == " " }))
         if Self.caution.contains(where: { t.hasPrefix($0) || t.contains("  " + $0) }) { return Text(s).foregroundColor(Ink.amber) }
@@ -120,7 +120,7 @@ struct AirPanel: View {
     private func tip(_ f: HfdlFlight) -> String {
         [f.icao.map { "ICAO \($0)" }, f.country, f.fix.map { "PSN AT " + HfdlStation.clock($0) }, f.count > 0 ? "\(f.count) DOWNLINK MSG" : "ONLY ADDRESSED BY GND STN", "CLICK TO SHOW ITS MESSAGES"].compactMap { $0 }.joined(separator: "\n")
     }
-    /// Tutta la rete: prima le stazioni di cui si sa qualcosa. Un clic sulla frequenza sintonizza il KiwiSDR.
+    /// The whole network: first the stations something is known about. A click on the frequency tunes the KiwiSDR.
     private var stations: some View {
         let known = Set(air.ground.map(\.id)), all = air.ground + HfdlStation.network.filter { !known.contains($0.id) }
         return VStack(alignment: .leading, spacing: 4) {

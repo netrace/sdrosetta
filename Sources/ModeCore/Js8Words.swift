@@ -1,10 +1,10 @@
 import Foundation
 
-/// Dizionario di JS8: 262144 parole nell'ordine in cui il protocollo le numera, compresse (xz, base64).
-/// Dati di JS8Call, (c) 2018 Jordan Sherer, pubblicati con licenza MIT nel progetto JS8Core
-/// (github.com/JS8Call-improved/JS8Core, src/protocol/jsc_map.cpp.inc). Parole in Latin-1 separate da un byte 1.
+/// JS8 dictionary: 262144 words in the order in which the protocol numbers them, compressed (xz, base64).
+/// Data from JS8Call, (c) 2018 Jordan Sherer, published under the MIT licence in the JS8Core project
+/// (github.com/JS8Call-improved/JS8Core, src/protocol/jsc_map.cpp.inc). Latin-1 words separated by a byte 1.
 enum Js8Words {
-    /// Si apre alla prima lettura di un testo compresso (circa 2 MB in memoria).
+    /// Opened at the first reading of a compressed text (about 2 MB in memory).
     static let all: (text: [UInt8], at: [Int32]) = {
         guard let d = Data(base64Encoded: packed), let x = try? (d as NSData).decompressed(using: .lzma) as Data else { return ([], [0]) }
         let t = [UInt8](x); var at: [Int32] = [0]; at.reserveCapacity(262145)

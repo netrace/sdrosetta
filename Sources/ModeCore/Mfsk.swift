@@ -1,10 +1,10 @@
 import Foundation
 import Accelerate
 
-/// Modi a molti toni: per ogni coppia velocità/spaziatura si misura quanto l'energia, a tempo giusto, sta in un tono solo.
+/// Many-tone modes: for each speed/spacing pair, measures how much of the energy, at the right time, sits in a single tone.
 enum Mfsk {
     struct Hyp { var baud: Double, spacing: Double, sizes: [Int]
-        /// colonne per tono: la griglia avanza di mezza larghezza di riga
+        /// columns per tone: the grid advances by half a line width
         var st: Int { Int((2 * spacing / baud).rounded()) } }
     static let hyps: [Hyp] = [
         Hyp(baud: 7.8125, spacing: 7.8125, sizes: [32]), Hyp(baud: 15.625, spacing: 15.625, sizes: [8, 16, 18, 32, 64]),
@@ -15,7 +15,7 @@ enum Mfsk {
         Hyp(baud: 125, spacing: 250, sizes: [8]),
     ]
     static let speeds: [(Double, Double, String)] = [(3.90625, 7.8125, "4"), (11025 / 2048.0, 11025 / 1024.0, "5"), (7.8125, 15.625, "8"), (11025 / 1024.0, 11025 / 1024.0, "11"), (15.625, 15.625, "16"), (11025 / 512.0, 11025 / 512.0, "22")]
-    /// massimo atteso su N toni di solo rumore (media degli esponenziali)
+    /// expected maximum over N tones of noise alone (mean of the exponentials)
     static func expected(_ n: Int) -> Float { (1...n).reduce(Float(0)) { $0 + 1 / Float($1) } / Float(n) }
 
     struct Best { var q: Float, n: Int, col: Int, ph: Int, contrast: Float, rows: [[Float]], h: Hyp }
@@ -26,12 +26,12 @@ enum Mfsk {
         DispatchQueue.concurrentPerform(iterations: hyps.count) { i in
             if let b = scan(x, hyps[i]) { lock.lock(); bests.append(b); lock.unlock() }
         }
-        // l'ipotesi con l'energia più raccolta spiega il segnale; le altre sulla stessa banda sono sue ombre
+        // the hypothesis with the most concentrated energy explains the signal; the others on the same band are its shadows
         var out: [Hit] = [], taken: [(Double, Double)] = []
         for b in bests.sorted(by: { $0.q > $1.q }) {
             let lo = 200 + Double(b.col) * b.h.baud / 2 - b.h.spacing / 2, hi = lo + Double(b.n) * b.h.spacing
             if taken.contains(where: { min($0.1, hi) - max($0.0, lo) > 0.3 * min(hi - lo, $0.1 - $0.0) }) { continue }
-            // un'ipotesi a metà velocità quasi altrettanto raccolta, e altrettanto larga, è quella giusta
+            // a half-speed hypothesis almost as concentrated, and just as wide, is the right one
             if bests.contains(where: { o in
                 let l = 200 + Double(o.col) * o.h.baud / 2, w = Double(o.n) * o.h.spacing
                 return abs(o.h.baud * 2 - b.h.baud) < 0.01 && o.contrast > 0.07 && o.q > (o.h.spacing == b.h.spacing ? 0.75 : 0.6) * b.q
@@ -54,7 +54,7 @@ enum Mfsk {
 rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<cols { o[c] = p[bins[c]] }; n = cols })
             }
         }
-        // somma e massimo sui toni, a vettori: le dimensioni crescenti riusano il lavoro fatto
+        // sum and maximum over the tones, vectorised: growing sizes reuse the work done
         let sizes = h.sizes.filter { cols > st * $0 }
         guard let nmax = sizes.max() else { return nil }
         var acc = [[Float]](repeating: [Float](repeating: 0, count: cols), count: sizes.count * 4)
@@ -82,7 +82,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                 for k in 1..<4 where acc[z * 4 + k][c] > acc[z * 4 + ph][c] { ph = k }
                 let top = acc[z * 4 + ph][c] / Float(nsym), q = (top - en) / (1 - en)
                 guard q > 0.16, q > (best?.q ?? 0) else { continue }
-                // uso dei toni, contato solo sui simboli netti
+                // tone usage, counted only on clear symbols
                 var hist = [Int](repeating: 0, count: n), conf = 0, r = ph
                 while r < rows.count {
                     var m: Float = 0, k = 0, s: Float = 1e-20
@@ -107,7 +107,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         let sym = (0..<nsym).map { b.rows[b.ph + 4 * $0] }
         var h = Hit(mode: "", lo: lo, hi: hi, certainty: .probable, score: Double(b.q))
         h.snr = psd.snr(lo, hi)
-        // Olivia / Contestia: codice di Walsh
+        // Olivia / Contestia: Walsh code
         if b.h.baud == b.h.spacing, b.n != 18, let w = walsh(sym, b.n, b.col) {
             h.mode = "\(w.contestia ? "Contestia" : "Olivia") \(b.n)/\(bw)"; h.certainty = .verified; h.score = w.metric
             h.text = w.text; h.detail = "codice di Walsh valido"
@@ -128,7 +128,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
             if r > 0.68 { h.certainty = .verified; h.detail = "parole ripetute tre volte" } else { return nil }
             return h
         }
-        // DominoEX/THOR: ogni simbolo sta almeno due toni sopra il precedente (modulo 18)
+        // DominoEX/THOR: each symbol is at least two tones above the previous one (modulo 18)
         var zero = 0, plus = 0, minus = 0, n = 0
         for i in 1..<tones.count where tones[i].1 > 0.5 && tones[i - 1].1 > 0.5 {
             n += 1
@@ -147,7 +147,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         return h
     }
 
-    /// Un carattere di Olivia o Contestia: posto del coefficiente di Walsh più forte e quota di energia che raccoglie.
+    /// An Olivia or Contestia character: place of the strongest Walsh coefficient and share of energy it collects.
     static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float) {
         let L = cont ? 32 : 64, shift = cont ? 5 : 13, key: UInt64 = cont ? 0xEDB88320 : 0xE257E6D0291574EC
         var v = [Float](repeating: 0, count: L)
@@ -155,7 +155,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
         var m: Float = 0, k = 0, e: Float = 1e-20
         for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
-        // nella trasformata di Olivia ogni bit a uno dell'indice inverte il segno (riscontrato su un segnale vero: «SP6SG de M1VPN SK»)
+        // in Olivia's transform each one bit of the index inverts the sign (confirmed on a real signal: "SP6SG de M1VPN SK")
         return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e)
     }
     static func letter(_ c: Int, _ cont: Bool) -> String {
@@ -163,13 +163,13 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         return c >= 32 && c < 127 ? String(UnicodeScalar(UInt8(c))) : c == 13 ? "\n" : ""
     }
 
-    /// Prova a leggere il segnale come Olivia o Contestia. Metrica: quota di energia nel coefficiente di Walsh migliore.
+    /// Tries to read the signal as Olivia or Contestia. Metric: share of energy in the best Walsh coefficient.
     static func walsh(_ sym: [[Float]], _ n: Int, _ col: Int) -> (contestia: Bool, metric: Double, text: String)? {
         let bps = n.trailingZeroBitCount
         guard 1 << bps == n else { return nil }
         var top: (contestia: Bool, metric: Double, text: String)?
         for off in [0, -2, 2] where col + off >= 0 && col + off + 2 * (n - 1) < sym[0].count {
-            // bit morbidi: tono → Gray inverso
+            // soft bits: tone → inverse Gray
             let soft: [[Float]] = sym.map { r in
                 var v = [Float](repeating: 0, count: bps), s: Float = 1e-20
                 for t in 0..<n {

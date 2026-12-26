@@ -1,27 +1,27 @@
 import SwiftUI
 import ModeCore
 
-/// Una riga di messaggio, di qualsiasi modo. `key`: se il motore rimanda lo stesso messaggio più lungo, la riga si sostituisce.
+/// One message row, of any mode. `key`: if the engine sends the same message again, longer, the row is replaced.
 struct FtRow: Identifiable {
     var id = UUID(), key: Int? = nil, when: String, at: Date, mode: String, snr: Int?, freq: Double, text: String
     var from: String?, grid: String?, checked = true
-    var power: Int?, dt = 0.0            // solo WSPR: potenza dichiarata, anticipo o ritardo sul turno
+    var power: Int?, dt = 0.0            // WSPR only: declared power, early or late relative to the slot
     var cq: Bool { text.hasPrefix("CQ") || (mode.hasPrefix("JS8") && text.contains(": CQ")) }
-    /// Modi in cui il testo è una frase del motore, da tradurre.
+    /// Modes in which the text is a sentence from the engine, to be translated.
     static let written: Set<String> = ["Selcall HF", "IBP"]
-    /// Il testo contiene il nominativo dell'utente.
+    /// The text contains the user's callsign.
     func calls(_ me: String?) -> Bool { me.map { m in text.split(whereSeparator: { $0 == " " || $0 == "<" || $0 == ">" }).contains { $0 == m } } ?? false }
 }
 extension FtRow {
     init(when: String, at: Date, msg m: FtMessage) { self.init(when: when, at: at, mode: m.mode, snr: m.snr, freq: m.freq, text: m.text, from: m.from, grid: m.grid) }
 }
 
-/// Messaggi letti in questo ascolto.
+/// Messages read in this listening session.
 final class FtBook: ObservableObject {
     @Published private(set) var rows: [FtRow] = []
     @Published var onlyCQ = false
     @Published var find = ""
-    private(set) var total = 0           // anche quelli già tolti dalla memoria
+    private(set) var total = 0           // including those already removed from memory
     func add(_ r: [FtRow]) {
         for x in r {
             if let k = x.key, let i = rows.lastIndex(where: { $0.key == k && $0.mode == x.mode }) { let old = rows[i].id; rows[i] = x; rows[i].id = old }

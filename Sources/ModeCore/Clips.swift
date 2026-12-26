@@ -1,17 +1,17 @@
 import Foundation
 
-/// Scheda salvata accanto a ogni spezzone.
+/// Sheet saved next to each clip.
 public struct ClipInfo: Codable, Sendable {
     public struct Item: Codable, Sendable { public var mode: String, certainty: Int, lo: Double, hi: Double, snr: Double?, detail: String, text: String }
     public var date: Date, seconds: Double, sampleRate: Double
-    public var main: Item                // il segnale che ha fatto scattare il salvataggio
-    public var others: [Item]            // gli altri presenti nello stesso momento
-    public var source: String?           // da dove arriva: ricevitore, frequenza e modo
-    public var label: String?            // nome dato dall'utente: vale più di quello automatico
+    public var main: Item                // the signal that triggered the save
+    public var others: [Item]            // the others present at the same moment
+    public var source: String?           // where it comes from: receiver, frequency and mode
+    public var label: String?            // name given by the user: worth more than the automatic one
 }
 
-/// Archivio degli spezzoni ricevuti (WAV 8 kHz 16 bit + scheda JSON), con un tetto di spazio.
-/// Da usare sempre dalla stessa coda.
+/// Archive of received clips (8 kHz 16-bit WAV + JSON sheet), with a space limit.
+/// Always use it from the same queue.
 public final class ClipStore {
     public let folder: URL
     public var maxBytes = 500_000_000, minFree = 2_000_000_000, every = 600.0
@@ -23,7 +23,7 @@ public final class ClipStore {
 
     public init(folder: URL) { self.folder = folder; recount() }
 
-    /// Nuovo ascolto: gli identificativi dei segnali ripartono da capo.
+    /// New listening session: signal identifiers start over.
     public func newSession() { bySignal = [:]; lastSaved = [:] }
 
     private func files() -> [(wav: URL, size: Int)] {
@@ -37,11 +37,11 @@ public final class ClipStore {
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]; return e }()
     private static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
 
-    /// Decide da solo cosa vale la pena tenere: un esempio per modo ogni dieci minuti, sconosciuti compresi.
+    /// Decides by itself what is worth keeping: one example per mode every ten minutes, unknown ones included.
     public func consider(_ d: ModeDetector) {
         for s in d.signals where d.time - s.last < 0.1 && bySignal[s.id] == nil {
             let slot = ModeDetector.slotted(s.hit.mode), known = s.hit.certainty > .described
-            guard slot || s.seen >= (known ? 3 : 8),     // 20 s: prima un nome può ancora arrivare
+            guard slot || s.seen >= (known ? 3 : 8),     // 20 s: before that a name may still arrive
                   !s.hit.mode.hasPrefix("Portante"), !s.hit.mode.hasPrefix("Tono"), !s.hit.mode.hasPrefix("Voce") else { continue }
             let key = known ? s.hit.mode : "\(s.hit.mode) \(Int(s.hit.center / 200))"
             if let t = lastSaved[key], d.time - t < every { continue }
@@ -49,7 +49,7 @@ public final class ClipStore {
         }
     }
 
-    /// Nome dato dall'utente. Vero se è stato registrato.
+    /// Name given by the user. True if it was recorded.
     public func label(_ s: Signal, _ d: ModeDetector?, _ name: String) -> Bool {
         if let w = bySignal[s.id], FileManager.default.fileExists(atPath: w.path), var i = info(w) {
             i.label = name
@@ -84,7 +84,7 @@ public final class ClipStore {
             return w
         } catch { problem = "Non riesco a salvare lo spezzone: \(error.localizedDescription)"; return nil }
     }
-    /// Fa posto togliendo i più vecchi. Quelli a cui l'utente ha dato un nome non si toccano mai.
+    /// Makes room by removing the oldest. Those the user has named are never touched.
     private func makeRoom(_ size: Int) -> Bool {
         if bytes + size <= maxBytes { return true }
         recount()

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tabella Morse e probabilità a priori dei caratteri.
+/// Morse table and prior probabilities of the characters.
 public enum Morse {
     public static let table: [(String, String)] = [
         ("A", ".-"), ("B", "-..."), ("C", "-.-."), ("D", "-.."), ("E", "."), ("F", "..-."),
@@ -15,7 +15,7 @@ public enum Morse {
         ("<SK>", "...-.-"), ("<KN>", "-.--."), ("<AS>", ".-..."), ("<ERR>", "........"),
     ]
 
-    /// Log-probabilità approssimate: miscela di testo in chiaro e traffico radioamatoriale.
+    /// Approximate log-probabilities: a mixture of plain text and amateur radio traffic.
     static func logPrior(_ s: String) -> Double {
         let freq: [String: Double] = [
             "E": 9, "T": 7, "A": 6, "O": 5.5, "I": 5.5, "N": 6, "S": 5.5, "R": 6, "H": 3.5, "D": 4.5,

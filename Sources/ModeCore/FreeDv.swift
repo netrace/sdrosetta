@@ -1,6 +1,6 @@
 import Foundation
 
-/// La libreria codec2 (LGPL), aperta come file a parte: se manca, FreeDV si riconosce soltanto. Vedi `Librerie/`.
+/// The codec2 library (LGPL), opened as a separate file: if it is missing, FreeDV is only identified. See `Librerie/`.
 enum Codec2 {
     typealias P = UnsafeMutableRawPointer
     typealias TextRx = @convention(c) (P?, CChar) -> Void
@@ -8,7 +8,7 @@ enum Codec2 {
     struct Api {
         let open: @convention(c) (Int32) -> P?, close: @convention(c) (P) -> Void
         let nin: @convention(c) (P) -> Int32, maxIn: @convention(c) (P) -> Int32, maxOut: @convention(c) (P) -> Int32
-        /// campioni complessi: reale e immaginario di fila
+        /// complex samples: real and imaginary interleaved
         let rx: @convention(c) (P, UnsafeMutablePointer<Int16>, UnsafeMutablePointer<Float>) -> Int32
         let status: @convention(c) (P) -> Int32, stats: @convention(c) (P, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Float>) -> Void
         let onText: @convention(c) (P, TextRx?, P?, P?) -> Void
@@ -17,7 +17,7 @@ enum Codec2 {
     }
     static let handle: P? = {
         let here = Bundle.main.privateFrameworksPath.map { $0 + "/libcodec2.dylib" }
-        // il banco di prova la prende da dove la mette `Librerie/codec2.sh`
+        // the test bench takes it from where `Librerie/codec2.sh` puts it
         let dev = Bundle.main.bundlePath.hasSuffix(".app") ? nil : (CommandLine.arguments[0] as NSString).deletingLastPathComponent + "/../libcodec2.dylib"
         let dev2 = dev.map { ($0 as NSString).deletingLastPathComponent + "/../libcodec2.dylib" }
         for p in [here, dev, dev2, dev == nil ? nil : FileManager.default.currentDirectoryPath + "/.build/libcodec2.dylib"] { if let p, FileManager.default.fileExists(atPath: p), let h = dlopen(p, RTLD_NOW | RTLD_LOCAL) { return h } }
@@ -36,10 +36,10 @@ enum Codec2 {
               let m = f("reliable_text_reset", (@convention(c) (P) -> Void).self), let n = f("reliable_text_use_with_freedv", (@convention(c) (P, P, CallRx, P?) -> Void).self) else { return nil }
         return Api(open: a, close: b, nin: c, maxIn: d, maxOut: e, rx: g, status: h, stats: i, onText: j, callNew: k, callFree: l, callReset: m, onCall: n)
     }()
-    static let lock = NSLock()              // l'apertura riempie tabelle comuni
+    static let lock = NSLock()              // opening fills shared tables
 }
 
-/// Voce digitale FreeDV: dà l'audio della voce e il nominativo che la radio manda insieme.
+/// FreeDV digital voice: gives the voice audio and the callsign that the radio sends along with it.
 final class FreeDvReader: LiveText {
     static let codes: [String: Int32] = ["FreeDV 1600": 0, "FreeDV 700D": 7, "FreeDV 700E": 13]
     static func handles(_ m: String) -> Bool { codes[m] != nil && Codec2.api != nil }
@@ -47,7 +47,7 @@ final class FreeDvReader: LiveText {
 
     let mode: String; private(set) var over = false
     let band: (Double, Double)
-    /// Voce uscita dall'ultima chiamata di `takeVoice`, a 8 kHz.
+    /// Voice output since the last call to `takeVoice`, at 8 kHz.
     private var voice: [Float] = []
     private(set) var synced = false
     private let api: Codec2.Api, dv: Codec2.P, call: Codec2.P?, inbox = Inbox(), id: Int, center: Double, first: Double
@@ -77,7 +77,7 @@ final class FreeDvReader: LiveText {
 
     func push(_ x: [Float]) -> Reading? {
         raw += x; let ready = raw.count - 126; guard ready > 0 else { return nil }
-        // segnale analitico portato a 1500 Hz, il centro che codec2 si aspetta
+        // analytic signal moved to 1500 Hz, the centre codec2 expects
         let w = 2 * Double.pi * (1500 - center) / FS
         for i in 0..<ready {
             var q: Float = 0; for k in stride(from: 0, to: 127, by: 2) { q += Self.hilbert[k] * raw[i + 126 - k] }
@@ -94,7 +94,7 @@ final class FreeDvReader: LiveText {
             let out = Int(api.rx(dv, &clipped, &block)); var sync: Int32 = 0, s: Float = 0; api.stats(dv, &sync, &s)
             if sync != 0 {
                 idle = 0; good += need; snr = s; synced = true
-                // fuori aggancio codec2 ripete l'audio della radio: quello non è voce
+                // when not locked codec2 repeats the radio audio: that is not voice
                 if good > need { voice += clipped.prefix(min(out, clipped.count)).map { Float($0) / 32768 } }
             } else {
                 if synced, let call { api.callReset(call) }
@@ -106,9 +106,9 @@ final class FreeDvReader: LiveText {
         inbox.calls = []; over = idle > Int(20 * FS)
         let said = call == nil ? inbox.text.trimmingCharacters(in: .whitespacesAndNewlines) : calls.joined(separator: " · ")
         guard good > Int(FS), !said.isEmpty, said != sent || over else { return nil }
-        // 700D e 700E: nominativo con codice a correzione e CRC. 1600: lettere senza controllo
+        // 700D and 700E: callsign with a correcting code and CRC. 1600: letters with no check
         let from = call == nil ? Streamed.sender(said, twice: true) : calls.last.flatMap { SpokenCalls.valid($0) ? $0 : nil }
-        guard call != nil || from != nil else { return nil }      // meglio niente che lettere a caso
+        guard call != nil || from != nil else { return nil }      // better nothing than random letters
         sent = said
         return Reading(id: id, mode: mode, start: first, freq: center, snr: Int(snr.rounded()), text: said, from: from, detail: "voce digitale", checked: call != nil, done: over)
     }

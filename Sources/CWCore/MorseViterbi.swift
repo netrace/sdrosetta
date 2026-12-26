@@ -1,14 +1,14 @@
 import Foundation
 
-/// Decodificatore Viterbi "a durata esplicita" (semi-Markov).
+/// "Explicit duration" (semi-Markov) Viterbi decoder.
 ///
-/// Ogni percorso è una sequenza di punti/linee/pause; lo stato è (velocità, nodo dell'albero Morse).
-/// La velocità fa parte dello stato: può scivolare di un passo a ogni carattere e saltare
-/// dopo un silenzio, quindi l'adattamento al WPM non richiede calibrazione.
-/// L'ingresso è, per ogni passo, il log-rapporto di verosimiglianza "tono presente / assente".
+/// Each path is a sequence of dots/dashes/pauses; the state is (speed, node of the Morse tree).
+/// Speed is part of the state: it can slide by one step at each character and jump
+/// after a silence, so adapting to the WPM needs no calibration.
+/// The input is, for each step, the log-likelihood ratio "tone present / absent".
 final class MorseViterbi {
     struct Decoded { var text: String; var space: Bool; var endStep: Int; var wpm: Double
-        /// Evidenza media (nat) per unità di tasto abbassato: bassa quando il "carattere" è fruscio.
+        /// Average evidence (nats) per key-down unit: low when the "character" is noise.
         var evidence: Double }
 
     private struct Rec {
@@ -19,10 +19,10 @@ final class MorseViterbi {
     }
     private struct Speed {
         var u: Double
-        // intervalli di durata [lo...hi] e log-densità in ordine di tempo crescente (durata decrescente)
+        // duration ranges [lo...hi] and log-densities in order of increasing time (decreasing duration)
         var dit: Dur, dah: Dur, el: Dur, ch: Dur, wd: Dur
         var idleAt: Int
-        var T: Int, base: Int      // lunghezza dell'anello e posizione nella memoria comune
+        var T: Int, base: Int      // ring length and position in the shared memory
     }
     private struct Dur { var lo: Int; var hi: Int; var lp: [Double] }
 
@@ -31,7 +31,7 @@ final class MorseViterbi {
     private static let recMask = (1 << 18) - 1
     private static let ninf = -1e30
 
-    // albero
+    // tree
     private let nodeParent: [Int]
     private let nodeDah: [Bool]
     private let nodeText: [String?]
@@ -43,7 +43,7 @@ final class MorseViterbi {
     let wpms: [Double]
     private let S: Int
 
-    // storie: raddoppiate, così ogni finestra è contigua
+    // histories: doubled, so that every window is contiguous
     private let cum: UnsafeMutablePointer<Double>
     private let mk: UnsafeMutablePointer<Double>
     private let sp: UnsafeMutablePointer<Double>
@@ -55,7 +55,7 @@ final class MorseViterbi {
     private let w1: UnsafeMutablePointer<Double>
     private let w2: UnsafeMutablePointer<Double>
     private let histSize: Int
-    // ultimo istante in cui ogni riga aveva un percorso vivo
+    // last moment at which each row had a live path
     private let mkLive: UnsafeMutablePointer<Int32>
     private let spLive: UnsafeMutablePointer<Int32>
 
@@ -67,7 +67,7 @@ final class MorseViterbi {
     private(set) var best = 0.0
     private var lastEmittedEnd = -1
     private(set) var wpm = 0.0
-    /// Costo (nat) per far partire un carattere dal silenzio: è lo "squelch".
+    /// Cost (nats) of starting a character from silence: this is the "squelch".
     var startCost = 7.0
 
     init(stepsPerSecond: Double, minWPM: Double = 6, maxWPM: Double = 52) {
@@ -91,12 +91,12 @@ final class MorseViterbi {
         nodeUnits = units
 
         func dur(_ mean: Double, _ sig: Double, _ a: Double, _ b: Double, _ u: Double, extra: Double) -> Dur {
-            // l'incertezza di campionamento/filtro pesa di più sugli elementi corti
+            // sampling/filter uncertainty weighs more on short elements
             let s = (sig * sig + pow(1.3 / (mean * u), 2)).squareRoot()
             let lo = max(1, Int((a * u).rounded(.down))), hi = max(lo + 1, Int((b * u).rounded(.up)))
             let lp = (lo...hi).reversed().map { d -> Double in
                 let z = log(Double(d) / (mean * u)) / s
-                // code più pesanti della gaussiana: la manipolazione umana è irregolare
+                // heavier tails than a Gaussian: human keying is irregular
                 return -0.5 * z * z / (1 + 0.08 * z * z) - log(Double(d) * s * 2.5066) + extra
             }
             return Dur(lo: lo, hi: hi, lp: lp)
@@ -174,7 +174,7 @@ final class MorseViterbi {
         let prune = best - 32
         var newBest = idle
 
-        // fine carattere per ogni velocità, prima degli spostamenti di velocità
+        // end of character for each speed, before the speed shifts
         struct Root { var score = -1e30; var from: Int32 = -1; var node: Int16 = -1; var endT = 0; var word = false; var s = 0 }
         var roots = [Root](repeating: Root(), count: S)
         var idleCand = Root()
@@ -243,7 +243,7 @@ final class MorseViterbi {
             idle = idleCand.score; idleSpeed = idleCand.s; hasIdleSpeed = true
             idleRec = newRec(Rec(parent: idleCand.from, node: idleCand.node, speed: Int16(idleCand.s), word: true, endT: idleCand.endT, t: t, score: idle))
         } else if idleRec >= 0, t - recs[Int(idleRec)].t > 5000 {
-            // silenzio lungo: accorcia la catena prima che l'anello la sovrascriva
+            // long silence: shortens the chain before the ring overwrites it
             var r = recs[Int(idleRec)]; r.parent = -1; r.node = -1; r.t = t; idleRec = newRec(r)
         }
 
@@ -279,7 +279,7 @@ final class MorseViterbi {
         return r
     }
 
-    /// Restituisce i caratteri ormai stabili e l'anteprima di quelli ancora in discussione.
+    /// Returns the characters that are now stable and a preview of those still in dispute.
     func poll() -> (final: [Decoded], tentative: [Decoded]) {
         var out: [Decoded] = [], tent: [Decoded] = []
         var r = bestRec(), guardN = 0
@@ -295,7 +295,7 @@ final class MorseViterbi {
         out.reverse(); tent.reverse()
         if let l = out.last {
             lastEmittedEnd = l.endStep
-            // media robusta della velocità sugli ultimi caratteri
+            // robust average of the speed over the last characters
             for d in out { wpm = wpm == 0 || abs(log(d.wpm / wpm)) > 0.35 ? d.wpm : wpm + 0.25 * (d.wpm - wpm) }
         }
         return (out, tent)

@@ -1,8 +1,8 @@
 import Foundation
 
-/// Coda per PSKReporter: decide che cosa mandare e quando. Nessuna rete qui dentro.
-/// Regole del sito: un datagramma ogni cinque minuti al massimo, salvo quando è pieno; mai a orari tondi; un nominativo non più di una volta
-/// ogni cinque minuti e, se nulla è cambiato, una volta all'ora; descrittori nei primi tre datagrammi e poi ogni ora.
+/// Queue for PSKReporter: decides what to send and when. No network in here.
+/// Rules of the site: one datagram every five minutes at most, except when it is full; never at round times; a callsign no more than once
+/// every five minutes and, if nothing has changed, once an hour; descriptors in the first three datagrams and then every hour.
 struct PskLine {
     static let interval = 300.0, again = 3600.0, slowest = 1800.0, most = 2000
     struct Item { var id: Int, spot: Spot, band: String }
@@ -14,13 +14,13 @@ struct PskLine {
     private var made = 0, sequence: UInt32 = 0, descriptions = 0, describedAt = 0.0
     private let id: UInt32
 
-    /// Il primo invio parte dopo l'intervallo intero: così vale anche se il programma viene chiuso e riaperto.
+    /// The first send leaves after the full interval: so the rule holds even if the program is closed and reopened.
     init(now: Double, random: Double) { id = UInt32(random * Double(UInt32.max)); next = now + Self.interval + 60 * random }
 
     mutating func add(_ s: Spot, now: Double) -> Refusal? {
         let k = Key(call: s.call, band: Rules.band(s.hz) ?? "", mode: s.mode)
         if let t = calls[s.call], now - t < Self.interval {
-            // se il locatore arriva mentre il nominativo è ancora in coda, lo si aggiunge
+            // if the locator arrives while the callsign is still queued, it is added
             if s.grid != nil, let i = queue.lastIndex(where: { $0.spot.call == s.call && $0.band == k.band && $0.spot.mode == s.mode }), queue[i].spot.grid == nil {
                 queue[i].spot = s; told[k]?.grid = true; return nil
             }
@@ -33,12 +33,12 @@ struct PskLine {
         return nil
     }
 
-    /// Datagrammi da mandare adesso; vuoto se non è ora.
+    /// Datagrams to send now; empty if it is not time.
     mutating func due(now: Double, date: Date, random: Double, receiver: PskPacket.Receiver, test: Bool) -> [Parcel] {
         guard now >= next else { return [] }
         told = told.filter { now - $0.value.at < Self.again }; calls = calls.filter { now - $0.value < Self.interval }
         queue.removeAll { date.timeIntervalSince($0.spot.time) > Rules.maxAge }
-        // a coda vuota il ritmo resta quello del programma: partire al primo segnale vorrebbe dire partire tutti insieme a fine turno
+        // with an empty queue the rhythm stays that of the program: leaving at the first signal would mean everybody leaving together at the end of the slot
         guard !queue.isEmpty else { next = now + Self.interval + 30 * random; return [] }
         var out: [Parcel] = [], part: [Item] = [], seq = sequence, left = max(0, 3 - descriptions), hourly = now - describedAt >= 3600
         func pack(_ p: [Item], _ d: Bool) -> Data { PskPacket.datagram(receiver, p.map(\.spot), describe: d, time: date, sequence: seq, id: id, test: test) }

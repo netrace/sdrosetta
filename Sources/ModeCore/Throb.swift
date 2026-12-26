@@ -1,15 +1,15 @@
 import Foundation
 import Accelerate
 
-/// Throb e ThrobX: ogni lettera è una coppia di toni (o uno solo) che nasce e muore dentro il simbolo.
-/// Non c'è correzione d'errore: si crede al segnale quando pulsa al ritmo giusto, sta su due toni e le lettere somigliano a una lingua.
+/// Throb and ThrobX: each letter is a pair of tones (or a single one) that rises and dies within the symbol.
+/// There is no error correction: the signal is believed when it pulses at the right rate, sits on two tones and the letters look like a language.
 enum Throb {
     struct Plan { var name: String, n: Int, gap: Double, T: Int, full: Bool, x: Bool
         var width: Double { Double(n - 1) * gap } }
     static let plans = [Plan(name: "Throb 1", n: 9, gap: 8, T: 8192, full: false, x: false), Plan(name: "Throb 2", n: 9, gap: 8, T: 4096, full: false, x: false), Plan(name: "Throb 4", n: 9, gap: 16, T: 2048, full: true, x: false),
                         Plan(name: "ThrobX 1", n: 11, gap: 7.8125, T: 8192, full: false, x: true), Plan(name: "ThrobX 2", n: 11, gap: 7.8125, T: 4096, full: false, x: true), Plan(name: "ThrobX 4", n: 11, gap: 15.625, T: 2048, full: true, x: true)]
     static func plan(_ m: String) -> Plan? { plans.first { $0.name == m } }
-    /// Coppie di toni (da 1, in base 16) e lettere: ␀ riposo, ⇧ maiuscole.
+    /// Pairs of tones (from 1, in base 16) and letters: ␀ idle, ⇧ capitals.
     static let pairs = table("55 45 12 13 14 46 15 16 17 37 18 23 24 28 25 56 26 29 34 35 19 36 89 38 33 22 11 39 47 48 49 57 58 59 67 68 69 78 79 88 77 66 44 99 27", "␀ABCD⇧FGHIJKLMNOPQRSTUVWXYZ1234567890,.'/)(E ")
     static let pairsX = table("6B 16 26 25 27 28 56 29 2A 48 46 2B 34 35 36 69 6A 37 38 39 68 67 3A 3B 45 47 49 4A 12 13 14 15 17 18 19 1A 23 24 4B 57 58 59 5A 5B 78 79 7A 7B 89 8A 8B 9A 9B AB 1B", "␀ ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890,.'/)(#\"+-;:?!@=\n")
     static let shifted: [Int: String] = [0x19: "?", 0x28: "@", 0x37: "-", 0x55: "\n"]
@@ -20,18 +20,18 @@ enum Throb {
             let e = min(t, 1 - t); return e >= 0.2 ? 1 : Float(0.5 - 0.5 * cos(.pi * e / 0.2))
         }
     }
-    /// Quanto una lettera è più probabile in un testo che a caso (bit).
+    /// How much more likely a letter is in a text than by chance (bits).
     static func taste(_ c: Character, _ all: Int) -> Double {
         let f: [Character: Double] = [" ": 17, "E": 9, "T": 6, "A": 6.5, "O": 6.5, "I": 6, "N": 6, "S": 5, "R": 5.5, "H": 3, "L": 3.5, "D": 3.5, "C": 3.5, "U": 2.5, "M": 2.8, "P": 2, "F": 1.5, "G": 1.5, "W": 1.3, "Y": 1.2, "B": 1.2, "V": 1, "K": 1.5, "X": 0.5, "Q": 1, "J": 0.3, "Z": 0.7, "9": 1, "5": 1, ".": 1, ",": 0.7, "?": 0.3, "\n": 0.8]
         return log2((f[c] ?? (c.isNumber ? 0.7 : 0.15)) / 100 * Double(all))
     }
-    /// Un simbolo: energia dei toni con due di guardia per lato → coppia, e quota nei due toni.
+    /// One symbol: energy of the tones with two guard ones on each side → pair, and share in the two tones.
     static func pick(_ e: [Float], _ p: Plan) -> (key: Int, share: Float) {
         var a = 2, b = -1; for j in 3..<p.n + 2 where e[j] > e[a] { a = j }
         for j in 2..<p.n + 2 where j != a && (b < 0 || e[j] > e[b]) { b = j }
         let tot = max(e.reduce(0, +), 1e-20)
         if e[a] > 5 * e[b] {
-            // un tono solo vale nel Throb; nel ThrobX sono sempre due
+            // a single tone is valid in Throb; in ThrobX there are always two
             return p.x ? (0, 0.3) : ((a - 1) * 17, e[a] / tot)
         }
         let lo = min(a, b) - 1, hi = max(a, b) - 1
@@ -39,13 +39,13 @@ enum Throb {
     }
     static func flip(_ k: Int, _ n: Int) -> Int { (n + 1 - (k & 15)) << 4 | (n + 1 - (k >> 4)) }
 
-    struct Found { var plan: Plan, f: Double, at: Int, share: Float, taste: Double, rev: Bool }      // f: centro; at: inizio di un simbolo
+    struct Found { var plan: Plan, f: Double, at: Int, share: Float, taste: Double, rev: Bool }      // f: centre; at: start of a symbol
     static func test(_ x: [Float], _ f0: Double, _ p: Plan) -> Found? {
         let step = p.gap > 10 ? 16 : 32, L = 8 * step, N = p.T / step, cut = Double(3 * step) / 4 / Double(step) / Double(step)
         var win = hann(L); for i in 0..<L { let t = Double(i) - Double(L - 1) / 2, a = .pi * cut * t; win[i] *= abs(a) < 1e-9 ? 1 : Float(sin(a) / a) }
         let g = 1 / win.reduce(0, +); win = win.map { $0 * g }
         let b = baseband(x, f0, win, step: step); guard b.count > 15 * N else { return nil }
-        // la potenza deve pulsare al ritmo dei simboli
+        // the power must pulse at the symbol rate
         let cap = 8 * b.map(\.mag2).median; var s = C(), q: Float = 0, m: Float = 0
         for i in b.indices { m += min(b[i].mag2, cap) }; m /= Float(b.count)
         var slow = C()
@@ -53,10 +53,10 @@ enum Throb {
             let v = min(b[i].mag2, cap) - m, a = -2 * Float.pi * Float(i % N) / Float(N), h = -Float.pi * Float(i % (2 * N)) / Float(N)
             s.re += v * cos(a); s.im += v * sin(a); q += v * v; slow.re += v * cos(h); slow.im += v * sin(h)
         }
-        // se pulsa anche a metà ritmo è un Throb più lento
+        // if it also pulses at half the rate it is a slower Throb
         guard slow.mag < 0.6 * s.mag else { return nil }
         guard s.mag > 3 * (q / 2).squareRoot() else { return nil }
-        // massimo della potenza a metà simbolo
+        // maximum power at mid-symbol
         let mid = Int((Double(atan2(-s.im, s.re)) / (2 * .pi) + 1.5) * Double(N)) % N
         let w = pulse(p, N), fft = Fold(1024), hz = FS / Double(step) / 1024, gap = p.gap / hz, side = Double(p.n - 1) / 2
         var best: Found?, top = 0.0
@@ -66,7 +66,7 @@ enum Throb {
             for o in stride(from: -1.6 * gap, through: 1.6 * gap, by: gap / 16) {
                 let e = rows.map { r in (-2..<p.n + 2).map { r[Int((512 + o + (Double($0) - side) * gap).rounded())] } }, got = e.map { pick($0, p) }
                 let share = got.map(\.share).mean; guard share > 0.56 else { continue }
-                // simboli tutti doppi: è un Throb più lento letto a mezzo passo
+                // all symbols doubled: it is a slower Throb read at half the step
                 let twin = zip(got, got.dropFirst()).filter { $0.key == $1.key && $0.key != 0x55 }.count; guard twin * 10 < 3 * got.count else { continue }
                 let real = got.filter { $0.share > 0.5 }; guard real.count >= least, Set(real.map(\.key)).count >= 6 else { continue }
                 for rev in [false, true] {
@@ -79,8 +79,8 @@ enum Throb {
         }
         return best
     }
-    /// Senza correzione d'errore ogni pulsazione dà lettere: il nome si dà solo se in mezzo c'è una parola delle chiamate radio,
-    /// e se le coppie non sono quasi tutte di toni vicini, com'è di un tono solo sfocato (CW, FSK, radar).
+    /// Without error correction any pulsation gives letters: the name is given only if there is a radio-call word among them,
+    /// and if the pairs are not almost all of neighbouring tones, as with a single blurred tone (CW, FSK, radar).
     private static let words = ["CQ CQ", " DE ", " THE ", " TNX ", " RST ", "599 ", " NAME ", " QTH ", " 73 ", " UR ", " CALL ", " TEST ", " ANT ", " PSE ", " CPY", " RIG ", " AND ", " FER ", " QSO ", " BTU ", " TU ", " HW ", " OP ", " WX ", " IS ", " DI ", " IL ", " CHE ", " UND ", " DER "]
     static func genuine(_ k: [Int], _ p: Plan, _ rev: Bool) -> Bool {
         let k = k.filter { $0 != 0x55 }, side = k.filter { ($0 & 15) - ($0 >> 4) < 2 }.count, often = Dictionary(k.map { ($0, 1) }, uniquingKeysWith: +).values
@@ -88,7 +88,7 @@ enum Throb {
         var t = ""; for c in k.compactMap({ (p.x ? pairsX : pairs)[rev ? flip($0, p.n) : $0] }) where c != "⇧" { t.append(c == "␀" || c == "\n" ? " " : c) }
         return words.contains { t.contains($0) }
     }
-    /// Lettere vere fra le coppie, senza riposo e maiuscole.
+    /// Real letters among the pairs, without idle and capitals.
     static func letters(_ k: [Int], _ p: Plan, _ rev: Bool) -> [Character] {
         k.map { rev ? flip($0, p.n) : $0 }.compactMap { (p.x ? pairsX : pairs)[$0] }.filter { $0 != "␀" && $0 != "⇧" }
     }
@@ -108,7 +108,7 @@ enum Throb {
         }
         func worth(_ g: Found) -> Double { Double(g.share) + 0.1 * g.taste }
         guard let g = best.max(by: { worth($0) < worth($1) }) else { return [] }
-        // Throb e ThrobX hanno passi quasi uguali: se con pochi simboli non si distinguono si aspetta
+        // Throb and ThrobX have almost equal spacings: if a few symbols cannot tell them apart, wait
         if best.contains(where: { $0.plan.name != g.plan.name && abs($0.f - g.f) < g.plan.width && worth($0) > worth(g) - 0.03 }) { return [] }
         var h = Hit(mode: g.plan.name, lo: g.f - g.plan.width / 2 - g.plan.gap / 2, hi: g.f + g.plan.width / 2 + g.plan.gap / 2, certainty: g.share > 0.75 ? .verified : .probable, score: 1 + Double(g.share), detail: "coppie di toni a tempo")
         h.snr = psd.snr(h.lo, h.hi)
@@ -116,7 +116,7 @@ enum Throb {
     }
     static func good(_ g: Found) -> Bool { g.taste > 0.55 && Double(g.share) + 0.1 * g.taste > 0.68 }
 }
-/// Potenza spettrale di campioni complessi, con lo zero al centro.
+/// Power spectrum of complex samples, with zero in the centre.
 final class Fold {
     private let n: Int, lg: vDSP_Length, setup: FFTSetup
     init(_ n: Int) { self.n = n; lg = vDSP_Length(n.trailingZeroBitCount); setup = vDSP_create_fftsetup(lg, FFTRadix(kFFTRadix2))! }
@@ -154,7 +154,7 @@ final class ThrobReader: LiveText {
             if b.share > 0.6 { q = b.at; drift = b.drift; miss = 0 } else { miss += 1 }
             back.append(b.got)
         }
-        // si riparte dal punto più vecchio con il tono di là
+        // restart from the oldest point with the tone on the other side
         first = q; past = back.reversed().flatMap { $0 }
         drift = 0; advance()
     }
@@ -198,7 +198,7 @@ final class ThrobReader: LiveText {
         if over { for i in max(0, near.count - look)..<near.count { emit(i) } }
         guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text), to: nil, grid: nil)
-        r.checked = false; r.done = over           // senza correzione nulla garantisce le lettere
+        r.checked = false; r.done = over           // without correction nothing guarantees the letters
         return r
     }
     private func emit(_ i: Int) {
@@ -209,7 +209,7 @@ final class ThrobReader: LiveText {
         if up { up = false; text += Throb.shifted[k] ?? "·"; return }
         guard let c = (p.x ? Throb.pairsX : Throb.pairs)[k] else { return }
         if c == "⇧" { up = true; return }
-        // nel ThrobX riposo e spazio si scambiano a ogni uso: dopo una lettera è uno spazio, da solo è riposo
+        // in ThrobX idle and space swap at every use: after a letter it is a space, alone it is idle
         if p.x, c == "␀" || c == " " { if !text.isEmpty, !blank { text += " " }; blank = true; return }
         blank = false; if c != "␀" { text.append(c) }
     }

@@ -1,5 +1,5 @@
-# registra da un KiwiSDR: [MODO=lsb] python3 prove/kiwirec.py host porta cartella secondi 1 nome=kHz [nome=kHz …]
-# una connessione per volta e solo il tempo che serve: rispettare i limiti dei proprietari
+# records from a KiwiSDR: [MODO=lsb] python3 prove/kiwirec.py host port folder seconds 1 name=kHz [name=kHz …]
+# one connection at a time and only as long as needed: respect the owners' limits
 import socket,os,struct,sys,time,base64,wave
 MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODO')=='lsb' else f"usb low_cut={os.environ.get('BASSO','100')} high_cut=3400"
 from concurrent.futures import ThreadPoolExecutor
@@ -46,13 +46,13 @@ def rec(job):
             elif d[:3]==b'SND' and started: pcm.append(d[10:])
             if started and time.time()-ka>2: send('SET keepalive');ka=time.time()
         x=b''.join(pcm)
-        x=x[rate*2:]                                # il primo secondo è assestamento
+        x=x[rate*2:]                                # the first second is settling
         import array;v=array.array('h',x[:len(x)//2*2]);v.byteswap()
         w=wave.open(f'{OUT}/{name}.wav','wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(v.tobytes());w.close()
         return f'{name} {f} {len(v)/rate:.0f}s picco {max(map(abs,v),default=0)} {msgs}'
     except Exception as e: return f'{name} {f} errore {type(e).__name__} {e}'
     finally:
-        try: s.sendall(b'\x88\x80\0\0\0\0')      # chiusura corretta: il posto si libera subito per gli altri
+        try: s.sendall(b'\x88\x80\0\0\0\0')      # proper close: the slot is freed at once for others
         except OSError: pass
         s.close();time.sleep(2)
 with ThreadPoolExecutor(W) as p:

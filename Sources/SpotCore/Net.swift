@@ -2,7 +2,7 @@ import Foundation
 
 struct NetProblem: Error { var text: String }
 
-/// UDP con la stessa porta di partenza per tutta la sessione, come chiede PSKReporter. Il socket non è legato a una rete: sopravvive ai cambi di Wi-Fi.
+/// UDP with the same source port for the whole session, as PSKReporter asks. The socket is not tied to a network: it survives Wi-Fi changes.
 final class Udp {
     private var fd: Int32 = -1
     deinit { if fd >= 0 { close(fd) } }
@@ -25,7 +25,7 @@ final class Udp {
 }
 
 enum Http {
-    /// Richiesta con attesa: si chiama solo dalla coda di invio.
+    /// Request that waits: call it only from the sending queue.
     static func post(_ url: URL, _ form: String, agent: String) throws -> String {
         var r = URLRequest(url: url, timeoutInterval: 20); r.httpMethod = "POST"; r.httpBody = Data(form.utf8)
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type"); r.setValue(agent, forHTTPHeaderField: "User-Agent")

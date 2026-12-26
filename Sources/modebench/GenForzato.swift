@@ -1,10 +1,10 @@
 import Foundation
 @testable import ModeCore
 
-/// Decodifica forzata: `--forza MODO|? --banda 1200,1500 FILE` legge una registrazione; `--forzati` la prova su segnali generati,
-/// con la banda disegnata male (±25 Hz) e, accanto, un tono dieci volte più forte.
+/// Forced decoding: `--forza MODE|? --banda 1200,1500 FILE` reads a recording; `--forzati` tests it on generated signals,
+/// with a badly drawn band (±25 Hz) and, next to it, a tone ten times stronger.
 func forcedRead(_ x: [Float], _ mode: String?, _ lo: Double, _ hi: Double, late: Double) -> (text: String, mode: String, images: Int, state: ForcedReader.State?) {
-    // l'utente sceglie la banda dopo `late` secondi: il passato si recupera dalla memoria
+    // the user picks the band after `late` seconds: the past is recovered from memory
     var t = "", m = "", im = Set<Int>(), st: ForcedReader.State?, buf: [Float] = [], n = Int(late * fs)
     buf = Array(x[..<min(x.count, n)]); n = buf.count
     let f = ForcedReader(id: 5_000_001, mode: mode, lo: lo, hi: hi, audio: buf, now: n)
@@ -19,7 +19,7 @@ func forcedBench() {
     }
     guard args.contains("--forzati") else { return }
     if args.contains("--immagini-forzate") {
-        // una SSTV senza codice VIS, sintonizzata 250 Hz di lato, scelta a mano
+        // an SSTV without a VIS code, tuned 250 Hz to one side, picked by hand
         for n in ["Martin M1", "Scottie S1", "Robot 36"] {
             let m = SstvDecoder.modes.first { $0.name == n }!; var r = RNG(s: 9); let w = sstvWave(m, testCard(m.width, m.height), vis: false, skip: 0)
             for d in [0.0, -250] { let y = d == 0 ? w : Shifter(1100, 2400, d).push(w), x = channel(y, pre: 3, total: Double(y.count) / fs + 8, Chan(snr: 15, fade: false, filter: nil), &r); let o = forcedRead(x, "SSTV " + n, 1150 + d, 2350 + d, late: 25); print(n, d, o.images, o.state.map { "\($0)" } ?? "") }
@@ -39,10 +39,10 @@ func forcedBench() {
         let c = i % all.count, d = i / all.count % dbs.count, auto = i / all.count / dbs.count % 2, k = i / all.count / dbs.count / 2; var r = RNG(s: UInt64(k * 977 + c * 31 + d))
         let f = 900 + 1200 * r.u(), s = all[c].1(f, &r); var x = channel(s, pre: 1, total: Double(s.count) / fs + 4, Chan(snr: dbs[d], fade: false, filter: nil), &r)
         let w = max(ForcedReader.width(all[c].0), all[c].0 == "RTTY 50" ? 520 : 0), e1 = 50 * r.u() - 25, e2 = 50 * r.u() - 25
-        // il vicino: un tono forte appena fuori
+        // the neighbour: a strong tone just outside
         let g = f + w / 2 + 150; for j in x.indices { x[j] += Float(4 * sin(2 * .pi * g / fs * Double(j))) }
         let o = forcedRead(x, auto == 1 ? nil : all[c].0, f - w / 2 + min(e1, 5), f + w / 2 + max(e2, -5), late: 25), want = all[c].0 == "MFSK16" || all[c].0.hasPrefix("Domino") ? text + text + text + text : String(repeating: all[c].0.hasPrefix("SITOR") ? "ZCZC NA42 ROMA RADIO NAVIGATIONAL WARNING VESSELS ARE REQUESTED TO KEEP CLEAR GALE WARNING LIGURIAN SEA NNNN " : quotes, count: 12)
-        // quota delle lettere scritte che stanno davvero nel testo trasmesso
+        // share of the written letters that are really in the transmitted text
         let a = o.text.uppercased().replacingOccurrences(of: "\n", with: " "), good = Double(a.count) * 0 + share(a, want.uppercased()) * Double(want.count)
         l.lock(); got[c][d * 2 + auto] += min(good / Double(max(1, a.count)), a.count > 25 ? 1 : 0.3) / Double(n); if auto == 1, !o.mode.isEmpty, o.mode != all[c].0 { wrong[c].insert(o.mode) }
         if args.contains("-v") { print(Int(f), Int(e1), Int(e2), all[c].0, dbs[d], auto == 1 ? "auto" : "scelto", o.mode, o.state.map { "\($0)" } ?? "", a.suffix(110)) }; l.unlock()

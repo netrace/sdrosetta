@@ -1,7 +1,7 @@
 import SwiftUI
 import ModeCore
 
-/// Finestra Impostazioni (⌘,).
+/// Settings window (⌘,).
 struct SettingsView: View {
     @ObservedObject var model: Model
     @ObservedObject var prefs: Prefs

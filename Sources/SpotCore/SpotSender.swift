@@ -1,52 +1,52 @@
 import Foundation
 
-/// Quello che l'utente sceglie nel setup. Tutto spento in partenza.
+/// What the user chooses in the setup. Everything off at the start.
 public struct SpotSettings: Codable, Equatable, Sendable {
     public var pskReporter = false, wsprnet = false
-    public var call = "", grid = "", antenna = ""       // l'antenna è facoltativa e si vede sulla mappa
+    public var call = "", grid = "", antenna = ""       // the antenna is optional and is shown on the map
     public init(pskReporter: Bool = false, wsprnet: Bool = false, call: String = "", grid: String = "", antenna: String = "") {
         self.pskReporter = pskReporter; self.wsprnet = wsprnet; self.call = call; self.grid = grid; self.antenna = antenna
     }
-    /// Che cosa manca per poter inviare; vuoto se è tutto a posto.
+    /// What is missing in order to send; empty if everything is in place.
     public var problems: [String] {
         (Rules.validCall(call) ? [] : ["Nominativo mancante o non valido"]) + (Rules.grid(grid) == nil ? ["Locatore mancante o non valido"] : [])
     }
 }
 
-/// Server e orologi. Non c'è un valore predefinito, per non arrivare ai server veri senza volerlo.
+/// Servers and clocks. There is no default value, so as not to reach the real servers unintentionally.
 public struct SpotEnvironment: Sendable {
     public var host: @Sendable () -> String, port: Int, wsprnet: URL, test: Bool
-    public var uptime: @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }     // per gli intervalli: non salta se si corregge l'ora
+    public var uptime: @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }     // for the intervals: it does not jump if the time is corrected
     public var date: @Sendable () -> Date = { Date() }
     public var random: @Sendable () -> Double = { Double.random(in: 0..<1) }
-    /// `test`: segna gli avvistamenti come prova (bit 0x80 di informationSource).
+    /// `test`: marks the spots as a test (bit 0x80 of informationSource).
     public init(host: String, port: Int, wsprnet: URL, test: Bool) { self.host = { host }; self.port = port; self.wsprnet = wsprnet; self.test = test }
     public static let live = SpotEnvironment(host: "report.pskreporter.info", port: 4739, wsprnet: URL(string: "http://wsprnet.org/post/")!, test: false)
 }
 
 public struct SpotStatus: Equatable, Sendable {
     public struct Site: Equatable, Sendable {
-        public var active = false               // acceso e con i dati della stazione validi
-        public var waiting = 0, sent = 0        // in coda; consegnati alla rete da quando è acceso
+        public var active = false               // on and with valid station data
+        public var waiting = 0, sent = 0        // queued; handed to the network since it was turned on
         public var lastSent: Date?, problem: String?
         public init() {}
     }
     public var pskReporter = Site(), wsprnet = Site()
-    public var missing: [String] = []           // `SpotSettings.problems`, solo se un sito è acceso
+    public var missing: [String] = []           // `SpotSettings.problems`, only if a site is on
     public init() {}
 }
 
-/// Motore di invio. Si può chiamare da qualunque thread; la rete lavora per conto suo.
+/// Sending engine. It can be called from any thread; the network works on its own.
 public final class SpotSender: @unchecked Sendable {
-    /// A ogni cambiamento, da un thread qualsiasi.
+    /// At every change, from any thread.
     public var onStatus: (@Sendable (SpotStatus) -> Void)? { get { lock.withLock { told } } set { lock.withLock { told = newValue } } }
 
     private let env: SpotEnvironment, software: String, lock = NSLock(), work = DispatchQueue(label: "invio nominativi", qos: .utility), one = NSLock()
     private var told: (@Sendable (SpotStatus) -> Void)?
-    private var settings = SpotSettings(), state = SpotStatus(), pskTurn = 0, wsprTurn = 0       // cambiano quando la coda riparte da capo
+    private var settings = SpotSettings(), state = SpotStatus(), pskTurn = 0, wsprTurn = 0       // they change when the queue starts over
     private var psk: PskLine, wspr = WsprLine(), udp = Udp(), timer: DispatchSourceTimer?
 
-    /// `software`: nome e versione dell'app, visibili nelle statistiche dei siti. `automatic` falso: i passi li dà chi chiama `step()` (banco di prova).
+    /// `software`: name and version of the app, visible in the sites' statistics. `automatic` false: the steps are given by whoever calls `step()` (test bench).
     public init(environment: SpotEnvironment, software: String, automatic: Bool = true) {
         env = environment; self.software = software; psk = PskLine(now: env.uptime(), random: env.random())
         guard automatic else { return }
@@ -58,7 +58,7 @@ public final class SpotSender: @unchecked Sendable {
 
     public var status: SpotStatus { lock.withLock { state } }
 
-    /// Da chiamare all'avvio e a ogni modifica del setup. Se cambia la stazione, o si spegne, quel che era in coda si butta.
+    /// To be called at launch and at every change of the setup. If the station changes, or it is turned off, what was queued is thrown away.
     public func configure(_ s: SpotSettings) {
         var n = s; n.call = Rules.tidy(s.call); n.grid = Rules.grid(s.grid) ?? s.grid; n.antenna = s.antenna.trimmingCharacters(in: .whitespacesAndNewlines)
         lock.withLock {
@@ -73,7 +73,7 @@ public final class SpotSender: @unchecked Sendable {
         tell()
     }
 
-    /// Un nominativo ricevuto. Restituisce nil se è entrato in coda, altrimenti il motivo del rifiuto.
+    /// A received callsign. Returns nil if it entered the queue, otherwise the reason for the refusal.
     @discardableResult public func hear(_ s: Spot) -> Refusal? {
         let r: Refusal? = lock.withLock {
             guard state.pskReporter.active else { return .off }
@@ -95,7 +95,7 @@ public final class SpotSender: @unchecked Sendable {
         return r
     }
 
-    /// Manda ciò che è maturo. Lo chiama il timer interno.
+    /// Sends what is due. Called by the internal timer.
     public func step() { one.withLock { stepPsk(); stepWspr() } }
 
     private func tell() { let (f, s) = lock.withLock { (told, state) }; f?(s) }
@@ -113,7 +113,7 @@ public final class SpotSender: @unchecked Sendable {
         do {
             let a = try socket.address(env.host(), env.port)
             for p in parcels {
-                // spento o cambiato nel frattempo: ci si ferma
+                // turned off or changed in the meantime: stop
                 guard lock.withLock({ pskTurn == g }) else { return }
                 try socket.send(p.data, to: a)
                 lock.withLock { if pskTurn == g { psk.sent(p, now: env.uptime()); state.pskReporter.sent += p.items.count; state.pskReporter.lastSent = env.date() } }
@@ -139,7 +139,7 @@ public final class SpotSender: @unchecked Sendable {
             guard lock.withLock({ wsprTurn == g }) else { return }
             do {
                 let a = try Http.post(env.wsprnet, WsprLine.form(i.spot, call: me.call, grid: me.grid, version: software), agent: software)
-                // risposta del sito: "1 out of 1 spot(s) added"; zero vuol dire doppione o scartato, e non si insiste
+                // reply from the site: "1 out of 1 spot(s) added"; zero means duplicate or rejected, and we do not insist
                 guard a.contains("spot(s) added") else { throw NetProblem(text: "Risposta inattesa da WSPRnet") }
                 let added = a.range(of: #"\b0 (out of \d+ )?spot\(s\) added"#, options: .regularExpression) == nil
                 if !added { refused += 1 }

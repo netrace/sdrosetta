@@ -1,10 +1,10 @@
 import Foundation
 
-/// Una trama JS8 letta: il CRC garantisce i bit.
+/// A decoded JS8 frame: the CRC guarantees the bits.
 struct Js8Frame { var mode: String, start: Double, freq: Double, snr: Int, bits: [UInt8], sure: Bool }
 
-/// Dalle trame JS8 al testo. Un messaggio è fatto di più trame, una per turno, sulla stessa frequenza.
-/// Formato e tabelle da JS8Core, (c) 2018 Jordan Sherer, licenza MIT; la lettura è scritta qui.
+/// From JS8 frames to text. A message is made of several frames, one per slot, on the same frequency.
+/// Format and tables from JS8Core, (c) 2018 Jordan Sherer, MIT licence; the reading is written here.
 final class Js8 {
     static let modes = ["JS8 normale", "JS8 veloce", "JS8 turbo", "JS8 lento"]
     static func tones(_ code: [UInt8], _ mode: String) -> [Int] {
@@ -13,7 +13,7 @@ final class Js8 {
         return c[0..<7] + data(0) + c[7..<14] + data(87) + c[14..<21]
     }
 
-    // MARK: tabelle del protocollo
+    // MARK: protocol tables
 
     private static let an = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ /@"), base = 37 * 36 * 10 * 27 * 27 * 27
     private static let groups = "<....> @ALLCALL @JS8NET @DX/NA @DX/SA @DX/EU @DX/AS @DX/AF @DX/OC @DX/AN @REGION/1 @REGION/2 @REGION/3 @GROUP/0 @GROUP/1 @GROUP/2 @GROUP/3 @GROUP/4 @GROUP/5 @GROUP/6 @GROUP/7 @GROUP/8 @GROUP/9 @COMMAND @CONTROL @NET @NTS @RESERVE/0 @RESERVE/1 @RESERVE/2 @RESERVE/3 @RESERVE/4 @APRSIS @RAGCHEW @JS8 @EMCOMM @ARES @MARS @AMRRON @RACES @RAYNET @RADAR @SKYWARN @CQ @HB @QSO @QSOPARTY @CONTEST @FIELDDAY @SOTA @IOTA @POTA @QRP @QRO".split(separator: " ").map(String.init)
@@ -25,12 +25,12 @@ final class Js8 {
         return t
     }()
 
-    // MARK: una trama
+    // MARK: one frame
 
     enum Piece: Equatable {
-        case beacon(from: String, what: String, grid: String?)       // richiamo o CQ
-        case identity(from: String, grid: String?)                   // nominativo composto; il resto segue
-        case order(to: String, what: String)                         // comando di un nominativo composto
+        case beacon(from: String, what: String, grid: String?)       // heartbeat or CQ
+        case identity(from: String, grid: String?)                   // compound callsign; the rest follows
+        case order(to: String, what: String)                         // command of a compound callsign
         case directed(from: String, to: String, what: String)
         case data(String)
     }
@@ -60,7 +60,7 @@ final class Js8 {
     private static func number(_ n: Int) -> String { String(format: "%+03d", n - 31) }
     private static func grid(_ v: Int) -> String? {
         guard v < 32400 else { return nil }
-        let lon = 179 - v / 180, lat = v % 180          // il campo cresce verso ovest
+        let lon = 179 - v / 180, lat = v % 180          // the field grows westwards
         return String([Character(UnicodeScalar(UInt8(65 + lon / 10))), Character(UnicodeScalar(UInt8(65 + lat / 10)))]) + "\(lon % 10)\(lat % 10)"
     }
     private static func call(_ v: Int, _ portable: Bool) -> String? {
@@ -74,7 +74,7 @@ final class Js8 {
         guard s.count >= 3, !s.contains(" "), s.contains(where: \.isLetter) else { return nil }
         return portable ? s + "/P" : s
     }
-    /// Nominativi composti: undici posti, due dei quali possono essere solo barre.
+    /// Compound callsigns: eleven places, two of which can only be slashes.
     private static func long(_ v: Int) -> String? {
         var n = v, c = [Character](repeating: " ", count: 11)
         for i in stride(from: 10, through: 0, by: -1) {
@@ -85,7 +85,7 @@ final class Js8 {
         guard n == 0, s.count >= 3, s.contains(where: \.isLetter), s.hasPrefix("@") || s.contains(where: \.isNumber) else { return nil }
         return s
     }
-    /// Il riempimento è uno zero seguito da tutti uno.
+    /// The padding is a zero followed by all ones.
     private static func trimmed(_ b: ArraySlice<UInt8>) -> [UInt8] { b.lastIndex(of: 0).map { Array(b[b.startIndex..<$0]) } ?? [] }
     private static func text(_ b: ArraySlice<UInt8>) -> String? {
         var s = "", k = ""
@@ -97,7 +97,7 @@ final class Js8 {
         while i + 4 <= b.count {
             var more = 0, k = 0, first = 0, span = 7
             while true {
-                guard i + 4 <= b.count else { return nil }      // una trama vera finisce sempre a fine parola
+                guard i + 4 <= b.count else { return nil }      // a real frame always ends at the end of a word
                 let g = b[i..<i + 4].reduce(0) { $0 << 1 | Int($1) }; i += 4
                 if g < 7 { more = more * 7 + g; break }
                 more = more * 9 + g - 7; first += span; span *= 9; k += 1
@@ -110,7 +110,7 @@ final class Js8 {
         return s.isEmpty ? nil : s
     }
 
-    // MARK: messaggi
+    // MARK: messages
 
     private struct Talk { var r: Reading, last: Double, period: Double, step: Double, open: Bool }
     private var talks: [Talk] = [], nextID = 1
@@ -121,7 +121,7 @@ final class Js8 {
         let m = SyncMode.all.first { $0.name == f.mode }!, period = f.mode == "JS8 normale" ? 15.0 : f.mode == "JS8 veloce" ? 10 : f.mode == "JS8 turbo" ? 6 : 30
         talks.removeAll { f.start - $0.last > 6 * $0.period }
         let i = talks.firstIndex { $0.r.mode == f.mode && $0.open && abs($0.r.freq - f.freq) < 1.2 * m.spacing && f.start - $0.last > 0.5 * period }
-        // al limite della leggibilità il CRC corto non basta: serve un nominativo credibile o un messaggio già avviato lì
+        // at the limit of readability the short CRC is not enough: a credible callsign or a message already started there is needed
         if !f.sure {
             switch p {
             case .data: if i == nil { return nil }
@@ -144,7 +144,7 @@ final class Js8 {
         case .data(let s): t.r.text += s
         }
         t.last = f.start; t.open = !last; t.r.done = last
-        // chi si presenta per intero in testa al messaggio, oppure manda il suo locatore
+        // whoever gives their full callsign at the head of the message, or sends their locator
         if t.r.from == nil, let h = t.r.text.range(of: #"^[A-Z0-9/]{3,11}(?=: )"#, options: .regularExpression), Self.known(String(t.r.text[h])) { t.r.from = String(t.r.text[h]) }
         if t.r.grid == nil, let h = t.r.text.range(of: #"(?<= GRID )[A-R]{2}[0-9]{2}([A-X]{2})?\b"#, options: .regularExpression) { t.r.grid = String(t.r.text[h]) }
         talks.append(t)
@@ -153,9 +153,9 @@ final class Js8 {
     }
     private static func known(_ c: String) -> Bool { c.hasPrefix("@") || c.split(separator: "/").contains { SpokenCalls.valid(String($0)) } }
 
-    // MARK: scrittura, per i segnali di prova
+    // MARK: writing, for the test signals
 
-    /// Trame di un messaggio diretto seguito da testo libero.
+    /// Frames of a directed message followed by free text.
     static func encode(from: String, to: String, command: Int, text: String) -> [[UInt8]] {
         func bits(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(v >> (n - 1 - $0) & 1) } }
         func pack(_ s: String) -> Int {
