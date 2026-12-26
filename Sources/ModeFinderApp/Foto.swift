@@ -29,6 +29,18 @@ enum Foto {
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
         }
+        // `--info`: finestra delle informazioni e impostazioni generali
+        if a.contains("--info") {
+            func save(_ v: NSView?, _ n: String) { if let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { About.show() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                for (i, w) in NSApp.windows.enumerated() where w.isVisible && w !== window() { save(w.contentView, "info-\(i)") }
+                let h = NSHostingView(rootView: SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { save(h, "impostazioni"); print("crediti:", Bundle.main.url(forResource: "Crediti", withExtension: "txt") != nil, "licenza:", Bundle.main.url(forResource: "Licenza", withExtension: "txt") != nil); fflush(stdout); NSApp.terminate(nil) }
+            }
+            return
+        }
         // `--digitale`: con un file FreeDV, pagina del segnale e trascrizione della voce
         if a.contains("--digitale") {
             for (t, f) in [(20.0, { if let s = model.signals.first(where: { $0.hit.mode.hasPrefix("FreeDV") }) { desk.sel = .signal(s.id); print(s.hit.mode, s.hit.detail) } else { print("nessun FreeDV") } }), (22, { shot("9-freedv") }),

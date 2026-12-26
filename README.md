@@ -19,7 +19,7 @@ L'audio arriva dalla scheda audio oppure da un ricevitore [KiwiSDR](http://kiwis
 | Servizio e militari | ALE 2G (chiamate e messaggi), Selcall HF, STANAG 4285 e MIL-STD-188-110A se non cifrati |
 | Ore e radiofari | data e ora di WWV e WWVH (serve l'audio fino a 100 Hz, oppure la sintonia 1 kHz più in basso), catena IBP, radiofari a lettera, CHU (ha chiuso nel giugno 2026: solo registrazioni) |
 | Onde lunghe | codici orari DCF77, MSF, TDF, WWVB, JJY, RBU e BPC; telecomandi di rete EFR (129,1, 135,6 e 139 kHz); radiofari NDB; correzioni DGPS; RTTY a 85 Hz (DDH47) |
-| Voce | trascrizione dell'SSB, con i nominativi sentiti; voce digitale FreeDV 1600, 700D e 700E: ascolto, trascrizione e nominativo trasmesso |
+| Voce | trascrizione dell'SSB, con i nominativi sentiti; voce digitale FreeDV 1600, 700D e 700E: ascolto, trascrizione e nominativo trasmesso. La trascrizione richiede macOS 26 |
 
 Altri modi li riconosce e basta:
 
@@ -63,12 +63,16 @@ Il risultato è `SDRosetta.app` in questa cartella.
 .build/release/modebench FILE.wav
 ```
 
-`prove/tutto.sh` esegue tutte le prove. La struttura del codice è descritta in [CLAUDE.md](CLAUDE.md).
+`prove/tutto.sh` esegue tutte le prove; quelle sulle registrazioni vere, che non sono nel repository, si saltano. La struttura del codice è descritta in [CLAUDE.md](CLAUDE.md).
 
 ## KiwiSDR
 
 I ricevitori sono di volontari che li mettono a disposizione di tutti: un collegamento per volta, solo per il tempo che serve, e rispettando i limiti scelti da chi li ospita.
 
-## Crediti
+## Autore, licenza e crediti
 
-Parti e tabelle di altri progetti: vedi [CREDITI.md](CREDITI.md).
+SDRosetta è di **IU2VTP**, © 2026.
+
+È software libero sotto [GNU GPL versione 3 o successiva](LICENSE), senza alcuna garanzia. Usa la libreria codec2 (LGPL 2.1) e deve molto ad altri progetti, fra cui WSJT-X, fldigi e dumphfdl: autori e licenze sono in [CREDITI.md](CREDITI.md).
+
+*By IU2VTP. Free software under the GNU GPL v3 or later, with no warranty.*

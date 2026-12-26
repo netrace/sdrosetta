@@ -26,6 +26,9 @@ struct SettingsView: View {
                 Picker(tr(.look), selection: $prefs.look) { Text(tr(.lookAuto)).tag(Prefs.Look.auto); Text(tr(.lookLight)).tag(Prefs.Look.light); Text(tr(.lookDark)).tag(Prefs.Look.dark) }
             } footer: { note(tr(.languageNote)) }
             Section { Toggle(tr(.showUnknown), isOn: $model.showUnknown) }
+            Section {
+                LabeledContent("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Crediti") }; Button(tr(.licenseButton)) { About.open("Licenza") } } }
+            } footer: { note(tr(.freeSoftware)) }
         }
     }
 

@@ -13,6 +13,7 @@ import ModeCore
             .defaultSize(width: 1120, height: 720)
             .windowToolbarStyle(.unified(showsTitle: false))       // il posto serve ai comandi: Ascolta deve vedersi sempre
             .commands {
+                CommandGroup(replacing: .appInfo) { Button(tr(.about)) { About.show() } }
                 CommandGroup(replacing: .newItem) {
                     Button(tr(.menuOpen)) { model.openFile() }.keyboardShortcut("o")
                     Divider()
@@ -43,6 +44,16 @@ import ModeCore
         Window(tr(.known), id: KnownWindow.id) { KnownWindow(known: known, model: model, kiwi: model.kiwi).id(prefs.language) }
             .defaultSize(width: 500, height: 620)
         Settings { SettingsView(model: model, prefs: prefs, desk: desk, kiwi: model.kiwi).id(prefs.language) }
+    }
+}
+/// Autore, versione e licenze.
+enum About {
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+    static func open(_ n: String) { if let u = Bundle.main.url(forResource: n, withExtension: "txt") { NSWorkspace.shared.open(u) } }
+    static func show() {
+        let p = NSMutableParagraphStyle(); p.alignment = .center
+        let t = NSAttributedString(string: tr(.madeBy) + "\n\n" + tr(.freeSoftware), attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: p])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: t]); NSApp.activate()
     }
 }
 final class Delegate: NSObject, NSApplicationDelegate {

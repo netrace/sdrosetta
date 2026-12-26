@@ -244,6 +244,11 @@ func inglese(_ k: T) -> String {
     case .fileUnreadable: "Cannot read the file: %@"
     case .exportVoice: "Voice (transcribed automatically, may contain errors)"
     // impostazioni
+    case .about: "About SDRosetta"
+    case .madeBy: "by IU2VTP"
+    case .freeSoftware: "Free software under the GNU GPL 3 or later, with no warranty. FreeDV voice uses codec2, © David Rowe and contributors, LGPL 2.1 licence."
+    case .creditsButton: "Credits"
+    case .licenseButton: "Licence"
     case .tabGeneral: "General"
     case .tabStation: "Station"
     case .tabListen: "Listening"

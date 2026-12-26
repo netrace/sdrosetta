@@ -4,6 +4,8 @@ App macOS che ascolta la radio (scheda audio o KiwiSDR via Internet), riconosce 
 L'utente è un radioamatore italiano: rispondergli sempre in italiano. Commenti nel codice in italiano.
 Obiettivo: **ogni modo riconosciuto va anche decodificato**, e i nominativi sentiti vanno in un elenco utile per il log.
 
+Autore: IU2VTP (così nell'app, nel README e nei crediti). Licenza GPL-3.0-or-later, necessaria perché parti derivano da sorgenti GPL (dumphfdl, fldigi, WSJT-X). Ogni sorgente altrui usato o studiato va scritto in `CREDITI.md` con la sua licenza.
+
 ## Struttura
 - `Sources/CWCore`: motore CW; `cwbench` è il suo banco. La vecchia app CW Decoder è stata tolta: sta nella storia di Git, etichetta `cw-decoder-ultima`.
 - `Sources/ModeCore`: riconoscimento e decodifica, senza interfaccia. `Detector.swift` è il centro: audio a 8 kHz, finestra di 10 s ogni 2,5 s, lavori in parallelo, `signals` più callback (`onText` FT8/FT4, `onMessage` HFDL, `onRead` tutti gli altri testi, `onImage` SSTV e meteofax).

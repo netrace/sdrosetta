@@ -87,6 +87,7 @@ enum T: CaseIterable {
     // messaggi di errore
     case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // impostazioni
+    case about, madeBy, freeSoftware, creditsButton, licenseButton
     case tabGeneral, tabStation, tabListen, tabClips, tabSpots, language, languageNote, look, lookAuto, lookLight, lookDark, locator
     case stationNote, rig, antenna, antennaHint, wellWritten, callEmpty, callPartial, callBad, gridEmpty, gridPartial, gridBad, gridGood
     case west, soundCard, saveClips, clipsMax, clipsNote, clipsNow, openFolder, spotOn, spotNote, spotMissing, spotNoSite, goStation, sites, pskNote
