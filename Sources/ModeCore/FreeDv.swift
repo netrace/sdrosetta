@@ -92,6 +92,8 @@ final class FreeDvReader: LiveText {
             for i in 0..<2 * need { block[i] = iq[at + i] }
             at += 2 * need
             let out = Int(api.rx(dv, &clipped, &block)); var sync: Int32 = 0, s: Float = 0; api.stats(dv, &sync, &s)
+            // once a callsign is read the library keeps storing symbols past its buffer until it is reset: at once, not after the whole backlog
+            if !inbox.calls.isEmpty { for c in inbox.calls where calls.last != c { calls.append(c) }; inbox.calls = []; if let call { api.callReset(call) } }
             if sync != 0 {
                 idle = 0; good += need; snr = s; synced = true
                 // when not locked codec2 repeats the radio audio: that is not voice
@@ -102,8 +104,7 @@ final class FreeDvReader: LiveText {
             }
         }
         iq.removeFirst(at)
-        for c in inbox.calls { if calls.last != c { calls.append(c) }; if let call { api.callReset(call) } }
-        inbox.calls = []; over = idle > Int(20 * FS)
+        over = idle > Int(20 * FS)
         let said = call == nil ? inbox.text.trimmingCharacters(in: .whitespacesAndNewlines) : calls.joined(separator: " · ")
         guard good > Int(FS), !said.isEmpty, said != sent || over else { return nil }
         // 700D and 700E: callsign with a correcting code and CRC. 1600: letters with no check
