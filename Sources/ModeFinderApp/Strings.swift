@@ -88,6 +88,9 @@ enum T: CaseIterable {
     case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // settings
     case about, madeBy, freeSoftware, creditsButton, licenseButton
+    // updates
+    case updLook, updAuto, updNote, updHave, updFound, updNews, updInstall, updInstallHelp, updRecording, updSkip
+    case updLoading, updInstalling, updNone, updNoneText, updNoAnswer, updNoAnswerText, updNoLoad, updBad, updOldMac
     case tabGeneral, tabStation, tabListen, tabClips, tabSpots, language, languageNote, look, lookAuto, lookLight, lookDark, locator
     case stationNote, rig, antenna, antennaHint, wellWritten, callEmpty, callPartial, callBad, gridEmpty, gridPartial, gridBad, gridGood
     case west, soundCard, saveClips, clipsMax, clipsNote, clipsNow, openFolder, spotOn, spotNote, spotMissing, spotNoSite, goStation, sites, pskNote

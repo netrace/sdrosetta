@@ -32,6 +32,7 @@ struct MainView: View {
         GeometryReader { g in
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
             VStack(spacing: 0) {
+                UpdateBar(up: Updater.shared, model: model)
                 SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260)))
                 BandBar(pick: model.band, active: model.active, signals: model.visible) { desk.sel = .page(model.band.picture ? .images : model.band.voiced ? .voice : .texts) }
                 Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))

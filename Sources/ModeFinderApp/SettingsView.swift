@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var desk: Desk
     @ObservedObject var kiwi: KiwiModel
+    @ObservedObject var updater = Updater.shared
     var body: some View {
         TabView(selection: $desk.tab) {
             general.tabItem { Label(tr(.tabGeneral), systemImage: "gearshape") }.tag(Desk.Tab.general)
@@ -26,6 +27,10 @@ struct SettingsView: View {
                 Picker(tr(.look), selection: $prefs.look) { Text(tr(.lookAuto)).tag(Prefs.Look.auto); Text(tr(.lookLight)).tag(Prefs.Look.light); Text(tr(.lookDark)).tag(Prefs.Look.dark) }
             } footer: { note(tr(.languageNote)) }
             Section { Toggle(tr(.showUnknown), isOn: $model.showUnknown) }
+            Section {
+                Toggle(tr(.updAuto), isOn: $updater.auto)
+                LabeledContent(tr(.updHave, About.version)) { Button(tr(.updLook)) { updater.look(asked: true) }.disabled(updater.state == .checking) }
+            } footer: { note(tr(.updNote)) }
             Section {
                 LabeledContent("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Credits") }; Button(tr(.licenseButton)) { About.open("License") } } }
             } footer: { note(tr(.freeSoftware)) }

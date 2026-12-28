@@ -7,13 +7,20 @@ import ModeCore
     @StateObject var model = Model()
     @StateObject var desk = Desk()
     @StateObject var known = KnownModel()
+    @StateObject var updater = Updater.shared
     var body: some Scene {
         // changing language redraws everything: the state lives outside the views and is not lost
-        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear { Photos.start(model, desk) } }
+        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear {
+                Photos.start(model, desk)
+                updater.before = { [weak model] in if let model, model.recording != nil { model.record() } }; updater.start()
+            } }
             .defaultSize(width: 1120, height: 720)
             .windowToolbarStyle(.unified(showsTitle: false))       // the space is needed for the controls: Listen must always be visible
             .commands {
-                CommandGroup(replacing: .appInfo) { Button(tr(.about)) { About.show() } }
+                CommandGroup(replacing: .appInfo) {
+                    Button(tr(.about)) { About.show() }
+                    Button(tr(.updLook)) { updater.look(asked: true) }.disabled(updater.state == .checking || updater.state == .loading || updater.state == .installing)
+                }
                 CommandGroup(replacing: .newItem) {
                     Button(tr(.menuOpen)) { model.openFile() }.keyboardShortcut("o")
                     Divider()
@@ -43,7 +50,7 @@ import ModeCore
             }
         Window(tr(.known), id: KnownWindow.id) { KnownWindow(known: known, model: model, kiwi: model.kiwi).id(prefs.language) }
             .defaultSize(width: 500, height: 620)
-        Settings { SettingsView(model: model, prefs: prefs, desk: desk, kiwi: model.kiwi).id(prefs.language) }
+        Settings { SettingsView(model: model, prefs: prefs, desk: desk, kiwi: model.kiwi, updater: updater).id(prefs.language) }
     }
 }
 /// Author, version and licences.

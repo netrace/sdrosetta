@@ -85,6 +85,7 @@ Other modes are only identified:
 - **Plausible modes**: next to each signal are the other modes that could explain it; one click tries to read it that way. Filled star: a recogniser found it there; empty star: only the width fits.
 - List of callsigns heard, useful for logging, with export.
 - Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through a KiwiSDR is never reported.
+- **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). With one click it downloads the new version, checks the author's signature, installs it and restarts.
 - Window of known frequencies, from longwave to 30 MHz.
 - Recording of an unrecognised signal, including the previous 30 seconds.
 
