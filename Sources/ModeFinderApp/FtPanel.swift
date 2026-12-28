@@ -42,6 +42,7 @@ final class FtBook: ObservableObject {
 struct FtPanel: View {
     @ObservedObject var ft: FtBook
     @ObservedObject var prefs: Prefs
+    var slow = false          // on a WSPR frequency
     var body: some View {
         VStack(spacing: 0) {
             Header(title: tr(.messages), note: ft.modes) {
@@ -49,7 +50,7 @@ struct FtPanel: View {
                 Toggle(tr(.onlyCQ), isOn: $ft.onlyCQ).fixedSize()
                 Button { copy(ft.text) } label: { Image(systemName: "doc.on.doc") }.help(tr(.copyShown)).accessibilityLabel(tr(.copyShown)).disabled(ft.rows.isEmpty)
             }
-            if ft.rows.isEmpty { Empty(icon: "list.bullet.rectangle", title: tr(.noMessages), text: tr(.noMessagesText)) }
+            if ft.rows.isEmpty { Empty(icon: "list.bullet.rectangle", title: tr(slow ? .waitWspr : .noMessages), text: tr(slow ? .waitWsprText : .noMessagesText)) }
             else {
                 HStack(spacing: 0) { cells((ft.rows.last?.when.count ?? 0) >= 8 ? tr(.utc) : tr(.fileTime), "dB", "Hz"); Text(tr(.message)); Spacer(minLength: 0) }
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.bottom, 4).accessibilityHidden(true)

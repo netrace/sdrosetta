@@ -130,6 +130,8 @@ func italiano(_ k: T) -> String {
     case .message: "Messaggio"
     case .uncertain: "incerto"
     case .noMessages: "Nessun messaggio"
+    case .waitWspr: "Aspetto i messaggi WSPR"
+    case .waitWsprText: "Ogni messaggio comincia a un minuto pari e dura quasi due minuti: il testo compare solo alla fine. Se hai iniziato ad ascoltare a metà, serve il messaggio successivo: fino a quattro minuti."
     case .noMessagesText: "Qui arrivano i messaggi FT8, FT4, JS8, WSPR, JT65, JT9 e DSC, le chiamate selettive e i radiofari IBP mentre vengono letti."
     // texts
     case .textsNote: "ricevuti dai modi digitali e dal CW"

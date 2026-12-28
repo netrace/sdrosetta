@@ -63,6 +63,20 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
             return
         }
+        // `--known KHZ --when SECONDS`: chooses that known frequency on the KiwiSDR already set and saves a picture every 40 s
+        if let k = arg("--known").flatMap(Double.init), let f = KnownFrequency.all.first(where: { $0.kHz == k }) {
+            model.monitorOn = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.go(f) }
+            let end = Double(arg("--when") ?? "") ?? 280
+            for t in stride(from: 20.0, through: end, by: 40) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                    shot("known-\(Int(t))")
+                    print("  ", Int(t), "s analysed", Int(model.time), "linked", model.linked, model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; ")); fflush(stdout)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + end + 2) { NSApp.terminate(nil) }
+            return
+        }
         // `--ear HZ`: one click there with the sound on (volume zero), then the band `--span` read as `--as`: what is heard and what is read
         if let at = arg("--ear").flatMap(Double.init) {
             func tell(_ n: String) { shot(n); print("   ear:", model.ear.map { "\(Int($0.lo))–\(Int($0.hi)) \($0.kind)" } ?? "all", "page:", desk.sel, "voice lines:", model.spoken.count, "callsigns:", model.book.list.count); fflush(stdout) }

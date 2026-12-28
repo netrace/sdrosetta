@@ -65,7 +65,7 @@ enum T: CaseIterable {
     case waitSignals, pressListen, nStations, sureNo, sureMaybe, sureYes, nameSignal, nameHelp, yourName, whichMode, whichModeHint
     case whichModeText, signalGone, signalGoneText, center, onAir, width, in25k, stationsHeard, lastHeard, seeMessages
     // messages
-    case onlyCQ, fileTime, copyShown, copyMessage, copyThis, utc, message, uncertain, noMessages, noMessagesText
+    case onlyCQ, fileTime, copyShown, copyMessage, copyThis, utc, message, uncertain, noMessages, noMessagesText, waitWspr, waitWsprText
     // texts
     case textsNote, receiving, noTexts, noTextsText, qsoFrom, qsoTo, qsoName, qsoHelp, hellLabel, hellHelp, copyImage
     // voice

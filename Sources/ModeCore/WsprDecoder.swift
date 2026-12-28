@@ -227,6 +227,50 @@ final class WsprDecoder: SlowReader {
     }
 }
 
+/// Recognises a WSPR message while it is still arriving, from any stretch of its sync rhythm: the whole one lasts 110 s and is too long to wait for.
+/// It gives only the name; the text comes from `WsprDecoder` at the end.
+final class WsprEarly {
+    private static let div = 4, run = 72, from = 1390.0, to = 1610.0          // 72 symbols are 49 s; WSPR stations sit here
+    static let least: Float = 0.80
+    private let m = SyncMode.all.first { $0.name == "WSPR" }!, spec: Spec, len: Int, step: Double, cols: Int
+    private var pending: [Float] = [], base = 0, next = 0
+    private var zero: [[Float]] = [], one: [[Float]] = []                      // share of the energy in the tones of a sync 0 and of a sync 1
+    init() { len = Int((m.sym * FS).rounded()); step = m.sym * FS / Double(Self.div); spec = Spec.fitting(len, pad: 4); cols = Int((Self.to - Self.from) / (m.spacing / 2)) }
+
+    /// Centres of the stations heard now.
+    func push(_ x: [Float]) -> [(f: Double, score: Float)] {
+        pending += x
+        var best: [Int: Float] = [:]
+        while true {
+            let at = Int(Double(next) * step) - base
+            guard at + len <= pending.count else { break }
+            let p = pending.withUnsafeBufferPointer { spec.power($0.baseAddress! + at, len) }
+            let r = (0..<cols + 6).map { p[min(p.count - 1, Int(((Self.from + Double($0) * m.spacing / 2) / spec.hz).rounded()))] }
+            var a = [Float](repeating: 0, count: cols), b = a
+            for c in 0..<cols { let u = r[c] + r[c + 4], v = r[c + 2] + r[c + 6], t = max(u + v, 1e-20); a[c] = u / t; b[c] = v / t }
+            zero.append(a); one.append(b); next += 1
+            let need = (Self.run - 1) * Self.div + 1
+            guard zero.count >= need else { continue }
+            if zero.count > need { zero.removeFirst(); one.removeFirst() }
+            for o in 0...(m.nsym - Self.run) {
+                var s = [Float](repeating: 0, count: cols)
+                for k in 0..<Self.run { vDSP_vadd(s, 1, SyncMode.wspr[o + k] == 1 ? one[k * Self.div] : zero[k * Self.div], 1, &s, 1, vDSP_Length(cols)) }
+                for c in 0..<cols where s[c] > Self.least * Float(Self.run) { best[c] = max(best[c] ?? 0, s[c] / Float(Self.run)) }
+                if Tune.on { top = max(top, s.max()! / Float(Self.run)) }
+            }
+        }
+        let drop = min(pending.count, Int(Double(next) * step) - base); if drop > 0 { pending.removeFirst(drop); base += drop }
+        if Tune.on { Tune.note(String(format: "wspr early %.0f s %.3f", Double(base) / FS, top)); top = 0 }
+        var out: [(f: Double, score: Float)] = []
+        for (c, v) in best.sorted(by: { ($0.value, $1.key) > ($1.value, $0.key) }) {
+            let f = Self.from + (Double(c) / 2 + 1.5) * m.spacing
+            if !out.contains(where: { abs($0.f - f) < 8 }) { out.append((f, v)) }
+        }
+        return out
+    }
+    private var top: Float = 0
+}
+
 /// Internal measurements printed by the bench with --measures.
 enum Tune {
     nonisolated(unsafe) static var on = false

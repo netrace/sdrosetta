@@ -132,6 +132,8 @@ func inglese(_ k: T) -> String {
     case .message: "Message"
     case .uncertain: "uncertain"
     case .noMessages: "No messages"
+    case .waitWspr: "Waiting for WSPR messages"
+    case .waitWsprText: "Each message starts on an even minute and lasts almost two minutes: the text appears only at the end. If you started listening halfway, the next message is needed: up to four minutes."
     case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages, selective calls and IBP beacons appear here as they are read."
     // texts
     case .textsNote: "received from digital modes and CW"
@@ -330,7 +332,7 @@ let ingleseMotore = CoreWords([
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",
     "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
     // details
-    "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",
+    "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "messaggio in arrivo, si legge quando finisce: dura quasi due minuti": "message arriving, read when it ends: it lasts almost two minutes", "sincronismo riscontrato": "sync confirmed",
     "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",
     "messaggi letti, CRC corretto": "messages read, CRC correct", "CRC corretto": "CRC correct", "dati degli aerei di linea, CRC corretto": "airliner data, CRC correct",
     "dati degli aerei di linea, trama di 25 ms riscontrata": "airliner data, 25 ms frame confirmed", "parlato in SSB o AM": "speech in SSB or AM", "periodo di riga riscontrato": "line period confirmed",

@@ -39,6 +39,7 @@ public final class ModeDetector {
     private var cw: [CwReader] = []
     private var stanag: StanagReader?, stanagTries: [Int: (n: Int, at: Double)] = [:]
     private var live: [LiveText] = [], liveCount = 0, ended: [(Double, Double, Int)] = []
+    private let early = WsprEarly()
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
     private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // they look for synchronisation by themselves
@@ -142,6 +143,7 @@ public final class ModeDetector {
             }
             lock.lock(); slots.append((i, f)); reads += r; lock.unlock()
         } }
+        var coming: [(f: Double, score: Float)] = []; if !silent { jobs.append { coming = self.early.push(new) } }
         jobs.append { for (n, f, q) in Rsid.find(tail, self.rsidSpec) { add([Hit(mode: n, lo: f - 90, hi: f + 90, certainty: .verified, score: q + 1, detail: "identificativo RSID ricevuto")]) } }
         var vis: (String, Int)?, pics: [Hit] = [], images: [RadioImage] = []
         jobs.append {
@@ -224,6 +226,8 @@ public final class ModeDetector {
         }
         DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
 
+        // the end of a WSPR message can also pass for a JT9 one
+        reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && signals.contains { s in s.hit.mode == "WSPR" && time - s.last < 130 && s.others.contains { abs($0 - r.freq) < 15 } } }
         if onRead != nil {
             let l = NSLock(), n = live.count
             DispatchQueue.concurrentPerform(iterations: n) { i in if let r = self.live[i].push(new) { l.lock(); reads.append(r); l.unlock() } }
@@ -268,6 +272,11 @@ public final class ModeDetector {
                 h.snr = psd.snr(h.lo, h.hi); slotHit(h)
             }
         }
+        for c in coming {
+            var h = Hit(mode: "WSPR", lo: c.f - 3, hi: c.f + 3, certainty: .probable, score: Double(c.score) + 0.3, detail: "messaggio in arrivo, si legge quando finisce: dura quasi due minuti"); h.snr = psd.snr(h.lo, h.hi)
+            // next to messages already read it adds the station without changing what is known
+            slotHit(h)
+        }
         // a decoded message is the best proof of the mode
         for m in read.flatMap({ $0 }) {
             let w = m.mode == "FT4" ? 83.3 : 50
@@ -296,6 +305,10 @@ public final class ModeDetector {
             hits.removeAll(where: same); signals.removeAll { same($0.hit) }
         }
         if let o = hits.first(where: { $0.mode == "FSK a metà" }) { hits.removeAll { $0.mode == "Feld Hell" && abs($0.center - o.center) < 400 } }      // it is the spill-over of the same tone
+        // several WSPR stations side by side look like one wide unknown signal
+        if signals.contains(where: { $0.hit.mode == "WSPR" && time - $0.last < 130 }) {
+            blurred = time; signals.removeAll { $0.hit.certainty == .described && $0.hit.lo > 1340 && $0.hit.hi < 1660 }
+        }
         let rivals = hits.filter { $0.certainty >= .probable }
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
@@ -305,7 +318,7 @@ public final class ModeDetector {
             if !hits.contains(where: { $0.certainty > .described }), psd.passWidth > 1000, !signals.contains(where: { Self.slotted($0.hit.mode) && time - $0.last < 35 }), Voice.present(x) {
                 var h = Hit(mode: "Voce", lo: 300, hi: 2700, certainty: .described, score: 0, detail: "parlato in SSB o AM"); h.snr = psd.snr(300, 2700); hits.append(h)
             }
-            hits += unknown(psd, hits, x)
+            hits += unknown(psd, hits, x).filter { !(blurred == time && $0.lo > 1340 && $0.hi < 1660) }
         }
         for h in hits { track(h) }
         for i in signals.indices where time - signals[i].last < 1 && !Self.slotted(signals[i].hit.mode) {
@@ -411,6 +424,7 @@ public final class ModeDetector {
 
     /// Many stations of the same slotted mode, active now.
     private func crowds() -> [Signal] { signals.filter { Self.slotted($0.hit.mode) && $0.others.count >= Self.crowd && time - $0.last < 20 } }
+    private var blurred = -1.0
     private static let crowd = 8, clear = 0.55
     private func covers(_ a: Signal, _ h: Hit) -> Bool { h.hi > a.others.first! && h.lo < a.others.last! + a.hit.hi - a.hit.lo }
     private func underCrowd(_ h: Hit) -> Bool { crowds().contains { covers($0, h) } }
@@ -481,7 +495,7 @@ public final class ModeDetector {
         for o in before { s.rivals.merge(o.rivals, uniquingKeysWith: +); s.rival(o.hit) }
         nextID += 1; signals.append(s); onNew?(s)
     }
-    public static func isActive(_ s: Signal, at t: Double) -> Bool { t - s.last < (slotted(s.hit.mode) ? 20 : 6) }
+    public static func isActive(_ s: Signal, at t: Double) -> Bool { t - s.last < (s.hit.mode == "WSPR" ? 125 : slotted(s.hit.mode) ? 20 : 6) }
 }
 
 /// Computing time per part (only for the test bench).
