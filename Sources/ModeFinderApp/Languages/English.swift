@@ -335,7 +335,7 @@ let ingleseMotore = CoreWords([
     // modes
     "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",
-    "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
+    "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Disturbo": "Interference", "striscia di rumore instabile, probabile alimentatore o inverter vicino al ricevitore: nessun contenuto": "unstable band of noise, probably a power supply or inverter near the receiver: no content", "Voce o altro non digitale": "Voice or other non-digital",
     // details
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "messaggio in arrivo, si legge quando finisce: dura quasi due minuti": "message arriving, read when it ends: it lasts almost two minutes", "sincronismo riscontrato": "sync confirmed",
     "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",

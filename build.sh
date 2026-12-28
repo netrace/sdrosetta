@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.6</string>
-<key>CFBundleVersion</key><string>19</string>
+<key>CFBundleShortVersionString</key><string>2.6.1</string>
+<key>CFBundleVersion</key><string>20</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>NSHumanReadableCopyright</key><string>© 2026 IU2VTP · GNU GPL 3 or later</string>

@@ -410,6 +410,10 @@ public final class ModeDetector {
             else {
                 h.mode = bw > 350 && cv > 0.62 ? "Voce o altro non digitale" : "Segnale sconosciuto"
                 h.detail = "larghezza circa \(Int((bw / 10).rounded()) * 10) Hz"
+                if let (c, g) = Odd.wandering(p, f0, f1) {
+                    h.mode = "Disturbo"; h.lo = c - 2 * g; h.hi = c + 2 * g
+                    h.detail = "striscia di rumore instabile, probabile alimentatore o inverter vicino al ricevitore: nessun contenuto"
+                }
             }
             out.append(h)
         }

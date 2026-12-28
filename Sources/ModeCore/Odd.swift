@@ -32,6 +32,24 @@ enum Odd {
         return []
     }
 
+    /// Noise from an unstable oscillator (a switching power supply, a solar inverter): one bell whose sides fall off slowly,
+    /// at 2, 3 and 4 half-widths still 1/5, 1/10 and 1/17 of the top. Whatever carries data has steep sides. Gives the centre and the half-width.
+    static func wandering(_ psd: Psd, _ lo: Double, _ hi: Double) -> (Double, Double)? {
+        guard lo > 200, hi < 3300, let k = (psd.bin(lo)...psd.bin(hi)).max(by: { psd.avg(Double($0) * psd.hz - 24, Double($0) * psd.hz + 24) < psd.avg(Double($1) * psd.hz - 24, Double($1) * psd.hz + 24) }) else { return nil }
+        // centre: the middle of the points at half height
+        let noise = stride(from: 300.0, to: 3200, by: 50).filter { psd.passes($0) && psd.passes($0 + 50) }.map { psd.avg($0, $0 + 50) }.min() ?? 0
+        let rough = Double(k) * psd.hz, top = psd.avg(rough - 24, rough + 24) - noise; guard top > 12 * noise else { return nil }
+        func half(_ side: Double) -> Double? { stride(from: 8.0, to: 200, by: psd.hz).first { let f = rough + side * $0; return psd.avg(f - 10, f + 10) - noise < top / 2 } }
+        guard let a = half(-1), let b = half(1) else { return nil }
+        let c = rough + (b - a) / 2, g = (a + b) / 2, peak = psd.avg(c - g / 3, c + g / 3) - noise
+        guard g > 14, g < 110, c - 4.5 * g > 150, c + 4.5 * g < 3350 else { return nil }
+        for (n, low, high) in [(2.0, 0.12, 0.30), (3, 0.06, 0.17), (4, 0.035, 0.11)] {
+            let l = (psd.avg(c - (n + 0.25) * g, c - (n - 0.25) * g) - noise) / peak, r = (psd.avg(c + (n - 0.25) * g, c + (n + 0.25) * g) - noise) / peak
+            guard l > low * 0.7, r > low * 0.7, l < high * 1.3, r < high * 1.3, (l + r) / 2 > low, (l + r) / 2 < high else { return nil }
+        }
+        return (c, g)
+    }
+
     /// AM station heard in SSB: a steady carrier with mirrored sidebands.
     static func broadcast(_ x: [Float], _ psd: Psd) -> [Hit] {
         let a = psd.bin(500), z = psd.bin(3000); guard z < psd.p.count, let k = (a..<z).max(by: { psd.p[$0] < psd.p[$1] }) else { return [] }
