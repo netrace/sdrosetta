@@ -3,7 +3,7 @@ import Foundation
 /// A frequency where something specific is usually heard.
 public struct KnownFrequency: Identifiable, Equatable, Sendable {
     public enum Group: String, CaseIterable, Sendable, Identifiable {
-        case ham = "Radioamatori", cb = "Banda cittadina", beacons = "Radiofari", time = "Segnali orari", longwave = "Onde lunghe", air = "Aerei", sea = "Navi", weather = "Meteo", ale = "ALE", military = "Militari", odd = "Spie e disturbatori", broadcast = "Emittenti", ndb = "Radiofari aeronautici (NDB)"
+        case ham = "Radioamatori", cb = "Banda cittadina", data = "Sensori e dati", beacons = "Radiofari", time = "Segnali orari", longwave = "Onde lunghe", air = "Aerei", sea = "Navi", weather = "Meteo", ale = "ALE", military = "Militari", odd = "Spie e disturbatori", broadcast = "Emittenti", ndb = "Radiofari aeronautici (NDB)"
         public var id: String { rawValue }
     }
     /// Hours of transmission in UTC, on some days of the week.
@@ -101,7 +101,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
     /// Mode (and offset between dial and published centre) | name | kHz[:label]. Our own selection; `KnownData` adds the published schedules.
     /// Sources: IARU Region 1 band plan and WSJT-X; ITU Radio Regulations Appendix 27 and US 47 CFR 87.263 (air routes and company channels), Appendix 17 (ship channels);
     /// dumphfdl's HFDL system table 52; W. Hepburn's VOLMET and coast station lists (2025); BIPM time signals (2026); DWD and NOAA (rfax); HFLINK, NCDXF, AirNav Ireland;
-    /// ITU for distress; priyom.org, UDXF and the Btown Monitoring Post for the military and the airlines.
+    /// ITU for distress; IARU Region 1 VHF and UHF band plans, ETSI and ECC for PMR446, LPD433 and 868 MHz, SondeHub for the balloon sites; priyom.org, UDXF and the Btown Monitoring Post for the military and the airlines.
     private static let table: [(Group, String)] = [
         (.ham, """
         USB | FT8 | 1840 3573 5357 7074 10136 14074 18100 21074 24915 28074
@@ -128,11 +128,24 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB | Voce a bassa potenza | 14285 18130 21285 28360
         LSB | Emergenza radioamatori | 3760 7110
         USB | Emergenza radioamatori | 14300 18160 21360
-        NBFM | Chiamata in FM | 29600
+        NBFM | Chiamata in FM | 29600 51510 70450 145500 433500 1297500
+        USB | FT8, FT4 e simili, VHF e UHF | 50313:FT8 50318:FT4 70154:FT8 144170:FT4 144174:FT8 432174:FT8 1296174:FT8
+        USB | WSPR, VHF e UHF | 50293 70091 144489 432300
+        CW | Chiamata in telegrafia, VHF e UHF | 50090 144050 432050
+        USB | Chiamata in SSB, VHF e UHF | 50150 70200 144300 432200 1296200
+        NBFM | APRS in VHF | 144800:Europa 144390:America 145825:satelliti
+        NBFM | LoRa APRS | 433775
+        NBFM | Stazione spaziale (ISS) | 145800:voce_e_SSTV 145825:APRS 437800:ripetitore
+        NBFM | Voce digitale, chiamata | 145375 433450
+        NBFM | Cercapersone dei radioamatori (DAPNET) | 439987.5
+        NBFM | Ponti radioamatori, VHF | 145600:RV48 145612.5:RV49 145625:RV50 145637.5:RV51 145650:RV52 145662.5:RV53 145675:RV54 145687.5:RV55 145700:RV56 145712.5:RV57 145725:RV58 145737.5:RV59 145750:RV60 145762.5:RV61 145775:RV62 145787.5:RV63
+        NBFM | Ponti radioamatori, UHF | 438650:R70 438675:R71 438700:R72 438725:R73 438750:R74 438775:R75 438800:R76 438825:R77 438850:R78 438875:R79 438900:R80 438925:R81 438950:R82 438975:R83 439000:R84 439025:R85 439050:R86 439075:R87 439100:R88 439125:R89 439150:R90 439175:R91 439200:R92 439225:R93 439250:R94 439275:R95 439300:R96 439325:R97 439350:R98 439375:R99 439400:R100 439425:R101
         """),
         (.cb, """
         NBFM | CB, canali 1-40 in FM | 26965:1 26975:2 26985:3 27005:4 27015:5 27025:6 27035:7 27055:8 27065:9 27075:10 27085:11 27105:12 27115:13 27125:14 27135:15 27155:16 27165:17 27175:18 27185:19 27205:20 27215:21 27225:22 27255:23 27235:24 27245:25 27265:26 27275:27 27285:28 27295:29 27305:30 27315:31 27325:32 27335:33 27345:34 27355:35 27365:36 27375:37 27385:38 27395:39 27405:40
         AM | CB, canali 1-40 in AM | 26965:1 26975:2 26985:3 27005:4 27015:5 27025:6 27035:7 27055:8 27065:9 27075:10 27085:11 27105:12 27115:13 27125:14 27135:15 27155:16 27165:17 27175:18 27185:19 27205:20 27215:21 27225:22 27255:23 27235:24 27245:25 27265:26 27275:27 27285:28 27295:29 27305:30 27315:31 27325:32 27335:33 27345:34 27355:35 27365:36 27375:37 27385:38 27395:39 27405:40
+        NBFM | PMR446, canali 1-16 | 446006.25:1 446018.75:2 446031.25:3 446043.75:4 446056.25:5 446068.75:6 446081.25:7 446093.75:8 446106.25:9 446118.75:10 446131.25:11 446143.75:12 446156.25:13 446168.75:14 446181.25:15 446193.75:16
+        NBFM | LPD433, canali 1-69 | 433075:1 433100:2 433125:3 433150:4 433175:5 433200:6 433225:7 433250:8 433275:9 433300:10 433325:11 433350:12 433375:13 433400:14 433425:15 433450:16 433475:17 433500:18 433525:19 433550:20 433575:21 433600:22 433625:23 433650:24 433675:25 433700:26 433725:27 433750:28 433775:29 433800:30 433825:31 433850:32 433875:33 433900:34 433925:35 433950:36 433975:37 434000:38 434025:39 434050:40 434075:41 434100:42 434125:43 434150:44 434175:45 434200:46 434225:47 434250:48 434275:49 434300:50 434325:51 434350:52 434375:53 434400:54 434425:55 434450:56 434475:57 434500:58 434525:59 434550:60 434575:61 434600:62 434625:63 434650:64 434675:65 434700:66 434725:67 434750:68 434775:69
         USB | CB, chiamata internazionale in SSB | 27555
         """),
         (.beacons, """
@@ -227,6 +240,11 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB | Compagnie aeree: canali mondiali assegnati | 3007 3010 3013 3497 4654 4687 5529 5532 5535 5538 5541 5544 6637 6640 6643 6646 8921 8924 8927 8930 8933 8936 10027 10030 10033 10069 10072 10075 10078 11342 11345 11348 11351 11354 13324 13327 13330 13333 13336 13339 13342 13345 13348 13351 17916 17919 17922 17925 17928 17931 17934 17937 17940 21940 21943 21946 21949 21952 21955 21958 21961 21964 21967 21970 21973 21976 21979 21982 21985 21988 21991 21994 21997
         USB | Collaudi Airbus, Tolosa | 11345
         USB | Ricerca e soccorso, voce | 3023 5680
+        AM | Emergenza aerea, voce | 121500:civile 243000:militare
+        AM | Ricerca e soccorso in VHF, voce | 123100
+        AM | Da aereo a aereo, voce | 123450
+        AM | ACARS, messaggi degli aerei | 131525 131550 131725 131825 129125:America 130025:America 130425:America 130450:America 131125:America 131450:Giappone
+        NBFM | ADS-B, posizione degli aerei | 1090000
         """),
         (.sea, """
         USB -1 | NAVTEX internazionale | 518
@@ -236,6 +254,11 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB -1.5 | Soccorso in telescrivente (SITOR) | 2174.5 4177.5 6268 8376.5 12520 16695
         USB | Soccorso in mare, voce | 2182 4125 6215 8291 12290 16420
         USB -1.5 | Avvisi ai naviganti in SITOR | 4210 6314 8416.5 12579 16806.5 19680.5 22376
+        NBFM | AIS, posizione delle navi | 161975:AIS_1 162025:AIS_2
+        NBFM | Soccorso e chiamata in VHF, voce | 156800:16
+        NBFM | Meteomar, bollettino continuo in Italia | 156425:68
+        NBFM | Marina VHF, canali a una frequenza | 156300:6 156400:8 156450:9 156500:10 156550:11 156600:12 156650:13 156700:14 156750:15 156850:17 156375:67 156425:68 156475:69 156575:71 156625:72 156675:73 156725:74 156875:77
+        NBFM | Marina VHF, stazioni costiere | 160650:1 160700:2 160750:3 160800:4 160850:5 160950:7 161500:18 161550:19 161600:20 161650:21 161700:22 161750:23 161800:24 161850:25 161900:26 161950:27 162000:28 160625:60 160675:61 160725:62 160775:63 160825:64 160875:65 160925:66 161525:78 161575:79 161625:80 161675:81 161725:82 161775:83 161825:84 161875:85 161925:86
         USB | Radio costiere italiane | 1852:Palermo 1855:San_Benedetto_del_Tronto 1876:Lampedusa 1888:Roma 2579:Bari 2591:Livorno 2600:Mazara_del_Vallo 2624:Trieste 2628:Augusta 2632:Napoli 2656:Ancona 2663:Crotone 2680:Cagliari 2719:Porto_Torres 2722:Genova 2789:Messina
         USB | Radio costiere del Mediterraneo | 1696:La_Garde 1704:Malaga 1743:La_Goulette 1755:Palma 1767:Valencia 1792:Algeri 1911:Annaba 2197:Tripoli 2624:Rodi 2625:Malta 2662:Tartus 2670:Tunisi 2677:La_Garde 2719:Orano 2730:Limnos 2799:Iraklio 2830:Corfù
         USB | Radio costiere del Mar Nero e del Baltico | 1650:Tallinn 1674:Tingstäde 1779:Bjuröklubb 1797:Gislövshammar 2586:Rønne 2591:Polonia 2650:Odessa 2650:Berdjansk 2733:Härnösand 2748:Costanza
@@ -254,7 +277,14 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB -1.9 | Fax Northwood, Regno Unito | 2618.5 4610 8040 11086.5
         USB -1.9 | Fax Atene | 4481 8105
         USB -1.9 | Fax Boston | 4235 6340.5 9110 12750
+        NBFM | Radiosonde RS41, lanci verso le 11 e le 23 UTC | 402500:Altenstadt 403200:Budapest 403500:Cagliari,_Galatina,_Payerne 403700:Cuneo 403900:Bolzano 404000:Udine 404500:Trapani,_Stoccarda 404600:Bologna 404900:Novara 405000:L'Aquila 405500:Bracciano 405800:Pratica_di_Mare
+        NBFM | Meteo NOAA in voce, Nord America | 162400 162425 162450 162475 162500 162525 162550
         USB -1.5 | RTTY DWD, Amburgo | 147.3 4583 7646 10100.8 11039 14467.3
+        """),
+        (.data, """
+        NBFM | Sensori, telecomandi e pressione delle gomme | 433920:Europa 868300:Europa 315000:America 915000:America
+        NBFM | Meshtastic | 869525:Europa 906875:America
+        NBFM | LoRaWAN | 868100 868300 868500
         """),
         (.ale, """
         USB | ALE radioamatori | 3596 7102 10145.5 14109 18106 21096 24926 28146

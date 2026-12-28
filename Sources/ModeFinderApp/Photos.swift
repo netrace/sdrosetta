@@ -106,7 +106,7 @@ enum Photos {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + end - 3) {
-                let h = NSHostingView(rootView: KiwiPanel(kiwi: model.kiwi, model: model)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+                let h = NSHostingView(rootView: KiwiPanel(kiwi: model.kiwi, model: model).background(Color(nsColor: .windowBackgroundColor))), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
                 w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) { h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/net-panel.png")) }; _ = w }
             }

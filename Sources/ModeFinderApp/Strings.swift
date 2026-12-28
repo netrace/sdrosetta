@@ -85,7 +85,7 @@ enum T: CaseIterable {
     case band, bandSwitch, bandShared, bandAlone, bandLater, webFilter, openNote, webNote
     case gain, gainAuto, gainHelp, crystal, crystalHelp, noStick, tcpAddress, stickNote
     // known frequencies
-    case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, usually, usuallyHelp
+    case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, knownFar, usually, usuallyHelp
     // error messages
     case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // settings

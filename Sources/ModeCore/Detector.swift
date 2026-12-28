@@ -332,7 +332,7 @@ public final class ModeDetector {
             hits += unknown(psd, hits, x).filter { !(blurred == time && $0.lo > 1340 && $0.hi < 1660) }
         }
         // when a digital channel is being read, what the recogniser makes of its noise means nothing
-        if !vhf.modes.isEmpty { hits = vhf.modes.sorted().map { var h = Hit(mode: $0, lo: 300, hi: 3000, certainty: .verified, score: 3, detail: "letto dal segnale FM, controllo degli errori corretto"); h.snr = psd.snr(300, 3000); return h } }
+        if !vhf.modes.isEmpty { hits = vhf.modes.sorted().map { var h = Hit(mode: $0, lo: 300, hi: 3000, certainty: ["Sensore", "TPMS"].contains($0) ? .probable : .verified, score: 3, detail: ["Sensore", "TPMS"].contains($0) ? "letto dal segnale con rtl_433" : ["LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic", "ADS-B"].contains($0) ? "letto dal segnale, controllo degli errori corretto" : "letto dal segnale FM, controllo degli errori corretto"); h.snr = psd.snr(300, 3000); return h } }
         for h in hits { track(h) }
         for i in signals.indices where time - signals[i].last < 1 && !Self.slotted(signals[i].hit.mode) {
             for r in rivals where r.overlaps(signals[i].hit) { signals[i].rival(r) }

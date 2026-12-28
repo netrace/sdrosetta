@@ -253,6 +253,7 @@ func italiano(_ k: T) -> String {
     case .knownNowHelp: "Secondo gli orari pubblicati. Resta visibile chi non ha un orario."
     case .knownMore: "altre %@…"
     case .knownIrregular: "(saltuario)"
+    case .knownFar: "Fuori dalla portata del ricevitore scelto: serve un OpenWebRX o una chiavetta"
     case .knownSilent: "Secondo gli orari, adesso non trasmette"
     case .knownNone: "Nessuna frequenza"
     case .knownNoneText: "Prova con altre parole o scegli tutti i gruppi."

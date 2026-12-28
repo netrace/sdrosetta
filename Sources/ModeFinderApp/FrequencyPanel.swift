@@ -129,18 +129,18 @@ struct KnownWindow: View {
         }.padding(.vertical, 3)
     }
     private func chip(_ f: KnownFrequency) -> some View {
-        let on = model.onKiwi && kiwi.tune.kHz == f.dial && kiwi.tune.mode == f.mode, silent = known.silent.contains(f.id)
-        let tip = [tr(.knownTune, num(f.dial, 2), f.mode.rawValue), hours(f), silent ? tr(.knownSilent) : ""].filter { !$0.isEmpty }.joined(separator: "\n")
+        let on = model.onKiwi && kiwi.tune.kHz == f.dial && kiwi.tune.mode == f.mode, silent = known.silent.contains(f.id), far = !kiwi.tune.limits.contains(f.dial)      // KiwiSDR stops at 32 MHz
+        let tip = [tr(.knownTune, num(f.dial, 2), f.mode.rawValue), hours(f), silent ? tr(.knownSilent) : "", far ? tr(.knownFar) : ""].filter { !$0.isEmpty }.joined(separator: "\n")
         return Button { model.go(f) } label: {
             HStack(spacing: 4) {
                 Text(num(f.kHz, f.kHz == f.kHz.rounded() ? 0 : f.kHz * 10 == (f.kHz * 10).rounded() ? 1 : 2)).monospacedDigit()
                 if !f.label.isEmpty { Text(label(f)).font(.caption).opacity(0.75) }
             }
             .font(.callout).padding(.horizontal, 7).padding(.vertical, 2)
-            .foregroundStyle(on ? Color.white : silent ? Color.secondary : Color.primary)
+            .foregroundStyle(on ? Color.white : silent || far ? Color.secondary : Color.primary)
             .background(on ? Color.accentColor : Color.primary.opacity(silent ? 0.03 : 0.08), in: RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(tip).accessibilityHint(tip).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(.plain).disabled(far).help(tip).accessibilityHint(tip).accessibilityAddTraits(on ? .isSelected : [])
     }
     /// "06:00–07:00, 18:00–19:00 UTC", with the days when it is not every day.
     private func hours(_ f: KnownFrequency) -> String {

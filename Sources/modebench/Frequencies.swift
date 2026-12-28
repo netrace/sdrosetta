@@ -9,7 +9,7 @@ func frequencies() {
     var bad = 0
     func check(_ ok: Bool, _ what: String) { if !ok { bad += 1; print("WRONG:", what) } }
     check(Set(all.map(\.id)).count == all.count, "repeated entries")
-    for f in all { check((10...32000).contains(f.dial), "out of the receiver's range: \(f.id) \(f.dial)"); check(f.name.isEmpty == (f.group == .ndb), "without a name: \(f.id)") }
+    for f in all { check((10...1_766_000).contains(f.dial), "out of the receiver's range: \(f.id) \(f.dial)"); check(f.name.isEmpty == (f.group == .ndb), "without a name: \(f.id)") }
     let sat = Date(timeIntervalSince1970: 1_798_329_600)      // Sunday 27 December 2026, 00:00 UTC
     let slot = { (d: Int, a: Int, b: Int) in KnownFrequency(kHz: 6000, dial: 6000, mode: .am, name: "x", group: .broadcast, slots: [.init(days: d, from: a, to: b)]) }
     let at = { (h: Double) in sat.addingTimeInterval(h * 3600) }
@@ -19,6 +19,6 @@ func frequencies() {
     check(slot(0, 360, 420).onAir(at(6.5)) == nil && slot(127, 0, 1440).onAir(at(0)) == true, "irregular, all day")
     check(slot(127, 360, 420).onAir(KnownFrequency.scheduleEnd) == nil, "expired schedule")
     t = Date()
-    for k in [77.5, 518, 1888.5, 5505.8, 7039.1, 7040.1, 8891.5, 8942.5, 9645, 11175.5, 14075, 27185, 4625.5] { print("  ", k, "→", KnownFrequency.near(k, now: at(12)).map { "\($0.name) \($0.label)" }.joined(separator: " · ")) }
-    print("hint in", Int(-t.timeIntervalSinceNow * 1000 / 13), "ms;", bad == 0 ? "all right" : "\(bad) errors"); if bad > 0 { exit(1) }
+    for k in [77.5, 518, 1888.5, 5505.8, 7039.1, 7040.1, 8891.5, 8942.5, 9645, 11175.5, 14075, 27185, 4625.5, 145500, 156425, 145600, 1090000, 433920, 131725] { print("  ", k, "→", KnownFrequency.near(k, now: at(12)).map { "\($0.name) \($0.label)" }.joined(separator: " · ")) }
+    print("hint in", Int(-t.timeIntervalSinceNow * 1000 / 19), "ms;", bad == 0 ? "all right" : "\(bad) errors"); if bad > 0 { exit(1) }
 }
