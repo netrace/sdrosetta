@@ -214,12 +214,33 @@ struct SyncAdpcm {
         }
         return out
     }
+    mutating func byte(_ b: UInt8, _ out: inout [Float]) { out.append(nibble(Int(b & 15))); out.append(nibble(Int(b >> 4))) }
+    mutating func load(_ h: ArraySlice<UInt8>) {
+        let h = Array(h); index = min(88, max(0, Int(Int16(bitPattern: UInt16(h[1]) << 8 | UInt16(h[0]))))); value = Int(Int16(bitPattern: UInt16(h[3]) << 8 | UInt16(h[2]))); step = Self.steps[index]
+    }
     private mutating func nibble(_ n: Int) -> Float {
         index = min(88, max(0, index + Self.next[n & 7]))
         var d = step >> 3
         if n & 1 != 0 { d += step >> 2 }; if n & 2 != 0 { d += step >> 1 }; if n & 4 != 0 { d += step }
         value = min(32767, max(-32768, n & 8 != 0 ? value - d : value + d)); step = Self.steps[index]
         return Float(value) / 32768
+    }
+}
+
+/// The same coding with two channels: one byte each in turn, and the state of both coders after every SYNC.
+struct SyncAdpcmPair {
+    private var a = SyncAdpcm(), b = SyncAdpcm(), seen = 0, head: [UInt8] = [], left = 0, second = false
+    mutating func decode(_ d: ArraySlice<UInt8>) -> (i: [Float], q: [Float]) {
+        var i: [Float] = [], q: [Float] = []; i.reserveCapacity(d.count); q.reserveCapacity(d.count)
+        for x in d {
+            if left > 0 || second {
+                if second { b.byte(x, &q); left -= 1 } else { a.byte(x, &i) }
+                second.toggle(); continue
+            }
+            if seen < 4 { seen = x == SyncAdpcm.word[seen] ? seen + 1 : x == SyncAdpcm.word[0] ? 1 : 0; head = []; continue }
+            head.append(x); if head.count == 8 { a.load(head[0..<4]); b.load(head[4..<8]); left = SyncAdpcm.run; seen = 0 }
+        }
+        return (i, q)
     }
 }
 

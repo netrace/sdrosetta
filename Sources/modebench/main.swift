@@ -130,6 +130,7 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
     if let f = opt("--khz2") { t.kHz = Double(f)!; q.async { d = nil; n = 0; k.retune(t) }; Thread.sleep(forTimeInterval: sec); report() }
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
+if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
 if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency
     let q = DispatchQueue(label: "open"), k = OpenWebSource(queue: q); var t = KiwiTune(), d: ModeDetector?, all: [Float] = [], last = OpenBand(); let t0 = Date()
     t.kind = .open; t.url = h; if let f = opt("--khz").flatMap(Double.init) { t.kHz = f; t.mode = KiwiMode(rawValue: opt("--mode") ?? "USB")! }
