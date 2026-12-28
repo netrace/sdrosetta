@@ -130,6 +130,26 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
     if let f = opt("--khz2") { t.kHz = Double(f)!; q.async { d = nil; n = 0; k.retune(t) }; Thread.sleep(forTimeInterval: sec); report() }
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
+if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency
+    let q = DispatchQueue(label: "open"), k = OpenWebSource(queue: q); var t = KiwiTune(), d: ModeDetector?, all: [Float] = [], last = OpenBand(); let t0 = Date()
+    t.kind = .open; t.url = h; if let f = opt("--khz").flatMap(Double.init) { t.kHz = f; t.mode = KiwiMode(rawValue: opt("--mode") ?? "USB")! }
+    k.onState = { print(String(format: "%5.1f s", Date().timeIntervalSince(t0)), $0) }
+    k.onBand = { b in last = b; print("band", b.lo, b.hi, "start", b.start, b.mode.rawValue, "active", b.active, "clients", b.clients, "|", b.profiles.map { "\($0.name) \(Int($0.lo))-\(Int($0.hi))" }.prefix(6)) }
+    k.onTune = { print("adopted", $0.label); t = $0 }
+    k.onSamples = { x, r in if d == nil { d = ModeDetector(sampleRate: r); d!.fm = t.mode == .fm; print("audio at", r, "Hz") }; all += x; d!.process(x) }
+    let sec = Double(opt("--sec") ?? "30")!
+    func report() { q.sync { let e = (all.map { $0 * $0 }.reduce(0, +) / Float(max(1, all.count))).squareRoot(); print(t.label, "| seconds", Double(all.count) / 12000, "rms", e, "S", k.smeter); d?.signals.forEach { print("  ", show($0)) } } }
+    q.async { k.start(t, adopt: opt("--khz") == nil) }; Thread.sleep(forTimeInterval: sec); report()
+    // changes the band only if nobody else is listening, or if that radio has just one
+    if let n = opt("--band") { q.sync { if let p = last.profiles.first(where: { $0.name.contains(n) }), last.clients <= 1 || last.profiles.filter({ $0.id.split(separator: "|")[0] == p.id.split(separator: "|")[0] }).count == 1 { print("switching to", p.name); all = []; d = nil; k.choose(p.id) } else { print("not switched: clients", last.clients) } }; Thread.sleep(forTimeInterval: sec); report() }
+    q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
+}
+if args.contains("--weblist") {
+    let l = WebServer.parse(try! Data(contentsOf: WebServer.listURL)); for k in KiwiTune.Kind.allCases { print(k.rawValue, l.filter { $0.kind == k }.count) }
+    for s in l.sorted(by: { $0.km(from: "JN45")! < $1.km(from: "JN45")! }).prefix(12) { print(s.km(from: "JN45")!, "km", s.kind.rawValue, s.name.prefix(60), s.url) }
+    for (a, b, w) in [("145,5", 144000.0...146000.0, 145500.0), ("145500", 144000...146000, 145500), ("145.500,00", 144000...146000, 145500), ("433.92 MHz", 432000...435000, 433920), ("7074", 7000...7200, 7074)] { print(KiwiTune.parse(a, limits: 5...12e6, band: b) == w ? "ok " : "NO ", a) }
+    exit(0)
+}
 if let out = opt("--hell"), let src = opt("--from"), let (x, r) = load(src) {   // Feld Hell image in PGM format
     let d = ModeDetector(sampleRate: r), t0 = Date()
     for i in stride(from: 0, to: x.count, by: 400) { d.process(Array(x[i..<min(x.count, i + 400)])) }

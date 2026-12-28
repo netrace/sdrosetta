@@ -32,6 +32,12 @@ enum Odd {
         return []
     }
 
+    /// DMR heard in FM: two slots of 30 ms, frames of 60 ms. Checked on 430.350 MHz against OpenWebRX's own DMR decoder.
+    static func dmr(_ h: Hit) -> Hit? {
+        guard h.detail.hasPrefix("16.7 ") else { return nil }
+        var d = h; d.mode = "DMR"; d.detail = "voce digitale o dati, trame di 60 ms: si riconosce soltanto"; return d
+    }
+
     /// Noise from an unstable oscillator (a switching power supply, a solar inverter): one bell whose sides fall off slowly,
     /// at 2, 3 and 4 half-widths still 1/5, 1/10 and 1/17 of the top. Whatever carries data has steep sides. Gives the centre and the half-width.
     static func wandering(_ psd: Psd, _ lo: Double, _ hi: Double) -> (Double, Double)? {

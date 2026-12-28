@@ -40,7 +40,7 @@ extension Signal {
     /// Other plausible modes for this signal, most likely first.
     public var likely: [Likely] {
         // messages with error checking, voice and carriers have nothing to correct
-        if ModeDetector.slotted(hit.mode) || ["Voce", "Portante fissa", "Radar", "HFDL"].contains(where: hit.mode.hasPrefix) { return [] }
+        if ModeDetector.slotted(hit.mode) || ["Voce", "Portante fissa", "Radar", "DMR", "HFDL"].contains(where: hit.mode.hasPrefix) { return [] }
         return Plausibili.list(mode: hit.mode, width: hit.hi - hit.lo, heard: rivals.sorted { $0.value > $1.value }.map(\.key))
     }
     /// Another recogniser saw another mode here: it did not win, but it is taken into account.

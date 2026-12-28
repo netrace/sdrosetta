@@ -82,6 +82,7 @@ enum T: CaseIterable {
     case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, mode, filter, cwFilter, fmFilter, lowCut, highCut
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed
     case oneReceiver, manyReceivers, receiversNote, listFailed, badAnswer, nowSilent, nowFull, browserOnly, nowFree, maxApps
+    case band, bandSwitch, bandShared, bandAlone, bandLater, webFilter, openNote, webNote
     // known frequencies
     case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, usually, usuallyHelp
     // error messages

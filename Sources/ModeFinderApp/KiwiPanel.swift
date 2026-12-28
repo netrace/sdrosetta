@@ -41,14 +41,18 @@ final class KiwiModel: ObservableObject {
     @Published private(set) var listError: String?
     @Published private(set) var now: String?                // free slots asked of the chosen receiver
     @Published private(set) var closed = false              // the chosen receiver does not accept programs, or is full
-    var changed: ((KiwiTune, KiwiTune) -> Void)?
+    @Published var kind: KiwiTune.Kind { didSet { if kind != oldValue { listError = nil; load() } } }      // list on show
+    @Published private(set) var web: [WebServer] = []
+    @Published var band: OpenBand?                          // what the connected OpenWebRX is receiving
+    var fresh = false                                       // receiver just chosen: it may start on its own frequency
+    var changed: ((KiwiTune, KiwiTune) -> Void)?, pickBand: ((String) -> Void)?
     private var pending: DispatchWorkItem?, sent: KiwiTune
 
     init() {
         let d = UserDefaults.standard
         var t = d.data(forKey: "kiwi").flatMap { try? JSONDecoder().decode(KiwiTune.self, from: $0) } ?? KiwiTune()
-        if !(10...32000).contains(t.kHz) { t.kHz = 14074 }
-        tune = t; sent = t; search = d.string(forKey: "kiwiSearch") ?? ""
+        if !t.limits.contains(t.kHz) { t.kHz = 14074 }
+        tune = t; sent = t; kind = t.kind; search = d.string(forKey: "kiwiSearch") ?? ""
         showFreq()
     }
     private func store() { UserDefaults.standard.set(try? JSONEncoder().encode(tune), forKey: "kiwi") }
@@ -59,10 +63,18 @@ final class KiwiModel: ObservableObject {
         pending = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
     func showFreq() { freqText = KiwiTune.show(tune.kHz) }
-    func commitFreq() { if let v = KiwiTune.parse(freqText) { tune.kHz = v }; showFreq() }
-    func move(_ d: Double) { commitFreq(); tune.kHz = min(32000, max(10, ((tune.kHz + d) * 100).rounded() / 100)); showFreq() }
+    func commitFreq() { if let v = KiwiTune.parse(freqText, limits: tune.limits, band: band.map { $0.lo...max($0.lo, $0.hi) }) { tune.kHz = v }; showFreq() }
+    func move(_ d: Double) { commitFreq(); tune.kHz = min(tune.limits.upperBound, max(tune.limits.lowerBound, ((tune.kHz + d) * 100).rounded() / 100)); showFreq() }
     func apply(_ kHz: Double, _ mode: KiwiMode) { var t = tune; t.kHz = kHz; t.mode = mode; t.lo = 200; t.hi = 3200; tune = t; showFreq() }
 
+    /// Tuning already done by the receiver.
+    func follow(_ t: KiwiTune) { pending?.cancel(); sent = t; tune = t; pending?.cancel(); showFreq() }
+    /// OpenWebRX or WebSDR, the nearest first if the user's locator is known.
+    var foundWeb: [(server: WebServer, km: Int?)] {
+        let w = search.lowercased().split(separator: " "), g = Prefs.shared.goodGrid
+        return web.filter { s in guard s.kind == kind else { return false }; let t = "\(s.name) \(s.url)".lowercased(); return w.allSatisfy { t.contains($0) } }
+            .map { s in (s, g.flatMap { s.km(from: $0) }) }.sorted { ($0.1 ?? 0, $0.0.name) < ($1.1 ?? 0, $1.0.name) }
+    }
     var found: [KiwiServer] {
         let w = search.lowercased().split(separator: " ")
         return servers.filter { s in let t = "\(s.place) \(s.name) \(s.antenna) \(s.url)".lowercased(); return w.allSatisfy { t.contains($0) } }
@@ -70,26 +82,43 @@ final class KiwiModel: ObservableObject {
     }
     /// An address typed by hand in the search box.
     var typed: String? {
-        guard search.contains("."), !search.contains(" "), search.contains(":") || search.contains("/") || found.isEmpty else { return nil }
-        return KiwiSource.base(search)?.absoluteString
+        guard search.contains("."), !search.contains(" "), search.contains(":") || search.contains("/") || (kind == .kiwi ? found.isEmpty : foundWeb.isEmpty) else { return nil }
+        var t = KiwiTune(); t.kind = kind; t.url = search; return t.base?.absoluteString
     }
-    func choose(_ url: String, _ name: String) { var t = tune; t.url = url; t.name = name; tune = t; check() }
+    func choose(_ url: String, _ name: String) { 
+        guard url != tune.url || kind != tune.kind else { return }
+        var t = tune; t.kind = kind; t.url = url; t.name = name; if !t.limits.contains(t.kHz) { t.kHz = 14074; t.mode = .usb }
+        band = nil; fresh = true; tune = t; showFreq(); check()
+    }
 
     func load(force: Bool = false) {
         check()
-        guard !loading, force || servers.isEmpty else { return }
+        guard !loading, force || (kind == .kiwi ? servers.isEmpty : web.isEmpty) else { return }
+        if kind != .kiwi { loadWeb(); return }
         loading = true; listError = nil
         URLSession.shared.dataTask(with: URLRequest(url: KiwiServer.listURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)) { d, _, e in
             let l = d.map(KiwiServer.parse) ?? []
             DispatchQueue.main.async {
                 self.loading = false
                 if l.isEmpty { self.listError = tr(.listFailed, e?.localizedDescription ?? tr(.badAnswer)) } else { self.servers = l }
+                if self.kind != .kiwi { self.load() }
+            }
+        }.resume()
+    }
+    private func loadWeb() {
+        loading = true; listError = nil
+        URLSession.shared.dataTask(with: URLRequest(url: WebServer.listURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25)) { d, _, e in
+            let l = d.map(WebServer.parse) ?? []
+            DispatchQueue.main.async {
+                self.loading = false
+                if l.isEmpty { self.listError = tr(.listFailed, e?.localizedDescription ?? tr(.badAnswer)) } else { self.web = l }
+                if self.kind == .kiwi { self.load() }
             }
         }.resume()
     }
     func check() {
         now = nil; closed = false
-        guard let b = KiwiSource.base(tune.url) else { return }
+        guard tune.kind == .kiwi, let b = tune.base else { return }
         let u = tune.url
         URLSession.shared.dataTask(with: URLRequest(url: b.appendingPathComponent("status"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)) { d, _, _ in
             let s = d.flatMap(KiwiServer.status)
@@ -113,7 +142,7 @@ struct KiwiPanel: View {
             Divider()
             receivers
         }
-        .padding(16).frame(width: 560, height: 560)
+        .padding(16).frame(width: 580, height: 640)
         .onAppear { kiwi.showFreq(); kiwi.load() }
         .onDisappear { kiwi.commitFreq() }
     }
@@ -127,7 +156,7 @@ struct KiwiPanel: View {
                 Button { kiwi.move(kiwi.step) } label: { Image(systemName: "plus") }.accessibilityLabel(tr(.stepUp))
                 Text("kHz").foregroundStyle(.secondary)
                 Picker(tr(.step), selection: $kiwi.step) {
-                    ForEach([0.01, 0.1, 0.5, 1, 5, 10], id: \.self) { Text($0 < 1 ? "\(Int($0 * 1000)) Hz" : "\(Int($0)) kHz").tag($0) }
+                    ForEach(kiwi.tune.kind == .kiwi ? [0.01, 0.1, 0.5, 1, 5, 10] : [0.01, 0.1, 0.5, 1, 5, 10, 12.5, 25], id: \.self) { Text($0 < 1 ? "\(Int($0 * 1000)) Hz" : "\($0.formatted()) kHz").tag($0) }
                 }.labelsHidden().frame(width: 90).help(tr(.stepHelp))
                 Spacer(minLength: 0)
                 KnownButton()
@@ -135,7 +164,8 @@ struct KiwiPanel: View {
             Picker(tr(.mode), selection: $kiwi.tune.mode) { ForEach(KiwiMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 8) {
                 Text(tr(.filter))
-                if kiwi.tune.mode == .cw { Text(tr(.cwFilter)).foregroundStyle(.secondary) }
+                if kiwi.tune.kind == .web { Text(tr(.webFilter)).foregroundStyle(.secondary) }
+                else if kiwi.tune.mode == .cw { Text(tr(.cwFilter)).foregroundStyle(.secondary) }
                 else if kiwi.tune.mode == .fm { Text(tr(.fmFilter)).foregroundStyle(.secondary) }
                 else {
                     Picker(tr(.lowCut), selection: $kiwi.tune.lo) { ForEach([100.0, 200, 300, 500, 800, 1000], id: \.self) { Text(verbatim: "\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
@@ -147,11 +177,28 @@ struct KiwiPanel: View {
                 Toggle(tr(.monitor), isOn: $model.monitorOn).help(tr(.monitorHelp))
                 Slider(value: $model.volume, in: 0...1).frame(width: 90).disabled(!model.monitorOn).accessibilityLabel(tr(.volume))
             }
+            if kiwi.tune.kind == .open { bands }
         }
     }
+    /// Bands prepared by the owner of an OpenWebRX.
+    @ViewBuilder private var bands: some View {
+        if let b = kiwi.band {
+            HStack(spacing: 8) {
+                Text(tr(.band))
+                Picker(tr(.band), selection: Binding(get: { b.active }, set: { kiwi.pickBand?($0) })) {
+                    ForEach(b.profiles) { p in Text(p.hi > 0 ? "\(p.name) · \(Self.mhz(p.lo))–\(Self.mhz(p.hi)) MHz" : p.name).tag(p.id) }
+                }.labelsHidden()
+                Text("\(Self.mhz(b.lo))–\(Self.mhz(b.hi)) MHz").monospacedDigit().foregroundStyle(b.holds(kiwi.tune.kHz) ? Color.secondary : Color.warn).fixedSize()
+            }
+            if !b.holds(kiwi.tune.kHz), let p = b.profiles.first(where: { $0.holds(kiwi.tune.kHz) }) { Button(tr(.bandSwitch, p.name)) { kiwi.pickBand?(p.id) } }
+            Text(b.clients > 1 ? tr(.bandShared, b.clients - 1) : tr(.bandAlone)).font(.caption).foregroundStyle(b.clients > 1 ? Color.warn : Color.secondary).fixedSize(horizontal: false, vertical: true)
+        } else { Text(tr(.bandLater)).font(.caption).foregroundStyle(.secondary) }
+    }
+    private static func mhz(_ k: Double) -> String { (k / 1000).formatted(.number.precision(.fractionLength(0...3)).grouping(.never)) }
 
     private var receivers: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Picker(tr(.receiver), selection: $kiwi.kind) { ForEach(KiwiTune.Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
             HStack {
                 Text(tr(.receiver)).bold()
                 Text(kiwi.tune.url.isEmpty ? tr(.noneChosen) : kiwi.tune.name).lineLimit(1)
@@ -167,6 +214,7 @@ struct KiwiPanel: View {
             if let u = kiwi.typed { Button(tr(.useAddress, u)) { kiwi.choose(u, URL(string: u)?.host ?? u) } }
             if let e = kiwi.listError { Text(e).font(.caption).foregroundStyle(Color.warn) }
             if kiwi.loading { HStack { ProgressView().controlSize(.small); Text(tr(.loadingList)) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if kiwi.kind != .kiwi { webList }
             else {
                 List(kiwi.found) { s in
                     Button { kiwi.choose(s.url, s.place.isEmpty ? s.name : s.place) } label: {
@@ -186,6 +234,27 @@ struct KiwiPanel: View {
                 }.listStyle(.inset)
                 Text((kiwi.found.count == 1 ? tr(.oneReceiver) : tr(.manyReceivers, kiwi.found.count)) + " " + tr(.receiversNote)).font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var webList: some View {
+        let l = kiwi.foundWeb
+        return VStack(alignment: .leading, spacing: 8) {
+            List(l, id: \.server.id) { r in
+                Button { kiwi.choose(r.server.url, r.server.name) } label: {
+                    let on = r.server.url == kiwi.tune.url && r.server.kind == kiwi.tune.kind
+                    HStack(alignment: .top) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.server.name).lineLimit(1)
+                            Text(URL(string: r.server.url)?.host ?? r.server.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        if let k = r.km { Text(verbatim: "\(k) km").monospacedDigit().foregroundStyle(.secondary).fixedSize() }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(r.server.name)
+            }.listStyle(.inset)
+            Text((l.count == 1 ? tr(.oneReceiver) : tr(.manyReceivers, l.count)) + " " + tr(kiwi.kind == .open ? .openNote : .webNote)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

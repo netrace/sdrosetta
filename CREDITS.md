@@ -22,6 +22,8 @@ Other sources and data consulted, without including their files: libacars (HFDL 
 
 Known frequencies: broadcast, coast station and other schedules by [EiBi](http://www.eibispace.de/) (Eike Bierwirth, free to copy, distribute and use in other software); aeronautical beacons from [OurAirports](https://ourairports.com/data/) (public domain). Facts checked against ITU Radio Regulations Appendices 17 and 27, 47 CFR 87.263, BIPM, NOAA, DWD, IARU Region 1, William Hepburn's VOLMET and coast station lists, the Btown Monitoring Post list, dumphfdl and WSJT-X.
 
+Internet receivers: the messages of OpenWebRX were learned from the source code of [OpenWebRX](https://github.com/jketterl/openwebrx) (Jakob Ketterl and contributors, AGPL 3) and [OpenWebRX+](https://github.com/luarvique/openwebrx) (Marat Fayzullin); none of it is included. The list of OpenWebRX and WebSDR receivers comes from [Receiverbook](https://www.receiverbook.de). [WebSDR](http://websdr.org) is by Pieter-Tjerk de Boer, PA3FWM: SDRosetta contains none of its code and shows the original page of each receiver.
+
 ## codec2
 
 It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Libraries/`, inside the SDRosetta sources.

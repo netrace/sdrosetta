@@ -84,7 +84,7 @@ struct SettingsView: View {
                 ChannelPicker(model: model).disabled(model.onKiwi)
                 Toggle(tr(.monitor), isOn: $model.playOn).help(tr(.monitorHelp))
             }
-            Section("KiwiSDR") {
+            Section(tr(.kiwiInput)) {
                 LabeledContent(tr(.receiver)) {
                     HStack { Text(kiwi.tune.url.isEmpty ? tr(.noneChosen) : "\(kiwi.tune.name) · \(kiwi.tune.label)").lineLimit(1).truncationMode(.middle)
                         Button(tr(.chooseReceiver)) { model.showKiwi() } }

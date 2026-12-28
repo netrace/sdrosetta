@@ -50,6 +50,8 @@ public final class ModeDetector {
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
     private var told: [HfdlFrame] = []
     public var air = HfdlLog()
+    /// The radio is in narrow FM: there are no radars there, and what repeats every 60 ms is a DMR repeater.
+    public var fm = false
     public private(set) var time = 0.0
     public static let specLow = 200.0, specHigh = 3300.0
 
@@ -202,7 +204,7 @@ public final class ModeDetector {
             }
             jobs.append {
                 // a radar at 50 pulses per second has the same spacing as the drawn letters
-                let r = Odd.radar(x, psd); add(r.isEmpty ? Hell.find(x, psd) : r)
+                let r = self.fm ? Odd.radar(x, psd).compactMap(Odd.dmr) : Odd.radar(x, psd); add(r.isEmpty ? Hell.find(x, psd) : r)
             }
             let whole = ring
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // the carrier is needed: the untouched audio is examined

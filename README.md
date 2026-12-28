@@ -3,7 +3,7 @@
 **The Rosetta Stone of radio signals.**
 
 A macOS app that listens to the radio, works out the transmission mode by itself and shows what is being sent.
-Audio comes from the sound card or from a [KiwiSDR](http://kiwisdr.com) receiver over the Internet. The interface is in Italian and English.
+Audio comes from the sound card or from a receiver over the Internet: [KiwiSDR](http://kiwisdr.com), [OpenWebRX](https://www.openwebrx.de) (often VHF and UHF too) or [WebSDR](http://websdr.org). The interface is in Italian and English.
 
 ![The FT8 page: signals framed on the waterfall, messages in the middle, callsigns on the right](docs/messages.png)
 
@@ -43,7 +43,7 @@ UTC time    dB    Hz  Message
 ```
 
 ### Listen without a radio
-1. Choose **KiwiSDR (radio over the Internet)** as the input and pick a receiver.
+1. Choose **Internet radio (KiwiSDR, OpenWebRX, WebSDR)** as the input and pick a receiver.
 2. Open **Known Frequencies…** and click an entry, for example a weather fax or an HFDL channel: frequency and mode are set for you.
 3. The contents appear on their own page: Messages, Texts, Voice, Aircraft or Images.
 
@@ -84,7 +84,7 @@ Other modes are only identified:
 - **Hear one signal**: click a segment on the waterfall, or mark a band, and the speakers play only that stretch. Click an empty spot to hear everything again. The speaker button in the toolbar turns the sound on and off, for the sound card and files too.
 - **Plausible modes**: next to each signal are the other modes that could explain it; one click tries to read it that way. Filled star: a recogniser found it there; empty star: only the width fits.
 - List of callsigns heard, useful for logging, with export.
-- Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through a KiwiSDR is never reported.
+- Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through an Internet receiver is never reported.
 - **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). With one click it downloads the new version, checks the author's signature, installs it and restarts.
 - Nearly 11,000 known frequencies from longwave to 30 MHz, searchable by name, country or number: air routes, VOLMET, HFDL and airlines, coast stations and ship channels, weather fax, time signals, amateur and CB channels, military, number stations, broadcasters with their hours, and aeronautical beacons all over the world.
 - Recording of an unrecognised signal, including the previous 30 seconds.
@@ -117,6 +117,12 @@ The result is `SDRosetta.app` in this folder.
 ```
 
 `scripts/all.sh` runs all the tests; those on real recordings, which are not in the repository, are skipped. `modebench --showcase FOLDER` generates the signals used for the pictures above. The code structure is described in [CLAUDE.md](CLAUDE.md).
+
+## OpenWebRX and WebSDR
+- **OpenWebRX**: the owner prepares some bands and one at a time is on the air for each radio. Changing it changes it for everybody listening to that radio, so SDRosetta does it only when you ask, and tells how many others are connected.
+- **WebSDR**: SDRosetta opens the receiver's original page in a window and listens to the sound it plays, like a virtual audio cable. Leave that window open. You can tune from SDRosetta or on the page.
+- The list comes from [Receiverbook](https://www.receiverbook.de); with your locator in the settings the nearest come first.
+- On VHF and UHF, APRS (1200 baud) is read and DMR is recognised but not decoded. The other modes are the same as on HF.
 
 ## KiwiSDR
 

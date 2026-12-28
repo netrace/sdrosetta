@@ -76,13 +76,14 @@ final class Model: ObservableObject {
     // on `queue`
     private var heardAt = Date()               // when the audio under examination arrived
     private let source: AudioSource
-    private let radio: KiwiSource, monitor = Monitor()
+    private let radios: [KiwiTune.Kind: NetRadio], open: OpenWebSource, monitor = Monitor()
     private var monitoring = false, playing = false, aimed: Ear?, lens: BandLens?       // on `intake`
     private let bandWriter = SpeechWriter(); private var bandFed = 0, bandShift = 0.0    // voice of the hand-picked band
     private let voice = Monitor(), digitalWriter = SpeechWriter()     // digital voice: listening and transcription
     private var digital = false, voiceUntil = Date.distantPast, spokenNow: [Float]? = nil, fed = 0, quiet = 0.0, digitalShift = 0.0
+    private var fm = false
     private var filter = 0.0                     // width chosen on the KiwiSDR; 0 = not known
-    private var kiwiReady: Bool { KiwiSource.base(kiwi.tune.url) != nil }
+    private var kiwiReady: Bool { kiwi.tune.base != nil }
     private var detector: ModeDetector?, rate = 0.0
     private var clipsOn = true, live = false
     private let writer = SpeechWriter()
@@ -105,18 +106,26 @@ final class Model: ObservableObject {
         saveClips = d.object(forKey: "saveClips") as? Bool ?? true
         monitorOn = d.bool(forKey: "monitor"); playOn = d.bool(forKey: "playInput"); volume = d.object(forKey: "volume") as? Double ?? 0.5
         speech = d.string(forKey: "speech") ?? "auto"
-        source = AudioSource(queue: intake); radio = KiwiSource(queue: intake)
+        source = AudioSource(queue: intake); let o = OpenWebSource(queue: intake), page = PageRadio(queue: intake); open = o; radios = [.kiwi: KiwiSource(queue: intake), .open: o, .web: page]
         digitalOn = d.bool(forKey: "digitalVoice")
         monitoring = monitorOn; playing = playOn; digital = digitalOn; monitor.volume = Float(volume); voice.volume = Float(volume)
         clipsOn = saveClips
         watch = Prefs.shared.$clipsMax.sink { [weak self] v in self?.queue.async { self?.clips.maxBytes = v * 1_000_000 } }
         source.channel = channel
         source.onSamples = { [weak self] x, r in self?.arrived(x, r); self?.sound(x, r, kiwi: false) }
-        radio.onSamples = { [weak self] x, r in
-            guard let self else { return }
-            self.arrived(x, r); self.sound(x, r, kiwi: true)
+        for (k, r) in radios {
+            r.onSamples = { [weak self] x, r in
+                guard let self else { return }
+                self.arrived(x, r); self.sound(x, r, kiwi: true)
+            }
+            r.onState = { [weak self] s in DispatchQueue.main.async { if self?.kiwi.tune.kind == k { self?.radioState(s) } } }
         }
-        radio.onState = { [weak self] s in DispatchQueue.main.async { self?.radioState(s) } }
+        open.onBand = { [weak self] b in DispatchQueue.main.async { self?.kiwi.band = b } }
+        // tuning decided by the receiver or on its page: only what is written changes, the radio is already there
+        open.onTune = { [weak self] t in DispatchQueue.main.async { self?.follow(t) } }
+        page.onTune = { [weak self] t in self?.follow(t) }
+        page.onClosed = { [weak self] in self?.stop() }
+        kiwi.pickBand = { [weak self] id in self?.intake.async { self?.open.choose(id) } }
         // from the reconstructed voice the text is taken but not the callsigns: the good one arrives in writing, with its own check
         digitalWriter.onLine = { [weak self] l in
             guard let self else { return }
@@ -238,25 +247,38 @@ final class Model: ObservableObject {
         guard kiwiReady else { kiwi.open = true; message = tr(.pickKiwi); return }
         kiwi.commitFreq(); reset(); message = nil; listening = true; linked = false
         let t = kiwi.tune; tuned = t
-        later { self.live = true; self.clips.source = Self.origin(t); self.filter = Self.width(t) }; intake.async { self.radio.start(t) }
+        later { self.live = true; self.clips.source = Self.origin(t); self.filter = Self.width(t); self.fm = t.mode == .fm; self.detector?.fm = self.fm }; startRadio(t, adopt: kiwi.fresh); kiwi.fresh = false
         keepAwake()
     }
-    private static func width(_ t: KiwiTune) -> Double { t.mode == .cw ? 800 : t.mode == .usb || t.mode == .lsb ? t.hi - t.lo : 0 }
-    private static func origin(_ t: KiwiTune) -> String { "KiwiSDR \(t.name), \(t.label)" }
+    private static func width(_ t: KiwiTune) -> Double { t.kind == .web ? 0 : t.mode == .cw ? 800 : t.mode == .usb || t.mode == .lsb ? t.hi - t.lo : 0 }
+    /// Only the chosen kind of receiver stays connected.
+    private func startRadio(_ t: KiwiTune, adopt: Bool) {
+        kiwi.band = nil
+        intake.async {
+            for (k, r) in self.radios where k != t.kind { r.stop() }
+            if t.kind == .open { self.open.start(t, adopt: adopt) } else { self.radios[t.kind]?.start(t) }
+        }
+    }
+    private func follow(_ t: KiwiTune) {
+        guard listening, onKiwi, t.url == kiwi.tune.url else { return }
+        kiwi.follow(t); tuned = t; reset(); later { self.clips.source = Self.origin(t); self.filter = Self.width(t); self.fm = t.mode == .fm; self.detector?.fm = self.fm }
+    }
+    private static func origin(_ t: KiwiTune) -> String { "\(t.kind.rawValue) \(t.name), \(t.label)" }
     private func retune(_ t: KiwiTune, _ old: KiwiTune) {
         guard listening, onKiwi else { return }
-        if KiwiSource.base(t.url) == nil { return }
+        if t.base == nil { return }
         tuned = t
         // another frequency, other signals; a different filter instead does not change what is being received
         if t.url != old.url || t.kHz != old.kHz || t.mode != old.mode { reset() }
-        later { self.clips.source = Self.origin(t); self.filter = Self.width(t) }; intake.async { self.radio.retune(t) }
+        later { self.clips.source = Self.origin(t); self.filter = Self.width(t); self.fm = t.mode == .fm; self.detector?.fm = self.fm }; 
+        if t.url != old.url || t.kind != old.kind { linked = false; startRadio(t, adopt: kiwi.fresh); kiwi.fresh = false } else { intake.async { self.radios[t.kind]?.retune(t) } }
     }
     private func radioState(_ s: KiwiSource.State) {
         guard onKiwi else { return }
         linked = s == .on
         switch s {
         case .on: message = nil
-        case .waiting(let m): message = m
+        case .waiting(let m): message = m; if kiwi.tune.kind == .open, kiwi.band != nil { kiwi.open = true }
         case .failed(let m): stop(); message = m
         default: break
         }
@@ -265,14 +287,14 @@ final class Model: ObservableObject {
         if activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: tr(.listening)) }
     }
     private func begin() {
-        cancelFile(); tuned = dial.tune; later { self.live = true; self.clips.source = nil; self.filter = 0 }; intake.async { self.stopRadio() }
+        cancelFile(); tuned = dial.tune; later { self.live = true; self.clips.source = nil; self.filter = 0; self.fm = false }; intake.async { self.stopRadio() }
         guard let dev = AVCaptureDevice(uniqueID: deviceID) else { message = tr(.pickInput); return }
         if wanted == nil { wanted = deviceID; save(deviceID, "device") }
         reset()
         do { try source.start(dev); listening = true; message = nil } catch { listening = false; message = error.localizedDescription }
         keepAwake()
     }
-    private func stopRadio() { radio.stop(); monitor.stop(); voice.stop() }
+    private func stopRadio() { for r in radios.values { r.stop() }; monitor.stop(); voice.stop() }
     func stop() {
         endRecording()
         source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish(); self.bandWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
@@ -351,7 +373,7 @@ final class Model: ObservableObject {
         stop()
         do {
             let f = try AVAudioFile(forReading: url), r = f.processingFormat.sampleRate
-            fileName = url.lastPathComponent; message = nil; tuned = Self.fakeRadio; reset(); later { self.live = Self.fakeRadio != nil; self.filter = 0 }
+            fileName = url.lastPathComponent; message = nil; tuned = Self.fakeRadio; reset(); later { self.live = Self.fakeRadio != nil; self.filter = 0; self.fm = false }
             intake.async {
                 let g = self.generation, n = AVAudioFrameCount(r / 20), t0 = DispatchTime.now()
                 func chunk(_ k: Int) {
@@ -416,7 +438,7 @@ final class Model: ObservableObject {
         if detector == nil || r != rate {
             rate = r
             let d = ModeDetector(sampleRate: r)
-            d.air = hfdl
+            d.air = hfdl; d.fm = fm
             d.onMessage = { [weak self] m in
                 guard let self else { return }
                 let t = self.live ? Self.dtg.string(from: self.began.addingTimeInterval(m.start)).uppercased() : "FILE +" + self.stamp(m.start), f = self.hfdl.fleet, g = self.hfdl.ground
@@ -524,7 +546,7 @@ final class Model: ObservableObject {
     private func refresh() {
         guard active else { return }
         intake.async {
-            let r = self.rows, p = self.peak, m = self.radio.smeter; self.rows = []; self.peak = 0
+            let r = self.rows, p = self.peak, m = self.tuned.flatMap { self.radios[$0.kind]?.smeter } ?? -127; self.rows = []; self.peak = 0
             DispatchQueue.main.async {
                 if self.meter.smeter != m { self.meter.smeter = m }
                 self.meter.level = max(20 * log10(Double(p) + 1e-6), self.meter.level - 2)

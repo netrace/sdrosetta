@@ -1,6 +1,6 @@
 # SDRosetta (called Mode Finder up to 1.5)
 
-A macOS app that listens to the radio (sound card or KiwiSDR over the Internet), works out the mode by itself and shows its content.
+A macOS app that listens to the radio (sound card, or KiwiSDR, OpenWebRX and WebSDR over the Internet), works out the mode by itself and shows its content.
 The user is an Italian radio amateur: always answer in Italian. Code comments and all documentation (this file, README, credits, release notes) are in English; file names and bench options too; only the engine's texts stay in Italian.
 Goal: **every mode that is recognised must also be decoded**, and the callsigns heard go into a list useful for logging.
 
@@ -13,7 +13,7 @@ Author: IU2VTP (written this way in the app, the README and the credits). Licenc
 - `Sources/ModeFinderApp`: SwiftUI interface. `Model` ties everything together; `MainView` window, `Contents` texts, voice and images, `FtPanel` messages, `Stations` callsigns and ADIF, `AirPanel`, `KiwiPanel`, `Dial` radio frequency typed by the user, `Spots` reporting, `SettingsView`/`Prefs` settings, `Languages/` strings (every new string goes into all languages).
   - Record button: `Recorder` (ModeCore) saves a WAV and a JSON sheet, with the previous 30 s, in `~/Library/Application Support/Mode Finder/Registrazioni`. If the user asks to check a recording, it is there.
   - `Model` has two queues: `intake` (audio, waterfall, monitoring: short work only) and `queue` (recognition, can take a second). Never make the first wait for the second, or the waterfall stutters.
-- `Sources/SpotCore`: reporting to PSKReporter and WSPRnet, `spotbench` is its bench. Never report anything that comes from a KiwiSDR, from voice or from a file. Only the real app talks to the sites: test copies use 127.0.0.1 (14739 UDP, 14740 HTTP).
+- `Sources/SpotCore`: reporting to PSKReporter and WSPRnet, `spotbench` is its bench. Never report anything that comes from an Internet receiver, from voice or from a file. Only the real app talks to the sites: test copies use 127.0.0.1 (14739 UDP, 14740 HTTP).
 - `Sources/modebench`: test bench (`Gen.swift` generates the signals). `scripts/`: scripts. `recordings/`: real audio.
 
 ## Commands
@@ -31,6 +31,9 @@ Author: IU2VTP (written this way in the app, the README and the credits). Licenc
 - `ls` in the user's shell is an alias that adds quotes to names: use globs or `/bin/ls`.
 - `Station` is saved as JSON: new fields must be optional, or the user's list can no longer be read.
 - KiwiSDR: one connection per receiver, short ones, never work around the owners' limits.
+- **OpenWebRX** (`OpenWeb.swift`): never change band by yourself in tests if others are connected; it moves them too (a radio with one band is safe). Live test: `modebench --openweb URL [--khz N --mode NBFM] [--band NAME]`, list: `--weblist`. In FM `ModeDetector.fm` turns the 60 ms "Radar" into DMR.
+- **WebSDR** (`PageRadio.swift`): its author forbids reusing or reverse engineering the audio code. Do not read `websdr-sound.js`, do not talk to the server directly: only the original page in a web view, whose Web Audio output is copied. Frequency through `?tune=` and the page's own box.
+- App test on any of them: test copy with `--photos FOLDER --net OpenWebRX|WebSDR|KiwiSDR --at URL [--khz N --mode M] [--then KHZ] [--when S]`.
 - Do not touch `/Applications/SDRosetta.app`, `/Applications/Mode Finder.app` or the app the user has open: install only after the user says yes.
 - Do not make things up: what is uncertain is shown as uncertain; with a CRC it is shown as certain. Better no text than false text.
 - Known weak points: Packet 300 with strong fading, SSTV Martin M1 at 0 dB.

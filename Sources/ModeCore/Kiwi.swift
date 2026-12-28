@@ -7,6 +7,13 @@ public enum KiwiMode: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// Where and how to listen.
 public struct KiwiTune: Codable, Equatable, Sendable {
+    /// The program running on the receiver. KiwiSDR stops at 32 MHz, the others do not.
+    public enum Kind: String, CaseIterable, Codable, Sendable, Identifiable { case kiwi = "KiwiSDR", open = "OpenWebRX", web = "WebSDR"; public var id: String { rawValue } }
+    /// Missing in choices saved before version 2.7.
+    private var sort: Kind?
+    public var kind: Kind { get { sort ?? .kiwi } set { sort = newValue == .kiwi ? nil : newValue } }
+    public var base: URL? { kind == .kiwi ? KiwiSource.base(url) : OpenWebSource.base(url) }
+    public var limits: ClosedRange<Double> { kind == .kiwi ? 10...32000 : 5...12_000_000 }
     public var url = "", name = "", kHz = 14074.0, mode = KiwiMode.usb, lo = 200.0, hi = 3200.0
     public init() {}
     /// Tone produced in CW by a signal exactly on the chosen frequency.
@@ -16,14 +23,15 @@ public struct KiwiTune: Codable, Equatable, Sendable {
 String(format: "%.2f", locale: Locale(identifier: "it_IT"), k)
     }
     /// Accepts 14074, 14074,5, 14.074,50 and also MHz written as 14,074.
-    public static func parse(_ s: String) -> Double? {
+    /// `band`: what the receiver covers, in kHz; 145,5 is then read as the 145500 that falls inside.
+    public static func parse(_ s: String, limits: ClosedRange<Double> = 10...32000, band: ClosedRange<Double>? = nil) -> Double? {
         var t = s.lowercased().replacingOccurrences(of: "khz", with: "").replacingOccurrences(of: " ", with: "")
         let mhz = t.hasSuffix("mhz"); if mhz { t = String(t.dropLast(3)) }
         if t.contains(","), t.contains(".") { t = t.replacingOccurrences(of: ".", with: "") }
         t = t.replacingOccurrences(of: ",", with: ".")
         guard var v = Double(t) else { return nil }
-        if mhz || v <= 32 { v *= 1000 }
-        return (10...32000).contains(v) ? (v * 1000).rounded() / 1000 : nil
+        if mhz || v <= 32 { v *= 1000 } else if let band, !band.contains(v), band.contains(v * 1000) { v *= 1000 }
+        return limits.contains(v) ? (v * 1000).rounded() / 1000 : nil
     }
     /// Radio frequency (kHz) of a signal that sits at f Hz in the audio.
     public func radio(_ f: Double) -> Double? {

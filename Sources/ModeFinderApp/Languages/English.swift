@@ -59,12 +59,12 @@ func inglese(_ k: T) -> String {
     case .stopHelp: "Stop listening (⌘R)"
     case .input: "Input"
     case .choose: "— choose —"
-    case .kiwiInput: "KiwiSDR (radio over the Internet)"
+    case .kiwiInput: "Internet radio (KiwiSDR, OpenWebRX, WebSDR)"
     case .channel: "Channel"
     case .channelMix: "Mix"
     case .channelLeft: "Left"
     case .channelRight: "Right"
-    case .smeterHelp: "Signal strength at the KiwiSDR antenna"
+    case .smeterHelp: "Signal strength at the receiver's antenna"
     case .levelHelp: "Input level"
     case .tooLoud: "Level too high: turn down the audio coming from the radio"
     case .save: "Save"
@@ -88,12 +88,12 @@ func inglese(_ k: T) -> String {
     case .menuClips: "Open Clips Folder"
     case .menuRadio: "Radio"
     case .menuClear: "Clear Signals and Contents"
-    case .menuTune: "KiwiSDR Receiver and Tuning…"
+    case .menuTune: "Internet Receiver and Tuning…"
     case .showUnknown: "Show Unknown Signals Too"
     // bottom bar
     case .stopped: "Stopped"
     case .listening: "Listening"
-    case .connecting: "Connecting to the KiwiSDR…"
+    case .connecting: "Connecting to the receiver…"
     case .readingFile: "Reading %@"
     case .narrow: "The radio only passes about %@ Hz: open the filter to 2.4-3 kHz for digital modes"
     case .clipsKept: "Clips: %@"
@@ -228,13 +228,21 @@ func inglese(_ k: T) -> String {
     case .browserOnly: "this receiver accepts browsers only: choose another"
     case .nowFree: "%@ of %@ slots free now"
     case .maxApps: "(at most %@ for programs)"
+    case .band: "Band"
+    case .bandSwitch: "Switch to %@"
+    case .bandShared: "Other listeners: %@. Changing band changes it for everybody using the same radio."
+    case .bandAlone: "The band is shared by everybody listening to the same radio: right now you seem to be alone."
+    case .bandLater: "This receiver's bands appear as soon as you press Listen."
+    case .webFilter: "set on the WebSDR page"
+    case .openNote: "Receiverbook's list. They usually reach VHF and UHF too; the bands are chosen by the owner."
+    case .webNote: "Receiverbook's list. The receiver's original page opens and SDRosetta listens to its sound. Leave it open."
     // known frequencies
     case .known: "Known Frequencies"
     case .knownOpen: "Known Frequencies…"
     case .knownSearch: "Search name, mode or kHz"
     case .knownGroup: "Group"
     case .knownAll: "All groups"
-    case .knownNote: "One click tunes the KiwiSDR to the right frequency and mode and starts listening. These are published frequencies, not guaranteed: some stations may have changed or closed. Rest the pointer on a frequency to see the hours, where known; they are valid until %@."
+    case .knownNote: "One click tunes the Internet receiver to the right frequency and mode and starts listening. These are published frequencies, not guaranteed: some stations may have changed or closed. Rest the pointer on a frequency to see the hours, where known; they are valid until %@."
     case .knownNow: "Hide stations that are off the air now"
     case .knownNowHelp: "According to the published schedules. Stations without a schedule stay visible."
     case .knownMore: "%@ more…"
@@ -249,7 +257,7 @@ func inglese(_ k: T) -> String {
     case .audioError: "Audio error"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
     case .audioDenied: "Audio access denied: enable SDRosetta in System Settings › Privacy & Security › Microphone"
-    case .pickKiwi: "Choose a KiwiSDR"
+    case .pickKiwi: "Choose a receiver"
     case .pickInput: "Choose an audio input"
     case .noClipForName: "There is no clip of this signal and it is no longer heard: try again while it is on the air"
     case .fileUnreadable: "Cannot read the file: %@"
@@ -311,7 +319,7 @@ func inglese(_ k: T) -> String {
     case .clipsNow: "Saved clips"
     case .openFolder: "Open Folder"
     case .spotOn: "Report the callsigns received"
-    case .spotNote: "Publishes on the Internet what you receive, with your callsign and locator. Callsigns taken from voice and anything received through a KiwiSDR are never sent."
+    case .spotNote: "Publishes on the Internet what you receive, with your callsign and locator. Callsigns taken from voice and anything received through an Internet receiver (KiwiSDR, OpenWebRX, WebSDR) are never sent."
     case .spotMissing: "A valid callsign and locator are needed"
     case .spotNoSite: "Choose at least one site below"
     case .goStation: "Go to Station"
@@ -319,7 +327,7 @@ func inglese(_ k: T) -> String {
     case .pskNote: "FT8, FT4 and other digital modes, on the map at pskreporter.info"
     case .wsprNote: "WSPR signals only, on wsprnet.org"
     case .spotState: "Status"
-    case .spotKiwi: "You are listening to a KiwiSDR: what you receive here is not sent"
+    case .spotKiwi: "You are listening to an Internet receiver: what you receive here is not sent"
     case .spotNoDial: "Enter the radio's frequency in the main window: without it nothing is sent"
     case .spotCount: "%@ sent, %@ waiting"
     case .dialTitle: "Radio frequency"
@@ -335,7 +343,7 @@ let ingleseMotore = CoreWords([
     // modes
     "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",
-    "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Disturbo": "Interference", "striscia di rumore instabile, probabile alimentatore o inverter vicino al ricevitore: nessun contenuto": "unstable band of noise, probably a power supply or inverter near the receiver: no content", "Voce o altro non digitale": "Voice or other non-digital",
+    "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Disturbo": "Interference", "voce digitale o dati, trame di 60 ms: si riconosce soltanto": "digital voice or data, 60 ms frames: recognised only", "striscia di rumore instabile, probabile alimentatore o inverter vicino al ricevitore: nessun contenuto": "unstable band of noise, probably a power supply or inverter near the receiver: no content", "Voce o altro non digitale": "Voice or other non-digital",
     // details
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "messaggio in arrivo, si legge quando finisce: dura quasi due minuti": "message arriving, read when it ends: it lasts almost two minutes", "sincronismo riscontrato": "sync confirmed",
     "messaggi letti": "messages read", "Risposta inattesa da WSPRnet": "Unexpected answer from WSPRnet", "Nessuna risposta": "No answer",
@@ -347,6 +355,12 @@ let ingleseMotore = CoreWords([
     // input, clips and KiwiSDR
     "Ingresso audio non utilizzabile": "Audio input cannot be used",
     "Disco quasi pieno: non salvo altri spezzoni": "Disk almost full: no more clips are being saved", "Archivio pieno di spezzoni con nome tuo: non salvo altro": "The archive is full of clips you named: nothing else is being saved",
+    "Indirizzo del ricevitore non valido": "Invalid receiver address", "nessun audio": "no audio",
+    "Questo OpenWebRX risponde ma non manda audio: la radio può essere spenta o occupata": "This OpenWebRX answers but sends no audio: its radio may be off or busy",
+    "Questo OpenWebRX non accetta altri ascoltatori adesso: scegline un altro o riprova più tardi": "This OpenWebRX accepts no more listeners now: choose another or try again later",
+    "La radio di questo OpenWebRX non funziona adesso: scegline un altro": "The radio of this OpenWebRX is not working now: choose another",
+    "La pagina del WebSDR non suona ancora: se mostra un pulsante per avviare l'audio, premilo": "The WebSDR page is not playing yet: if it shows a button to start the audio, press it",
+    "La pagina del WebSDR non suona più: guarda che cosa dice la sua finestra": "The WebSDR page has stopped playing: see what its window says",
     "Indirizzo del KiwiSDR non valido": "Invalid KiwiSDR address", "non risponde": "no answer", "al rientro i posti sono occupati": "all slots were taken on reconnecting",
     "Questo KiwiSDR ha tutti i posti occupati: scegline un altro o riprova più tardi": "All slots on this KiwiSDR are taken: choose another or try again later",
     "Questo KiwiSDR accetta solo il browser, non i programmi: è una scelta del gestore. Scegline un altro": "This KiwiSDR accepts browsers only, not programs: its owner chose so. Choose another",
@@ -405,6 +419,9 @@ let ingleseMotore = CoreWords([
     ("(.+) impulsi al secondo", "$1 pulses per second"), ("portante a (\\d+) Hz con bande speculari: si ascolta in AM", "carrier at $1 Hz with mirrored sidebands: listen in AM"),
     ("lettera (.) ripetuta ogni (.+) s", "letter $1 repeated every $2 s"),
     ("segnale debole, (.+)", "weak signal, $1"),
+    ("OpenWebRX non raggiungibile: (.+)", "OpenWebRX cannot be reached: $1"), ("WebSDR non raggiungibile: (.+)", "WebSDR cannot be reached: $1"),
+    ("OpenWebRX: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "OpenWebRX: connection lost ($1). Trying again in $2 s"),
+    ("Il ricevitore ora copre (.+) kHz: la frequenza scelta è fuori\\. Scegli un'altra banda o un'altra frequenza", "The receiver now covers $1 kHz: your frequency is outside. Choose another band or frequency"),
     ("KiwiSDR non raggiungibile: (.+)", "KiwiSDR cannot be reached: $1"), ("KiwiSDR: collegamento caduto \\((.+)\\)\\. Riprovo fra (.+) s", "KiwiSDR: connection lost ($1). Trying again in $2 s"),
     ("Il gestore di questo KiwiSDR accetta pochi programmi esterni insieme(?: \\(massimo (.+)\\))?: scegline un altro", "The owner of this KiwiSDR accepts only a few external programs at a time ($1): choose another"),
     ("Non riesco a salvare lo spezzone: (.+)", "Cannot save the clip: $1"),

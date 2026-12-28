@@ -91,6 +91,30 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + end + 2) { NSApp.terminate(nil) }
             return
         }
+        // `--net KIND --at URL [--khz N --mode M] [--when S]`: connects to that receiver, saves the window, the receiver panel and, for a WebSDR, its page
+        if let k = arg("--net").flatMap(KiwiTune.Kind.init), let u = arg("--at") {
+            model.monitorOn = false; model.volume = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                model.showKiwi(); model.kiwi.kind = k; model.kiwi.choose(u, URL(string: u)?.host ?? u); model.kiwi.open = false
+                if let f = arg("--khz").flatMap(Double.init) { model.kiwi.apply(f, arg("--mode").flatMap(KiwiMode.init) ?? .usb); model.kiwi.fresh = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.listen() }
+            }
+            let end = Double(arg("--when") ?? "") ?? 40
+            for t in stride(from: 10.0, through: end, by: 10) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                    shot("net-\(Int(t))"); print("  ", Int(t), "s linked", model.linked, model.tuned?.label ?? "-", model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; ")); fflush(stdout)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + end - 3) {
+                let h = NSHostingView(rootView: KiwiPanel(kiwi: model.kiwi, model: model)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) { h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/net-panel.png")) }; _ = w }
+            }
+            if let j = arg("--then").flatMap(Double.init) { DispatchQueue.main.asyncAfter(deadline: .now() + end / 2) { model.kiwi.apply(j, model.kiwi.tune.mode) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + end + 1) { model.stop() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + end + 2) { NSApp.terminate(nil) }
+            return
+        }
         // `--ear HZ`: one click there with the sound on (volume zero), then the band `--span` read as `--as`: what is heard and what is read
         if let at = arg("--ear").flatMap(Double.init) {
             func tell(_ n: String) { shot(n); print("   ear:", model.ear.map { "\(Int($0.lo))–\(Int($0.hi)) \($0.kind)" } ?? "all", "page:", desk.sel, "voice lines:", model.spoken.count, "callsigns:", model.book.list.count); fflush(stdout) }
