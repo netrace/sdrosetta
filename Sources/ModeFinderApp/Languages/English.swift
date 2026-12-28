@@ -274,7 +274,7 @@ func inglese(_ k: T) -> String {
     // settings
     case .about: "About SDRosetta"
     case .madeBy: "by IU2VTP"
-    case .freeSoftware: "Free software under the GNU GPL 3 or later, with no warranty. FreeDV voice uses codec2, © David Rowe and contributors, LGPL 2.1 licence."
+    case .freeSoftware: "Free software under the GNU GPL 3 or later, with no warranty. FreeDV and M17 voice uses codec2, © David Rowe and contributors, LGPL 2.1 licence. DMR, D-STAR, C4FM, NXDN and P25 voice uses mbelib, © 2010 mbelib Author, ISC licence; in some countries this method may be covered by patents."
     case .creditsButton: "Credits"
     case .licenseButton: "Licence"
     case .updLook: "Check for Updates…"

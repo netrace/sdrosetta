@@ -77,7 +77,7 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 | Images | SSTV (Martin, Scottie, Robot, PD), weather fax |
 | Ships and aircraft | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
 | Utility and military | ALE 2G (calls and messages), HF Selcall, STANAG 4285 and MIL-STD-188-110A when not encrypted |
-| Digital voice (FM) | DMR, D-STAR, C4FM (System Fusion), NXDN, P25 and M17: callsigns or numbers, talk groups, repeater, text, position. the voice too, played and written down (not NXDN full rate, nor encrypted calls) |
+| Digital voice (FM) | DMR, D-STAR, C4FM (System Fusion), NXDN, P25 and M17: callsigns or numbers, talk groups, repeater, text, position. The voice too, played and written down (not NXDN full rate, nor encrypted calls) |
 | VHF and UHF data (FM or AM) | POCSAG pagers, AIS (ships), RS41 weather balloons, ACARS (aircraft messages), Packet and APRS |
 | Wide signals (stick only) | ADS-B (aircraft on 1090 MHz), LoRa: Meshtastic on its public channel, LoRa APRS, LoRaWAN |
 | Sensors, remote controls, tyre pressure | more than 200 models around 315, 433, 868 and 915 MHz, through rtl_433. Best with a stick; through OpenWebRX only the narrow ones |
@@ -146,3 +146,7 @@ The receivers belong to volunteers who make them available to everyone: one conn
 SDRosetta is by **IU2VTP**, © 2026.
 
 It is free software under the [GNU GPL version 3 or later](LICENSE), with no warranty. It includes the codec2 and libusb libraries (LGPL 2.1), mbelib (ISC), the RTL-SDR driver and rtl_433 (GPL 2 or later), and owes a lot to other projects, including WSJT-X, fldigi and dumphfdl: authors and licences are in [CREDITS.md](CREDITS.md).
+
+### Patent notice
+
+The voice of DMR, D-STAR, C4FM, NXDN and P25 is decoded with [mbelib](https://github.com/szechyjs/mbelib). Its licence covers the code, not the method: its authors warn that compiled programs may be covered by patents. For AMBE+2 (DMR, NXDN and most C4FM), Google Patents lists [US 8,359,197](https://patents.google.com/patent/US8359197B2/en) as active in the United States until 20 May 2028, and the European patents [EP 1465158](https://patents.google.com/patent/EP1465158B1/en) and [EP 1748425](https://patents.google.com/patent/EP1748425B1/en) as expired on 26 March 2024. This is not legal advice: check the rules where you live before using or redistributing it. SDRosetta only decodes this voice, it does not encode it.

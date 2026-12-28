@@ -272,7 +272,7 @@ func italiano(_ k: T) -> String {
     // settings
     case .about: "Informazioni su SDRosetta"
     case .madeBy: "di IU2VTP"
-    case .freeSoftware: "Software libero, licenza GNU GPL 3 o successiva, senza alcuna garanzia. La voce FreeDV usa codec2, © David Rowe e collaboratori, licenza LGPL 2.1."
+    case .freeSoftware: "Software libero, licenza GNU GPL 3 o successiva, senza alcuna garanzia. La voce FreeDV e M17 usa codec2, © David Rowe e collaboratori, licenza LGPL 2.1. La voce DMR, D-STAR, C4FM, NXDN e P25 usa mbelib, © 2010 mbelib Author, licenza ISC; in alcuni Paesi questo metodo può essere coperto da brevetti."
     case .creditsButton: "Crediti"
     case .licenseButton: "Licenza"
     case .updLook: "Cerca aggiornamenti…"
