@@ -2,16 +2,16 @@ import Foundation
 @testable import ModeCore
 import CWCore
 
-/// Content reading: `--contenuto FILE… [--immagini FOLDER] [--solo MODE]` passes the files through the whole recogniser and prints what it delivers;
-/// `--sens MODE [--da -34 --a -24 --passo 2 --prove 20]` measures how many synthetic messages are read at each SNR.
+/// Content reading: `--content FILE… [--images FOLDER] [--just MODE]` passes the files through the whole recogniser and prints what it delivers;
+/// `--sens MODE [--low -34 --high -24 --step 2 --tries 20]` measures how many synthetic messages are read at each SNR.
 func readBench() {
-    Tune.on = args.contains("--misure"); if let w = opt("--weak").flatMap(Float.init) { Fst4Decoder.weak = w }
-    forcedBench()                   // band and mode picked by hand, in GenForzato.swift
+    Tune.on = args.contains("--measures"); if let w = opt("--weak").flatMap(Float.init) { Fst4Decoder.weak = w }
+    forcedBench()                   // band and mode picked by hand, in GenForced.swift
     utilityBench()                  // Packet, SELCAL and time signals, in GenUtility.swift
-    if args.contains("--contenuto") {
+    if args.contains("--content") {
         for p in args.dropFirst() where p.hasSuffix(".wav") {
             guard let (x, r) = load(p) else { continue }
-            if let m = opt("--solo") {          // a single decoder: seconds instead of minutes
+            if let m = opt("--just") {          // a single decoder: seconds instead of minutes
                 let q = Resampler(inRate: r); var y: [Float] = []; x.withUnsafeBufferPointer { q.process($0) { y.append($0) } }
                 print("==", (p as NSString).lastPathComponent); for g in readOnly(m, y + [Float](repeating: 0, count: 56000)) { print("#\(g.id)", line(g)) }
                 continue
@@ -24,10 +24,10 @@ func readBench() {
     lfBench()                       // below 500 kHz, in GenLf.swift
     modemBench()                    // MIL-110, 8-phase STANAG, PACTOR, SITOR-A: in GenModem.swift
     if let m = opt("--sens"), m == "SSTV" { sstvBench(); exit(0) }
-    if args.contains("--chiamate") { callBench(); exit(0) }
-    if args.contains("--codici") { codes(); exit(0) }
-    if opt("--sens") == "MULTI" { if args.contains("--fondo") { multiFloor() } else if let m = opt("--dentro") { multiProbe(m, Double(opt("--da") ?? "0")!) } else { multiBench() }; exit(0) }
-    if opt("--sens") == "CHAT" || args.contains("--toni") { chatBench(); exit(0) }
+    if args.contains("--calls") { callBench(); exit(0) }
+    if args.contains("--codes") { codes(); exit(0) }
+    if opt("--sens") == "MULTI" { if args.contains("--floor") { multiFloor() } else if let m = opt("--inside") { multiProbe(m, Double(opt("--low") ?? "0")!) } else { multiBench() }; exit(0) }
+    if opt("--sens") == "CHAT" || args.contains("--tones") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }
     if opt("--sens") == "METEOFAX" { faxBench(); exit(0) }
     if let m = opt("--sens") { sensitivity(m); exit(0) }
@@ -44,8 +44,8 @@ func contents(_ x: [Float], _ rate: Double, _ name: String) {
     for i in stride(from: 0, to: y.count, by: 4000) { d.process(Array(y[i..<min(y.count, i + 4000)])) }
     for i in last.values.sorted(by: { $0.id < $1.id }) {
         let n = (name as NSString).deletingPathExtension + "-\(i.id)." + (i.color ? "ppm" : "pgm")
-        print(String(format: "%7.1f s ", i.start), i.mode, "\(i.width)x\(i.height), righe \(i.rows), in \(steps[i.id]!) passi", i.done ? "finita" : "in corso", opt("--immagini") == nil ? "" : "→ " + n)
-        if let dir = opt("--immagini") { try! save(i, dir + "/" + n) }
+        print(String(format: "%7.1f s ", i.start), i.mode, "\(i.width)x\(i.height), righe \(i.rows), in \(steps[i.id]!) passi", i.done ? "finita" : "in corso", opt("--images") == nil ? "" : "→ " + n)
+        if let dir = opt("--images") { try! save(i, dir + "/" + n) }
     }
 }
 /// PPM or PGM, only the finished rows.
@@ -88,7 +88,7 @@ func sample(_ mode: String, _ r: inout RNG) -> (x: [Float], text: String, f: Dou
 func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
     let push: ([Float]) -> [Reading]
     switch mode {
-    case "ORARI": return readTime(x).reads
+    case "TIME": return readTime(x).reads
     case "EFR":
         let d = EfrDecoder(), spec = Spec(Psd.n)
         return stride(from: 20000, through: x.count, by: 20000).flatMap { i -> [Reading] in let y = Array(x[max(0, i - 80000)..<i]); return d.push(y, Psd(y, spec), now: Double(i) / fs).reads }
@@ -106,8 +106,8 @@ func readOnly(_ mode: String, _ x: [Float]) -> [Reading] {
 }
 func sensitivity(_ mode: String) {
     let range: [String: (Int, Int)] = ["WSPR": (-33, -25), "JT65": (-30, -18), "JT9": (-30, -18), "JS8 normale": (-26, -14), "JS8 veloce": (-24, -12), "JS8 turbo": (-20, -8), "JS8 lento": (-30, -18), "DSC": (-14, 0), "ALE 2G": (-8, 6), "Packet 300": (-6, 8), "Packet 1200": (0, 14), "SELCAL": (-14, 4), "CHU": (-8, 6), "Selcall HF": (-14, 0), "IBP": (-22, -8)].merging(Wsjt.ranges) { a, _ in a }
-    let a = opt("--da").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--a").flatMap(Int.init) ?? range[mode]?.1 ?? -10
-    let step = opt("--passo").flatMap(Int.init) ?? 2, n = opt("--prove").flatMap(Int.init) ?? 20
+    let a = opt("--low").flatMap(Int.init) ?? range[mode]?.0 ?? -24, b = opt("--high").flatMap(Int.init) ?? range[mode]?.1 ?? -10
+    let step = opt("--step").flatMap(Int.init) ?? 2, n = opt("--tries").flatMap(Int.init) ?? 20
     let fade = args.contains("--fading"), dbs = Array(stride(from: a, through: b, by: step)), l = NSLock(), t0 = Date()
     var ok = [Int: Int](), wrong = 0
     DispatchQueue.concurrentPerform(iterations: dbs.count * n) { i in
@@ -116,7 +116,7 @@ func sensitivity(_ mode: String) {
         let pre = 0.5 + 2 * r.u(), x = channel(s.x, pre: pre, total: Double(s.x.count) / fs + 7, Chan(snr: Double(db), fade: fade, filter: nil), &r)
         let got = readOnly(mode, x)
         l.lock(); defer { l.unlock() }
-        if !got.contains(where: { $0.text == s.text }), args.contains("--persi") { print("PERSO", s.text, "a", Int(s.f), "dB", db, "seme", i * 7919 + 13) }
+        if !got.contains(where: { $0.text == s.text }), args.contains("--missed") { print("PERSO", s.text, "a", Int(s.f), "dB", db, "seme", i * 7919 + 13) }
         if got.contains(where: { $0.text == s.text || $0.mode == "IBP" && $0.from == s.text }) { ok[db, default: 0] += 1 }
         for g in got where g.text != s.text && g.mode != "IBP" { wrong += 1; print("SBAGLIATO", line(g), "atteso", s.text, "a", Int(s.f), "dB", db, "dal", String(format: "%.1f", pre)) }
     }
@@ -185,7 +185,7 @@ func sstvBench() {
             let off = skip * m.perLine; var e = 1e9
             for o in (skip == 0 ? [0, 1, 2] : [0, 1, 2]) where g.width == m.width { var a = 0.0, n = 1.0; for y in stride(from: 0, to: min(g.rows, m.height - off - o), by: 3) { for i in stride(from: 0, to: m.width, by: 3) { for c in 0..<3 { a += abs(Double(g.pixels[(y * m.width + i) * 3 + c]) - card[(y + off + o) * m.width + i][c]); n += 1 } } }; e = min(e, a / n) }
             t += String(format: "%@%d/%d ±%.0f%@", g.mode == "SSTV " + m.name ? "" : g.mode + " ", g.rows, m.height - off, e, g.done ? "" : "…")
-            if let dir = opt("--immagini") { try! save(g, dir + "/\(m.name)-\(k)-\(g.id).ppm") }
+            if let dir = opt("--images") { try! save(g, dir + "/\(m.name)-\(k)-\(g.id).ppm") }
         }
         l.lock(); out[c] = t + String(format: " %.1fs", Double(cpu) / 1e9); l.unlock()
     }
@@ -223,7 +223,7 @@ func faxBench() {
         x += [Float](repeating: 0, count: 20000 - x.count % 20000)
         for i in stride(from: 20000, through: x.count, by: 20000) {
             let ten = Array(x[max(0, i - 80000)..<i]), p0 = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) }; var p = p0
-            if args.contains("--forza-lpm"), p == nil, i == 240_000 { p = k.lpm }
+            if args.contains("--force-lpm"), p == nil, i == 240_000 { p = k.lpm }
             let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             for g in d.push(Array(x[(i - 20000)..<i]), now: i, history: { Array(x[max(0, i - 1_200_000)..<i]) }, lpm: p) { last = g; many.insert(g.id) }
             cpu += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t
@@ -236,7 +236,7 @@ func faxBench() {
             for dy in max(-20, g.rows - H - 30)...max(20, g.rows - H + 5) { for dx in stride(from: k.head ? -40 : -900, to: k.head ? 41 : 900, by: 4) { let m = miss(dy, dx, 7); if m < best.0 { best = (m, dy, dx) } } }
             for dx in best.2 - 4...best.2 + 4 { let m = miss(best.1, dx, 1); if m <= best.0 { best = (m, best.1, dx) } }
             t += "righe \(g.rows) (carta \(H)), spostata di \(best.2) colonne, " + String(format: "punti sbagliati %.1f%%, ", best.0 * 100) + d.note + (g.done ? "" : " …") + (many.count > 1 ? " IMMAGINI \(many.count)" : "") + String(format: " (%.1f s di calcolo)", Double(cpu) / 1e9)
-            if let dir = opt("--immagini") { try! save(g, dir + "/fax-\(c).pgm") }
+            if let dir = opt("--images") { try! save(g, dir + "/fax-\(c).pgm") }
         } else { t += "niente" }
         l.lock(); out[c] = t; l.unlock()
     }

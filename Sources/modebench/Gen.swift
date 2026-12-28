@@ -8,7 +8,7 @@ struct RNG: RandomNumberGenerator { var s: UInt64
     mutating func i(_ n: Int) -> Int { Int(next() % UInt64(n)) }
 }
 let fs = 8000.0
-let quotes = "CQ CQ CQ DE IK2ABC IK2ABC PSE K  TNX FER CALL UR RST 599 599 NAME MARIO QTH MILANO HW CPY? DE IZ0XYZ  RIG IS FT817 PWR 5 WATTS ANT DIPOLE UP 10 MTRS WX SUNNY TEMP 21 C  73 ES GD DX "
+nonisolated(unsafe) var quotes = "CQ CQ CQ DE IK2ABC IK2ABC PSE K  TNX FER CALL UR RST 599 599 NAME MARIO QTH MILANO HW CPY? DE IZ0XYZ  RIG IS FT817 PWR 5 WATTS ANT DIPOLE UP 10 MTRS WX SUNNY TEMP 21 C  73 ES GD DX "
 
 /// Continuous-phase FSK: list of (frequency, duration)
 func fsk(_ seq: [(Double, Double)]) -> [Float] {
@@ -162,7 +162,7 @@ func keyed(_ a: [Float], _ dt: Double, _ f: Double, _ rise: Double) -> [Float] {
         let t = a[min(a.count - 1, Int(Double(n) / fs / dt))]; v += max(-k, min(k, t - v)); return v * Float(sin(2 * .pi * f / fs * Double(n)))
     }
 }
-let morse: [Character: String] = ["A":".-","B":"-...","C":"-.-.","D":"-..","E":".","F":"..-.","G":"--.","H":"....","I":"..","K":"-.-","L":".-..","M":"--","N":"-.","O":"---","P":".--.","Q":"--.-","R":".-.","S":"...","T":"-","U":"..-","W":".--","X":"-..-","Y":"-.--","Z":"--..","0":"-----","1":".----","2":"..---","5":".....","7":"--...","8":"---..","9":"----.","?":"..--.."]
+let morse: [Character: String] = ["A":".-","B":"-...","C":"-.-.","D":"-..","E":".","F":"..-.","G":"--.","H":"....","I":"..","J":".---","K":"-.-","L":".-..","M":"--","N":"-.","O":"---","P":".--.","Q":"--.-","R":".-.","S":"...","T":"-","U":"..-","V":"...-","W":".--","X":"-..-","Y":"-.--","Z":"--..","0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....","6":"-....","7":"--...","8":"---..","9":"----.","?":"..--.."]
 func cw(_ f: Double, _ wpm: Double, _ dur: Double, _ r: inout RNG) -> [Float] {
     var a: [Float] = []; let s = Array(quotes); var i = r.i(60); let dot = 1.2 / wpm
     while Double(a.count) * dot < dur {

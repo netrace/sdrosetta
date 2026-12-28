@@ -82,7 +82,7 @@ func utilityPush(_ mode: String) -> (([Float]) -> [Reading])? {
     }
 }
 
-/// `--utility`: examples from the specifications and sensitivity to ticks; `--rumore SECONDS`: false alarms of the new readers alone.
+/// `--utility`: examples from the specifications and sensitivity to ticks; `--noise SECONDS`: false alarms of the new readers alone.
 func utilityBench() {
     if args.contains("--utility") {
         func ok(_ n: String, _ v: Bool, _ s: Any = "") { print(v ? "ok " : "NO ", n, s) }
@@ -136,7 +136,7 @@ func utilityBench() {
         ok("il PD240 non è un segnale orario", bad == 0, bad)
         exit(0)
     }
-    if let s = opt("--rumore").flatMap(Double.init) {
+    if let s = opt("--noise").flatMap(Double.init) {
         let l = NSLock(), n = 10; var t: [Double] = [0, 0, 0, 0]
         DispatchQueue.concurrentPerform(iterations: n) { i in
             var r = RNG(s: UInt64(i + 77)); let p = PacketDecoder(), c = SelcalDecoder(), u = ChuDecoder(), k = TickFinder()

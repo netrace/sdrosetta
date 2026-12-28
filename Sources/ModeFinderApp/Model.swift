@@ -321,10 +321,10 @@ final class Model: ObservableObject {
         if p.runModal() == .OK, let u = p.url { play(u) }
     }
     private func cancelFile() { fileName = nil; intake.async { self.generation += 1 } }
-    /// Only in test copies: `--finta-radio 14074` treats the file as audio from the user's own radio, to test logging and reporting.
+    /// Only in test copies: `--fake-radio 14074` treats the file as audio from the user's own radio, to test logging and reporting.
     private static let fakeRadio: KiwiTune? = {
         let a = CommandLine.arguments
-        guard Bundle.main.bundleIdentifier != "local.modefinder", let i = a.firstIndex(of: "--finta-radio"), i + 1 < a.count, let k = Double(a[i + 1]) else { return nil }
+        guard Bundle.main.bundleIdentifier != "local.modefinder", let i = a.firstIndex(of: "--fake-radio"), i + 1 < a.count, let k = Double(a[i + 1]) else { return nil }
         var t = KiwiTune(); t.kHz = k; return t
     }()
     /// Reads the file in real time, as if it came from the radio.

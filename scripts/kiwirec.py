@@ -1,7 +1,7 @@
-# records from a KiwiSDR: [MODO=lsb] python3 prove/kiwirec.py host port folder seconds 1 name=kHz [name=kHz …]
+# records from a KiwiSDR: [MODE=lsb] python3 scripts/kiwirec.py host port folder seconds 1 name=kHz [name=kHz …]
 # one connection at a time and only as long as needed: respect the owners' limits
 import socket,os,struct,sys,time,base64,wave
-MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODO')=='lsb' else f"usb low_cut={os.environ.get('BASSO','100')} high_cut=3400"
+MOD='lsb low_cut=-3000 high_cut=-200' if os.environ.get('MODE')=='lsb' else f"usb low_cut={os.environ.get('LOW','100')} high_cut=3400"
 from concurrent.futures import ThreadPoolExecutor
 H,P=sys.argv[1],int(sys.argv[2]);OUT=sys.argv[3];SEC=float(sys.argv[4]);W=int(sys.argv[5])
 def rec(job):

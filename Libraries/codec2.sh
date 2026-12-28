@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds codec2 (FreeDV digital voice) into .build/libcodec2.dylib. Does nothing if the library is newer than the sources.
-set -e; cd "${0:A:h}/.."; D=$PWD/Librerie/codec2; O=$PWD/.build/libcodec2.dylib; T=$PWD/.build/codec2
+set -e; cd "${0:A:h}/.."; D=$PWD/Libraries/codec2; O=$PWD/.build/libcodec2.dylib; T=$PWD/.build/codec2
 [[ -f $O && -z $(find $D $0 -newer $O -type f) ]] && exit 0
 rm -rf $T; mkdir -p $T/codec2; F=(-O3 -std=gnu11 -fPIC -w -mmacosx-version-min=14.0 -DGIT_HASH='"1.3.0"' -I$D -I$T)
 print '#ifndef CODEC2_HAVE_VERSION\n#define CODEC2_HAVE_VERSION\n#define CODEC2_VERSION_MAJOR 1\n#define CODEC2_VERSION_MINOR 3\n#define CODEC2_VERSION_PATCH 0\n#define CODEC2_VERSION "1.3.0"\n#endif' > $T/codec2/version.h

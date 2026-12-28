@@ -5,6 +5,59 @@
 A macOS app that listens to the radio, works out the transmission mode by itself and shows what is being sent.
 Audio comes from the sound card or from a [KiwiSDR](http://kiwisdr.com) receiver over the Internet. The interface is in Italian and English.
 
+![The FT8 page: signals framed on the waterfall, messages in the middle, callsigns on the right](docs/messages.png)
+
+*In all the pictures the signals, callsigns, flights and texts are invented: they were generated for this page. Callsigns end in DEMO or TEST.*
+
+## A look around
+
+**Several modes at once.** Morse, PSK31, RTTY and Olivia side by side: each signal is found, named and read on its own.
+
+![CW, PSK31, RTTY and Olivia decoded at the same time](docs/texts.png)
+
+**Images.** SSTV pictures and weather charts appear line by line while they arrive.
+
+![An SSTV picture in Martin M1](docs/images.png)
+
+**Aircraft.** HFDL messages are shown in the style of a cockpit printer, with positions, flights and ground stations.
+
+![HFDL messages from invented flights](docs/aircraft.png)
+
+**Voice.** SSB conversations become text; the words it is not sure about are in grey.
+
+![Transcription of an invented conversation](docs/voice.png)
+
+## Examples
+
+### Listen to your own radio
+1. Connect the radio to the Mac with its USB cable or an audio interface, and set it to USB, for example on 7074 kHz.
+2. In SDRosetta choose the audio input at the top left (here `USB Audio CODEC`) and press **Listen**.
+3. Click **Radio frequency…** and type `7074`: messages and log entries then carry the right frequency.
+4. After one or two 15-second FT8 slots the messages appear:
+
+```
+UTC time    dB    Hz  Message
+11:34:15    +3   520  CQ DL0DEMO            Germany
+11:34:15   -11  1702  CQ JA1DEMO            Japan
+11:34:00    +0  1250  <F4DEMO> SM5TEST RR73  Sweden
+```
+
+### Listen without a radio
+1. Choose **KiwiSDR (radio over the Internet)** as the input and pick a receiver.
+2. Open **Known Frequencies…** and click an entry, for example a weather fax or an HFDL channel: frequency and mode are set for you.
+3. The contents appear on their own page: Messages, Texts, Voice, Aircraft or Images.
+
+### Read a signal the program is not sure about
+1. Drag across the signal on the waterfall, or double-click it if it was already found.
+2. Move the edges until they enclose it, then choose a mode, or let the program look for one.
+
+### Fill in your log
+1. The callsigns heard are listed on the right. Tick the ones you worked.
+2. Press **Export…**: you get an ADIF file, which logging programs can import.
+
+### Open a recording
+Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns found in a file do not enter the list.
+
 ## What it reads
 
 | Group | Modes |
@@ -61,7 +114,7 @@ The result is `SDRosetta.app` in this folder.
 .build/release/modebench FILE.wav
 ```
 
-`prove/tutto.sh` runs all the tests; those on real recordings, which are not in the repository, are skipped. The code structure is described in [CLAUDE.md](CLAUDE.md).
+`scripts/all.sh` runs all the tests; those on real recordings, which are not in the repository, are skipped. `modebench --showcase FOLDER` generates the signals used for the pictures above. The code structure is described in [CLAUDE.md](CLAUDE.md).
 
 ## KiwiSDR
 

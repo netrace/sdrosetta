@@ -22,7 +22,7 @@ Other sources and data consulted, without including their files: libacars (HFDL 
 
 ## codec2
 
-It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Librerie/`, inside the SDRosetta sources.
+It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Libraries/`, inside the SDRosetta sources.
 
 Its `varicode*` files instead state "GNU General Public License version 2.1", a version that does not exist: codec2 as a whole is published under the LGPL 2.1.
 

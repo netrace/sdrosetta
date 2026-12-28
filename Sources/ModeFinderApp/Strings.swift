@@ -1,6 +1,6 @@
 import Foundation
 
-/// Interface languages. To add one: an entry here, a file in `Lingue/` like `Inglese.swift`
+/// Interface languages. To add one: an entry here, a file in `Languages/` like `English.swift`
 /// and its line in `text` and `core`. If a text is missing the compiler stops and says which.
 enum Lang: String, CaseIterable, Identifiable {
     case it, en
@@ -49,7 +49,7 @@ func core(_ s: String) -> String {
 /// A number written as is customary in the chosen language.
 func num(_ v: Double, _ digits: Int = 0) -> String { v.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Lang.now.locale)) }
 
-/// All the interface texts. The words are in `Lingue/`, one line per text.
+/// All the interface texts. The words are in `Languages/`, one line per text.
 enum T: CaseIterable {
     // pages and window
     case contents, messages, texts, voice, planes, images, signals, newItems, stations, showStations, hideStations, gripFall, gripSide

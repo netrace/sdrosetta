@@ -36,8 +36,8 @@ P
 mkdir -p "$APP/Contents/Resources/it.lproj" "$APP/Contents/Resources/en.lproj"
 echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della radio e riconoscere i modi digitali.";' > "$APP/Contents/Resources/it.lproj/InfoPlist.strings"
 echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
-mkdir -p "$APP/Contents/Frameworks"; Librerie/codec2.sh; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
-cp Librerie/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; codesign --force --sign - "$APP/Contents/Frameworks/libcodec2.dylib"
+mkdir -p "$APP/Contents/Frameworks"; Libraries/codec2.sh; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
+cp Libraries/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; codesign --force --sign - "$APP/Contents/Frameworks/libcodec2.dylib"
 rm -f "$APP"/Contents/Resources/{Crediti,Licenza}.txt; cp CREDITS.md "$APP/Contents/Resources/Credits.txt"; cp LICENSE "$APP/Contents/Resources/License.txt"      # the licences go with every copy; .txt opens everywhere
 codesign --force --sign - "$APP"
 echo "Done: $PWD/$APP"

@@ -34,13 +34,13 @@ func chatScenes() {
         print("due stazioni", m, k); for g in chatRead(x) { print("    ", line(g), "da", g.from ?? "-") }
     }
 }
-/// `--sens CHAT [--solo MODE] [--da --a --passo --prove --secondi]`: for each mode and SNR, share of text read correctly / share of wrong or invented letters,
+/// `--sens CHAT [--just MODE] [--low --high --step --tries --seconds]`: for each mode and SNR, share of text read correctly / share of wrong or invented letters,
 /// without and with fading; then pure noise and real recordings, where nothing must come out.
 func chatBench() {
-    if let i = args.firstIndex(of: "--toni") { print(ChatTx.make(args[i + 1], args[i + 2], second: args.count > i + 3 ? args[i + 3] : "").map(String.init).joined(separator: " ")); return }
+    if let i = args.firstIndex(of: "--tones") { print(ChatTx.make(args[i + 1], args[i + 2], second: args.count > i + 3 ? args[i + 3] : "").map(String.init).joined(separator: " ")); return }
     if args.contains("--scene") { chatScenes(); return }
-    let modes = chatModes.filter { opt("--solo") == nil || $0 == opt("--solo") || ($0.hasPrefix(opt("--solo")!) && opt("--solo")!.last!.isLetter) }, n = opt("--prove").flatMap(Int.init) ?? 4
-    let dbs = Array(stride(from: opt("--da").flatMap(Int.init) ?? -15, through: opt("--a").flatMap(Int.init) ?? 9, by: opt("--passo").flatMap(Int.init) ?? 3)), sec = Double(opt("--secondi") ?? "45")!
+    let modes = chatModes.filter { opt("--just") == nil || $0 == opt("--just") || ($0.hasPrefix(opt("--just")!) && opt("--just")!.last!.isLetter) }, n = opt("--tries").flatMap(Int.init) ?? 4
+    let dbs = Array(stride(from: opt("--low").flatMap(Int.init) ?? -15, through: opt("--high").flatMap(Int.init) ?? 9, by: opt("--step").flatMap(Int.init) ?? 3)), sec = Double(opt("--seconds") ?? "45")!
     struct Sum { var ok = 0.0, bad = 0.0, call = 0, wrongCall = 0, name = 0 }
     var sums: [String: Sum] = [:]; let l = NSLock(), t0 = Date(), verbose = args.contains("-v")
     var jobs: [(String, Bool, Int, Int)] = []; for m in modes { for f in [false, true] { for d in dbs { for k in 0..<n { jobs.append((m, f, d, k)) } } } }
@@ -67,10 +67,10 @@ func chatBench() {
         for m in modes { print(m.padding(toLength: 12, withPad: " ", startingAt: 0), dbs.map { d in
             let u = sums["\(m)|\(fade)|\(d)"]!; return ("\(Int((100 * u.ok / Double(n)).rounded()))/\(Int((100 * u.bad / Double(n)).rounded())) d\(u.call)" + (u.wrongCall > 0 ? "!\(u.wrongCall)" : "") + (u.name < n && u.ok > 0 ? "n\(n - u.name)" : "")).padding(toLength: 13, withPad: " ", startingAt: 0) }.joined()) }
     }
-    if !args.contains("--niente-scene") { chatScenes() }
-    if !args.contains("--niente-rumore") {
+    if !args.contains("--no-scenes") { chatScenes() }
+    if !args.contains("--no-noise") {
         // pure noise, 5 minutes at a time, and real recordings
-        let dir = "registrazioni-vere", files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted(); var fake = 0
+        let dir = "recordings", files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted(); var fake = 0
         DispatchQueue.concurrentPerform(iterations: 36 + files.count) { i in
             var got: [Reading], name: String
             if i < 12 { var r = RNG(s: UInt64(i + 900)); name = "rumore \(i)"; got = chatRead(channel([], pre: 0, total: 300, Chan(snr: 0, impulses: i % 3 == 0 ? 2 : 0), &r)) }

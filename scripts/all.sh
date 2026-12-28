@@ -1,0 +1,13 @@
+#!/bin/zsh
+# Full tests, about two minutes: synthetic table, traps, real recordings compared with recordings/expected.txt.
+# With --accept the current situation becomes the expected one.
+cd "${0:A:h}/.."; [[ -x .build/release/modebench ]] || ./mb.sh
+T=$(mktemp -d); B=.build/release/modebench
+# the real recordings are not in the repository: they contain voices and transmissions of others
+R=(recordings/*.wav(N)); V=(); for f in scripts/voices/*.wav(N); do V+=(--voice $f); done
+$B --seeds 1 --base 900 > $T/tab & $B --traps --seeds 2 --base 40 $V > $T/trap & wait
+(( $#R )) && print -l $R | tr '\n' '\0' | xargs -0 -P 6 -n 1 sh scripts/line.sh | sort > $T/reg
+$B --callsigns | grep -v '^ok' ; $B --ftsens | tee $T/ft | grep -v 'sbagliati 0'
+grep -E '^TOTALE|/1 ' $T/tab; echo "clean traps $(grep -c 'nessun falso' $T/trap) of $(grep -c '^trappola' $T/trap)"; grep '^trappola' $T/trap | grep FALSI
+(( $#R )) && [[ $1 == --accept ]] && cp $T/reg recordings/expected.txt
+if (( $#R )); then diff recordings/expected.txt $T/reg && echo "recordings: as expected"; else echo "recordings: skipped, folder recordings missing"; fi; rm -r $T

@@ -227,7 +227,7 @@ final class WsprDecoder: SlowReader {
     }
 }
 
-/// Internal measurements printed by the bench with --misure.
+/// Internal measurements printed by the bench with --measures.
 enum Tune {
     nonisolated(unsafe) static var on = false
     static func note(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }

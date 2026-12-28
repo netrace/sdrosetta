@@ -1,7 +1,7 @@
 import Foundation
 @testable import ModeCore
 
-/// Forced decoding: `--forza MODE|? --banda 1200,1500 FILE` reads a recording; `--forzati` tests it on generated signals,
+/// Forced decoding: `--force MODE|? --band 1200,1500 FILE` reads a recording; `--forced` tests it on generated signals,
 /// with a badly drawn band (±25 Hz) and, next to it, a tone ten times stronger.
 func forcedRead(_ x: [Float], _ mode: String?, _ lo: Double, _ hi: Double, late: Double) -> (text: String, mode: String, images: Int, state: ForcedReader.State?) {
     // the user picks the band after `late` seconds: the past is recovered from memory
@@ -13,12 +13,12 @@ func forcedRead(_ x: [Float], _ mode: String?, _ lo: Double, _ hi: Double, late:
     return (t, m, im.count, st)
 }
 func forcedBench() {
-    if let m = opt("--forza"), let p = args.dropFirst().first(where: { $0.hasSuffix(".wav") }), let (x, r) = load(p) {
-        let b = (opt("--banda") ?? "300,3000").split(separator: ",").compactMap { Double($0) }, y = to8k(x, r)
+    if let m = opt("--force"), let p = args.dropFirst().first(where: { $0.hasSuffix(".wav") }), let (x, r) = load(p) {
+        let b = (opt("--band") ?? "300,3000").split(separator: ",").compactMap { Double($0) }, y = to8k(x, r)
         let o = forcedRead(y, m == "?" ? nil : m, b[0], b[1], late: min(30, Double(y.count) / fs)); print(o.mode, o.state.map { "\($0)" } ?? "-", "immagini", o.images); print(o.text); exit(0)
     }
-    guard args.contains("--forzati") else { return }
-    if args.contains("--immagini-forzate") {
+    guard args.contains("--forced") else { return }
+    if args.contains("--forced-images") {
         // an SSTV without a VIS code, tuned 250 Hz to one side, picked by hand
         for n in ["Martin M1", "Scottie S1", "Robot 36"] {
             let m = SstvDecoder.modes.first { $0.name == n }!; var r = RNG(s: 9); let w = sstvWave(m, testCard(m.width, m.height), vis: false, skip: 0)
@@ -33,7 +33,7 @@ func forcedBench() {
         ("Olivia 8/250", { f, r in olivia(f, 8, 250, 60, contestia: false, &r) }), ("Olivia 16/500", { f, r in olivia(f, 16, 500, 60, contestia: false, &r) }), ("Contestia 8/250", { f, r in olivia(f, 8, 250, 60, contestia: true, &r) }),
         ("MFSK16", { f, r in ChatTx.wave("MFSK16", ChatTx.make("MFSK16", text + text + text + text), center: f) }), ("DominoEX / THOR 11", { f, r in ChatTx.wave("DominoEX 11", ChatTx.make("DominoEX 11", text + text + text), center: f) }),
         ("MT63-1000", { f, r in multi("MT63-1000L", f, 50, &r).x }), ("PSK125R", { f, r in multi("PSK125R", f, 50, &r).x }), ("Throb 2", { f, r in multi("Throb 2", f, 60, &r).x })]
-    let all = every.filter { c in opt("--solo").map { c.0.hasPrefix($0) } ?? true }
+    let all = every.filter { c in opt("--just").map { c.0.hasPrefix($0) } ?? true }
     let dbs = [15.0, 3, -4], n = 4; var got = [[Double]](repeating: [Double](repeating: 0, count: dbs.count * 2), count: all.count), wrong = [Set<String>](repeating: [], count: all.count); let l = NSLock()
     DispatchQueue.concurrentPerform(iterations: all.count * dbs.count * n * 2) { i in
         let c = i % all.count, d = i / all.count % dbs.count, auto = i / all.count / dbs.count % 2, k = i / all.count / dbs.count / 2; var r = RNG(s: UInt64(k * 977 + c * 31 + d))

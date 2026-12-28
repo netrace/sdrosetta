@@ -9,7 +9,7 @@ import ModeCore
     @StateObject var known = KnownModel()
     var body: some Scene {
         // changing language redraws everything: the state lives outside the views and is not lost
-        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear { Foto.start(model, desk) } }
+        Window("SDRosetta", id: "main") { MainView(model: model, kiwi: model.kiwi, prefs: prefs, desk: desk).id(prefs.language).onAppear { Photos.start(model, desk) } }
             .defaultSize(width: 1120, height: 720)
             .windowToolbarStyle(.unified(showsTitle: false))       // the space is needed for the controls: Listen must always be visible
             .commands {

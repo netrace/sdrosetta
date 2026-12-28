@@ -340,7 +340,7 @@ public enum StanagProbe {
         let msg = "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG ", l = Array("\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0")
         var rng: UInt64 = 7; func u() -> Double { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return (Double(rng >> 11) + 1) / 9007199254740994 }
         func noise() -> Float { Float((-2 * log(u())).squareRoot() * cos(2 * .pi * u())) }
-        let only = CommandLine.arguments.firstIndex(of: "--fasi").flatMap { Int(CommandLine.arguments[$0 + 1]) }
+        let only = CommandLine.arguments.firstIndex(of: "--phases").flatMap { Int(CommandLine.arguments[$0 + 1]) }
         for (k, p) in StanagReader.plans.enumerated() where only == nil || p.bits == only {
             let chars = p.rate * 60 / 7
             var b = [UInt8](repeating: 1, count: 20); for i in 0..<chars { let v = l.firstIndex(of: Array(msg)[i % msg.count])!; b.append(0); for j in 0..<5 { b.append(UInt8(v >> j & 1)) }; b.append(1) }

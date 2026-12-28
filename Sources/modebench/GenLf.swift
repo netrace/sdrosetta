@@ -53,11 +53,11 @@ func lfBench() {
     // dates: there and back
     for t in stride(from: 0, to: 52_000_000, by: 100_003) where Civil(t).t != t { print("DATA SBAGLIATA", t, civil(t)); break }
     precondition(Civil(2026, 12, 25, 8, 0).week == 5 && Civil(2000, 1, 1, 0, 0).t == 0 && Civil(2028, 12, 31, 0, 0).ofYear == 366)
-    if let m = opt("--sens"), m == "ORARI" || TimeStation.all.contains(where: { $0.name == m }) { timeBench(m == "ORARI" ? TimeStation.all.map(\.name) : [m]); exit(0) }
+    if let m = opt("--sens"), m == "TIME" || TimeStation.all.contains(where: { $0.name == m }) { timeBench(m == "TIME" ? TimeStation.all.map(\.name) : [m]); exit(0) }
     if let m = opt("--sens"), ["EFR", "RTTY85", "NDB", "MSK 100", "MSK 200", "DGPS"].contains(m) { lfSens(m); exit(0) }
 }
 func timeBench(_ names: [String]) {
-    let dbs = opt("--da").flatMap(Int.init).map { Array(stride(from: $0, through: opt("--a").flatMap(Int.init) ?? $0 + 10, by: 2)) } ?? [-26, -24, -22, -20, -18, -16, -10, 10], n = opt("--prove").flatMap(Int.init) ?? 6
+    let dbs = opt("--low").flatMap(Int.init).map { Array(stride(from: $0, through: opt("--high").flatMap(Int.init) ?? $0 + 10, by: 2)) } ?? [-26, -24, -22, -20, -18, -16, -10, 10], n = opt("--tries").flatMap(Int.init) ?? 6
     for m in names {
         let l = NSLock(); var ok = [Int: Int](), name = ok, wrong = 0, cpu: UInt64 = 0
         DispatchQueue.concurrentPerform(iterations: dbs.count * n) { i in
@@ -114,7 +114,7 @@ func lfSignal(_ m: String, _ f: Double, _ r: inout RNG) -> (x: [Float], want: [S
 }
 /// With the whole recogniser, because what the others say matters too. The NDB SNR is that of the carrier and the tones together.
 func lfSens(_ m: String) {
-    let dbs = opt("--da").flatMap(Int.init).map { Array(stride(from: $0, through: opt("--a").flatMap(Int.init) ?? $0 + 10, by: 2)) } ?? [-14, -10, -6, -2, 2, 10], n = opt("--prove").flatMap(Int.init) ?? 4
+    let dbs = opt("--low").flatMap(Int.init).map { Array(stride(from: $0, through: opt("--high").flatMap(Int.init) ?? $0 + 10, by: 2)) } ?? [-14, -10, -6, -2, 2, 10], n = opt("--tries").flatMap(Int.init) ?? 4
     let l = NSLock(); var name = [Int: Int](), ok = name, all = name, other = [String: Int]()
     let mode = m == "RTTY85" ? "RTTY" : m
     DispatchQueue.concurrentPerform(iterations: dbs.count * n) { i in

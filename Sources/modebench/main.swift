@@ -25,17 +25,17 @@ func load(_ p: String) -> ([Float], Double)? {
 func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
     var all: [Int: Signal] = [:]
     let d = ModeDetector(sampleRate: rate)
-    if args.contains("--testi") { d.onRead = { if $0.done || $0.text.count > 5 { print("TESTO", $0.mode, $0.checked ? "" : "(incerto)", $0.text.suffix(60).replacingOccurrences(of: "\n", with: "¶")) } } }   // the readers too, to see invented texts
+    if args.contains("--texts") { d.onRead = { if $0.done || $0.text.count > 5 { print("TESTO", $0.mode, $0.checked ? "" : "(incerto)", $0.text.suffix(60).replacingOccurrences(of: "\n", with: "¶")) } } }   // the readers too, to see invented texts
     if live { d.onNew = { print(String(format: "%6.1fs  ", $0.first), show($0)) } }
     for i in stride(from: 0, to: x.count, by: 4000) { d.process(Array(x[i..<min(x.count, i + 4000)])); for s in d.signals { all[s.id] = s } }
     return all.values.sorted { $0.first < $1.first }
 }
 func show(_ s: Signal) -> String {
     let h = s.hit
-    return (args.contains("--plausibili") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
+    return (args.contains("--plausible") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
 }
-if args.contains("--trascrivi") {   // voice → text, as in the app: --trascrivi file… [--lingue it_IT,en_GB]
-    let langs = (opt("--lingue") ?? "it_IT,en_GB").split(separator: ",").map(String.init)
+if args.contains("--transcribe") {   // voice → text, as in the app: --transcribe file… [--languages it_IT,en_GB]
+    let langs = (opt("--languages") ?? "it_IT,en_GB").split(separator: ",").map(String.init)
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { print("non leggo", p); continue }
         print("==", (p as NSString).lastPathComponent)
@@ -50,8 +50,8 @@ if args.contains("--trascrivi") {   // voice → text, as in the app: --trascriv
     }
     exit(0)
 }
-readBench()                      // --contenuto and --sens, in Read.swift
-if args.contains("--voce") {
+readBench()                      // --content and --sens, in Read.swift
+if args.contains("--speech") {
     for p in args.dropFirst() where p.hasSuffix(".wav") {
         guard let (x, r) = load(p) else { continue }
         print((p as NSString).pathComponents.suffix(2).joined(separator: "/"), ModeDetector.voice(x, r).map { String(format: "%.2f/%d/%.2f/%.2f", $0.share, $0.runs, $0.glide, $0.spread) }.prefix(9).joined(separator: " "))
@@ -93,7 +93,7 @@ if args.contains("--hfdl") {
     }
     exit(0)
 }
-if args.contains("--nominativi") {
+if args.contains("--callsigns") {
     let c: [(String, [String])] = [
         ("CQ 20 m qui a India Zulo 2 Alfa bravo Charlie India Zulo 2 Alfa bravo Charlie in chiamata generale", ["IZ2ABC", "IZ2ABC"]),
         ("Italia Cassa 4 Milano Roma Torino, buonasera Giovanni il tuo rapporto è 59 qui Italia uno Domodossola Otranto Napoli ti ricevo 59 + 10", ["IK4MRT", "I1DON"]),
@@ -106,7 +106,7 @@ if args.contains("--nominativi") {
     for (t, w) in c { let v = SpokenCalls.find(t); print(v == w ? "ok " : "NO ", v, v == w ? "" : "atteso \(w)", "|", t.prefix(60)) }
     exit(0)
 }
-if args.contains("--leggi") {   // parsing of the frequency typed by hand
+if args.contains("--parse") {   // parsing of the frequency typed by hand
     let c: [(String, Double?)] = [("14074", 14074), ("14074,5", 14074.5), ("14.074,50", 14074.5), ("14.074", 14074), ("14,074", 14074), ("7.171", 7171), ("518", 518), ("10099,3", 10099.3), ("10.099,3 kHz", 10099.3),
         ("14.0956 MHz", 14095.6), ("3.573", 3573), ("28.074,00", 28074), ("14.095,6", 14095.6), ("1.840", 1840), ("", nil), ("abc", nil), ("99999", nil), ("5", nil), ("489,0", 489), ("10.147,30", 10147.3)]
     for (s, w) in c { let v = KiwiTune.parse(s); print(v == w ? "ok " : "NO ", "\"\(s)\" →", v ?? -1, v.map(KiwiTune.show) ?? "") }
@@ -116,7 +116,7 @@ if args.contains("--leggi") {   // parsing of the frequency typed by hand
 if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode LSB] [--sec 30] [--khz2 7074]
     if h == "elenco" {
         let l = KiwiServer.parse(try! Data(contentsOf: KiwiServer.listURL)); print(l.count, "ricevitori")
-        for s in l.filter({ $0.place.lowercased().contains((opt("--cerca") ?? "Italy").lowercased()) }).sorted(by: { $0.snr > $1.snr }) { print(s.free, "/", s.max, s.snr, s.place, "|", s.antenna.prefix(40), "|", s.url) }
+        for s in l.filter({ $0.place.lowercased().contains((opt("--find") ?? "Italy").lowercased()) }).sorted(by: { $0.snr > $1.snr }) { print(s.free, "/", s.max, s.snr, s.place, "|", s.antenna.prefix(40), "|", s.url) }
         exit(0)
     }
     let q = DispatchQueue(label: "kiwi"), k = KiwiSource(queue: q); var t = KiwiTune()
@@ -160,6 +160,7 @@ if args.count > 1, !args[1].hasPrefix("-") {
     exit(0)
 }
 
+if let dir = opt("--showcase") { Showcase.run(dir); exit(0) }      // sample signals for the pictures in the README
 if let out = opt("--scene") {   // several stations together, to try the app
     var r = RNG(s: 7); let D = 60.0, n = Int(D * fs); var mix = [Float](repeating: 0, count: n)
     func put(_ x: [Float], _ a: Float, _ at: Double) { for i in x.indices where i + Int(at * fs) < n { mix[i + Int(at * fs)] += a * x[i] } }
@@ -308,7 +309,7 @@ DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
     let names = sig.filter { $0.hit.certainty > .described }
     let ok = names.contains { c.want.contains(where: $0.hit.mode.hasPrefix) }
     if ok { good[j.c * 100 + j.k, default: 0] += 1; first.append(names.first { c.want.contains(where: $0.hit.mode.hasPrefix) }!.first) }
-    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) && !(j.trap && c.name.hasPrefix("radar") && n.hit.mode == "Radar") { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 ; if args.contains("--falsi") { print("FALSO \(c.name) | condizione \(j.k) seme \(j.s + seedBase) | \(show(n))"); fflush(stdout) } }
+    for n in names where !c.want.contains(where: n.hit.mode.hasPrefix) && !(j.trap && c.name.hasPrefix("radar") && n.hit.mode == "Radar") { wrong[c.name, default: [:]]["\(n.hit.mode)\(n.hit.certainty == .verified ? "!" : "")", default: 0] += 1 ; if args.contains("--false") { print("FALSO \(c.name) | condizione \(j.k) seme \(j.s + seedBase) | \(show(n))"); fflush(stdout) } }
     if verbose { notes.append("\(c.name) | \(j.trap ? "trappola \(j.k)" : conds[j.k].0) #\(j.s) \(ok ? "ok" : "--")\n" + sig.map { "      " + show($0) }.joined(separator: "\n")) }
 }
 notes.sorted().forEach { print($0) }

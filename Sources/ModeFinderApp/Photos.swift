@@ -1,14 +1,14 @@
 import SwiftUI
 import ModeCore
 
-/// Only in test copies: `--foto FOLDER --tratto 1300,1450 [--modo CW]` tries the band selector by itself.
+/// Only in test copies: `--photos FOLDER --span 1300,1450 [--as CW]` tries the band selector by itself.
 /// The app sends mouse events to its own window and saves its drawing, without touching the screen or other programs.
-enum Foto {
+enum Photos {
     static func start(_ model: Model, _ desk: Desk) {
         let a = CommandLine.arguments
         func arg(_ n: String) -> String? { a.firstIndex(of: n).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
-        guard Bundle.main.bundleIdentifier != "local.modefinder", let dir = arg("--foto") else { return }
-        let band = (arg("--tratto") ?? "1300,1450").split(separator: ",").compactMap { Double($0) }, mode = arg("--modo")
+        guard Bundle.main.bundleIdentifier != "local.modefinder", let dir = arg("--photos") else { return }
+        let band = (arg("--span") ?? "1300,1450").split(separator: ",").compactMap { Double($0) }, mode = arg("--as")
         func window() -> NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
         func shot(_ n: String) {
             guard let v = window()?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
@@ -29,9 +29,9 @@ enum Foto {
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
         }
-        // `--info`: About window and general settings; with `--ascolto` the listening settings and the window with its toolbar
+        // `--info`: About window and general settings; with `--listen` the listening settings and the window with its toolbar
         if a.contains("--info") {
-            if a.contains("--ascolto") { desk.tab = .listen }
+            if a.contains("--listen") { desk.tab = .listen }
             func save(_ v: NSView?, _ n: String) { if let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")) } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { About.show() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -42,17 +42,38 @@ enum Foto {
             }
             return
         }
-        // `--digitale`: with a FreeDV file, signal page and voice transcription
-        if a.contains("--digitale") {
+        // `--showcase PAGE,PAGE… --when SECONDS`: README pictures, with invented data and the whole window at double resolution
+        if let pages = arg("--showcase") {
+            func whole(_ n: String) {
+                guard let v = window()?.contentView?.superview, let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width) * 2, pixelsHigh: Int(v.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                r.size = v.bounds.size; v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")); print("photo", n); fflush(stdout)
+            }
+            func input() { model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample" }   // never the names of the real inputs
+            input(); if let k = arg("--fake-radio") { model.dial.text = k; model.dial.commit() }
+            for (i, m) in HfdlSample.traffic(now: Date().timeIntervalSinceReferenceDate).enumerated() where pages.contains("air") { model.air.add(m.0, stamp: String(format: "1201%02dZ", i * 9), kHz: 8942, fleet: m.1, ground: m.2) }
+            var t = Double(arg("--when") ?? "") ?? 20
+            for n in pages.split(separator: ",").map(String.init) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                    input()
+                    if let p = Page(rawValue: n) { desk.sel = .page(p) } else if let s = model.visible.first(where: { $0.hit.mode.hasPrefix(n) }) { desk.sel = .signal(s.id) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + t + 1.5) { whole(n) }
+                t += 2
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
+            return
+        }
+        // `--digital`: with a FreeDV file, signal page and voice transcription
+        if a.contains("--digital") {
             for (t, f) in [(20.0, { if let s = model.signals.first(where: { $0.hit.mode.hasPrefix("FreeDV") }) { desk.sel = .signal(s.id); print(s.hit.mode, s.hit.detail) } else { print("nessun FreeDV") } }), (22, { shot("9-freedv") }),
                            (40, { desk.sel = .page(.voice) }), (42, { shot("10-voce"); print("TRASCRITTO:", model.spokenText); print("NOMINATIVI:", model.spoken.count, model.book.list.map(\.call)); fflush(stdout); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             return
         }
-        // `--plausibili`: opens the first signal, shows the proposed modes and tries one
-        if a.contains("--plausibili") {
+        // `--plausible`: opens the first signal, shows the proposed modes and tries one
+        if a.contains("--plausible") {
             var got: Signal?
             for (t, f) in [(20.0, { got = model.visible.first { !$0.likely.isEmpty }; if let s = got { desk.sel = .signal(s.id); print(s.hit.mode, s.likely.map { $0.mode + ($0.heard ? "*" : "") }) } else { print("nessuno", model.visible.map(\.hit.mode)) } }),
-                           (22, { shot("7-plausibili"); if let s = got { model.band.attempt(s, arg("--modo") ?? s.likely[0].mode) } }), (31, { shot("8-tentativo"); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+                           (22, { shot("7-plausibili"); if let s = got { model.band.attempt(s, arg("--as") ?? s.likely[0].mode) } }), (31, { shot("8-tentativo"); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             return
         }
         let steps: [(Double, () -> Void)] = [(14, { shot("1-prima"); drag(band[0], band[1]) }), (16, { shot("2-tracciata"); model.band.mode = mode; model.band.go() }), (24, { shot("3-lettura"); drag(band[1], band[1] + 60) }),

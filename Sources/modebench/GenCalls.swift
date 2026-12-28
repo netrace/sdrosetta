@@ -44,12 +44,12 @@ func ibp(from s: Int, turns: Int, _ f: Double, silent: Set<Int>) -> [Float] {
     }
     return x
 }
-/// `--chiamate`: the published example, noise, related signals and computing time.
+/// `--calls`: the published example, noise, related signals and computing time.
 func callBench() {
     // UN sheet: 000000 called by 123456, 32°05.714 S 115°48.037 E, check 107
     let g = [126, 0, 0, 0, 100, 12, 34, 56, 121, 2, 3, 20, 57, 14, 11, 54, 80, 36, 107]
     print("esempio UN:", SelcallHf.parse(g, end: 117)?.text ?? "NO")
-    let l = NSLock(), n = Int(opt("--prove") ?? "8")!
+    let l = NSLock(), n = Int(opt("--tries") ?? "8")!
     var out: [String] = [], cpu = [0.0, 0.0], sec = 0.0
     let kinds = ["rumore", "DSC", "NAVTEX", "RTTY", "CW", "portanti"]
     DispatchQueue.concurrentPerform(iterations: kinds.count * n) { i in

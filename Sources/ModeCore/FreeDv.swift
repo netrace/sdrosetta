@@ -1,6 +1,6 @@
 import Foundation
 
-/// The codec2 library (LGPL), opened as a separate file: if it is missing, FreeDV is only identified. See `Librerie/`.
+/// The codec2 library (LGPL), opened as a separate file: if it is missing, FreeDV is only identified. See `Libraries/`.
 enum Codec2 {
     typealias P = UnsafeMutableRawPointer
     typealias TextRx = @convention(c) (P?, CChar) -> Void
@@ -17,7 +17,7 @@ enum Codec2 {
     }
     static let handle: P? = {
         let here = Bundle.main.privateFrameworksPath.map { $0 + "/libcodec2.dylib" }
-        // the test bench takes it from where `Librerie/codec2.sh` puts it
+        // the test bench takes it from where `Libraries/codec2.sh` puts it
         let dev = Bundle.main.bundlePath.hasSuffix(".app") ? nil : (CommandLine.arguments[0] as NSString).deletingLastPathComponent + "/../libcodec2.dylib"
         let dev2 = dev.map { ($0 as NSString).deletingLastPathComponent + "/../libcodec2.dylib" }
         for p in [here, dev, dev2, dev == nil ? nil : FileManager.default.currentDirectoryPath + "/.build/libcodec2.dylib"] { if let p, FileManager.default.fileExists(atPath: p), let h = dlopen(p, RTLD_NOW | RTLD_LOCAL) { return h } }

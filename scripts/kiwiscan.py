@@ -1,4 +1,4 @@
-# average spectrum of a stretch of band from a KiwiSDR: python3 prove/kiwiscan.py host port kHz_from kHz_to file.txt [seconds per stretch]
+# average spectrum of a stretch of band from a KiwiSDR: python3 scripts/kiwiscan.py host port kHz_from kHz_to file.txt [seconds per stretch]
 # a single connection, waterfall only: a few tens of kB/s. Writes lines "kHz dB(median) dB(maximum)"
 import socket,os,struct,sys,time,base64
 H,P,A,B,OUT=sys.argv[1],int(sys.argv[2]),float(sys.argv[3]),float(sys.argv[4]),sys.argv[5];SEC=float(sys.argv[6]) if len(sys.argv)>6 else 8

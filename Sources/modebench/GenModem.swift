@@ -104,16 +104,16 @@ func modemSens(_ names: [String], _ dbs: [Double], _ n: Int, _ make: @escaping (
 
 /// Modem bench: `--mil FILE…` reads 48 kHz WAV or PCM with the MIL-110 reader alone.
 func modemBench() {
-    if args.contains("--nomi") { nomiBench(); exit(0) }
-    let n = opt("--prove").flatMap(Int.init) ?? 6
+    if args.contains("--names") { nomiBench(); exit(0) }
+    let n = opt("--tries").flatMap(Int.init) ?? 6
     if opt("--sens") == "MIL-188-110A" {
-        let ps = Mil110.plans.filter { $0.size > 0 && (opt("--vel") == nil || "\($0.rate)" == opt("--vel")) }
+        let ps = Mil110.plans.filter { $0.size > 0 && (opt("--rate") == nil || "\($0.rate)" == opt("--rate")) }
         modemSens(ps.map { "\($0.rate) \($0.long ? "lungo" : "corto")" }, (opt("--db") ?? "20,10,6,3,0,-3,-6").split(separator: ",").compactMap { Double($0) }, n, { i, r in
-            let t = String(String(repeating: modemText, count: 40).prefix(ps[i].rate * 12 / 10)), late = args.contains("--tardi")
+            let t = String(String(repeating: modemText, count: 40).prefix(ps[i].rate * 12 / 10)), late = args.contains("--late")
             let w = milWave(asyncBits(t, start: true), ps[i], fc: 1800 + 80 * (r.u() - 0.5)); return (late ? Array(w.dropFirst(w.count / 4)) : w, t)
         }) { x in
             let d = MilReader(); var o: [Reading] = [], t = 0.0
-            for i in stride(from: 0, to: x.count, by: 20000) { let c = Array(x[i..<min(x.count, i + 20000)]); t += Double(c.count) / fs; o += d.push(c, now: t).reads; if args.contains("--tardi"), i > 60_000 { _ = d.late(Array(x[max(0, i - 300_000)..<min(x.count, i + 20000)]), now: t) } }
+            for i in stride(from: 0, to: x.count, by: 20000) { let c = Array(x[i..<min(x.count, i + 20000)]); t += Double(c.count) / fs; o += d.push(c, now: t).reads; if args.contains("--late"), i > 60_000 { _ = d.late(Array(x[max(0, i - 300_000)..<min(x.count, i + 20000)]), now: t) } }
             return o
         }
         exit(0)
@@ -132,12 +132,12 @@ func modemBench() {
         }
         exit(0)
     }
-    if args.contains("--arqrumore") {        // hours of noise: no readings
-        let q = ArqReaders(); var r = RNG(s: 77), t = 0.0, k = 0; let t0 = Date(), h = Double(opt("--ore") ?? "1")!
+    if args.contains("--arqnoise") {        // hours of noise: no readings
+        let q = ArqReaders(); var r = RNG(s: 77), t = 0.0, k = 0; let t0 = Date(), h = Double(opt("--hours") ?? "1")!
         while t < h * 3600 { t += 2.5; let o = q.push((0..<20000).map { _ in Float(r.g()) }, now: t); for x in o.reads { print(line(x)); k += 1 }; for x in o.hits { print(t, x.mode, x.detail) } }
         print(String(format: "%d letture in %.1f ore di rumore, %.3f s ogni 2,5 s", k, h, Date().timeIntervalSince(t0) / (h * 1440))); exit(0)
     }
-    if args.contains("--pacchetti") {        // hexadecimal, for comparison with an independent reader
+    if args.contains("--packets") {        // hexadecimal, for comparison with an independent reader
         for huff in [true, false] { for n in [8, 20] { var t = Array("Prova 73 de IK0ABC, MIXED case; 12:34 (OK) <test> [x]\r\n".utf8)[...], k = 0; while !t.isEmpty { let p = pactorPacket(t, n, k, huff: huff); k += 1; print(p.d.map { String(format: "%02x", $0) }.joined(), String(decoding: t.prefix(p.used), as: UTF8.self).debugDescription); t = t.dropFirst(p.used) } } }
         exit(0)
     }
@@ -159,7 +159,7 @@ func modemBench() {
     }
 }
 
-// MARK: signals only to be named (`--nomi`)
+// MARK: signals only to be named (`--names`)
 /// OFDM with cyclic prefix: `every` = one identical pilot symbol every so many (0 = none).
 func ofdmWave(_ nc: Int, _ gap: Double, _ tu: Double, _ tg: Double, every: Int, bits: Int, fc: Double, _ sec: Double, _ r: inout RNG) -> [Float] {
     let n = Int(sec * 1000 / (tu + tg)), pil = (0..<nc).map { _ in Double(r.i(2)) * .pi }; var x = [Float](repeating: 0, count: Int(sec * fs))
@@ -186,7 +186,7 @@ func combWave(_ f: [Double], baud: Double, bits: Int, on: Double, _ sec: Double,
     return x
 }
 func nomiBench() {
-    let n = opt("--prove").flatMap(Int.init) ?? 4, dbs = (opt("--db") ?? "20,10,5,0").split(separator: ",").compactMap { Double($0) }
+    let n = opt("--tries").flatMap(Int.init) ?? 4, dbs = (opt("--db") ?? "20,10,5,0").split(separator: ",").compactMap { Double($0) }
     typealias G = (String, (Double, inout RNG) -> [Float])
     let g: [G] = [
         ("FreeDV 700D", { ofdmWave(19, 1000 / 18, 18, 2, every: 8, bits: 2, fc: $0, 20, &$1) }), ("FreeDV 700E", { ofdmWave(21, 1000 / 14, 14, 6, every: 4, bits: 2, fc: $0, 20, &$1) }),

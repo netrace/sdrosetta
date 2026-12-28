@@ -69,10 +69,10 @@ func matched(_ t: String, _ whole: String) -> Int {
     while k < t.count { var n = 0; while k + n < t.count, whole.contains(String(t[k...k + n])) { n += 1 }; if n >= 6 { ok += n }; k += max(1, n) }
     return ok
 }
-/// `--sens MULTI [--only MODE] [--prove N] [--rumore] [-v]`: correct text over that sent, and wrong letters over those written.
+/// `--sens MULTI [--only MODE] [--tries N] [--noise] [-v]`: correct text over that sent, and wrong letters over those written.
 func multiBench() {
-    let only = opt("--only"), n = opt("--prove").flatMap(Int.init) ?? 4, talk = args.contains("-v"), l = NSLock()
-    if args.contains("--rumore") { multiNoise(n); return }
+    let only = opt("--only"), n = opt("--tries").flatMap(Int.init) ?? 4, talk = args.contains("-v"), l = NSLock()
+    if args.contains("--noise") { multiNoise(n); return }
     let mt = [0, -4, -6, -8, -10], ps = [6, 2, 0, -2, -4]
     let all: [(String, [Int])] = [("MT63-500S", [-4, -7, -9, -11, -13]), ("MT63-500L", [-4, -7, -9, -11, -13]), ("MT63-1000S", mt), ("MT63-1000L", mt), ("MT63-2000S", [3, -1, -3, -5, -7]), ("MT63-2000L", [3, -1, -3, -5, -7]),
         ("PSK63F", [0, -6, -8, -10, -12]), ("PSK125R", [0, -4, -6, -8, -10]), ("PSK250R", [3, -1, -3, -5, -7]), ("PSK500R", ps),

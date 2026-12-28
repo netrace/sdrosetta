@@ -2,7 +2,7 @@ import Foundation
 @testable import ModeCore
 
 /// Test transmitter for MFSK, DominoEX and THOR. The tones were compared with those produced by fldigi's classes:
-/// `modebench --toni MODE "TEXT"` prints them.
+/// `modebench --tones MODE "TEXT"` prints them.
 struct ChatTx {
     let bps: Int, depth: Int, ifk: Bool
     private var shift = 0, bits: [Int] = [], sent: [[Int]] = [], prev = 0
