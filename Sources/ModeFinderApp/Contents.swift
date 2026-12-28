@@ -61,12 +61,13 @@ final class TextBook: ObservableObject {
 struct TextsPage: View {
     @ObservedObject var texts: TextBook
     @ObservedObject var model: Model
+    var slow = false          // on a NAVTEX frequency
     var body: some View {
         VStack(spacing: 0) {
             Header(title: tr(.texts), note: tr(.textsNote)) {
                 Button { copy(texts.text) } label: { Image(systemName: "doc.on.doc") }.help(tr(.copyAll)).accessibilityLabel(tr(.copyAll)).disabled(texts.list.isEmpty)
             }
-            if texts.list.isEmpty { Empty(icon: "text.alignleft", title: tr(.noTexts), text: tr(.noTextsText)) }
+            if texts.list.isEmpty { Empty(icon: "text.alignleft", title: tr(slow ? .waitNavtex : .noTexts), text: tr(slow ? .waitNavtexText : .noTextsText)) }
             else {
                 Divider()
                 ScrollView {

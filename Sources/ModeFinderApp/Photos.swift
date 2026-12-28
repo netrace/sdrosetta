@@ -97,12 +97,14 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 model.showKiwi(); model.kiwi.kind = k; model.kiwi.choose(u, URL(string: u)?.host ?? u); model.kiwi.open = false
                 if let f = arg("--khz").flatMap(Double.init) { model.kiwi.apply(f, arg("--mode").flatMap(KiwiMode.init) ?? .usb); model.kiwi.fresh = false }
+                if let f = arg("--typed") { model.kiwi.freqText = f; model.kiwi.commitFreq(); model.kiwi.fresh = false }      // as if written in the field
+                if a.contains("--texts") { desk.sel = .page(.texts) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.listen() }
             }
             let end = Double(arg("--when") ?? "") ?? 40
             for t in stride(from: 10.0, through: end, by: 10) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + t) {
-                    shot("net-\(Int(t))"); print("  ", Int(t), "s linked", model.linked, a.contains("--digital") ? "voice \(model.voicePlayed) s “\(model.spokenText)”" : "", model.tuned?.label ?? "-", model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; ")); fflush(stdout)
+                    shot("net-\(Int(t))"); print("  ", Int(t), "s linked", model.linked, a.contains("--digital") ? "voice \(model.voicePlayed) s “\(model.spokenText)”" : "", model.tuned?.label ?? "-", model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; "), model.texts.list.map { "\n      " + $0.text.replacingOccurrences(of: "\n", with: "¶") }.joined()); fflush(stdout)
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + end - 3) {

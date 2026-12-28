@@ -27,6 +27,7 @@ func readBench() {
     if args.contains("--calls") { callBench(); exit(0) }
     if args.contains("--codes") { codes(); exit(0) }
     if args.contains("--frequencies") { frequencies(); exit(0) }
+    if args.contains("--navtex") { navtexBench(); exit(0) }
     if opt("--sens") == "MULTI" { if args.contains("--floor") { multiFloor() } else if let m = opt("--inside") { multiProbe(m, Double(opt("--low") ?? "0")!) } else { multiBench() }; exit(0) }
     if opt("--sens") == "CHAT" || args.contains("--tones") { chatBench(); exit(0) }
     if opt("--sens") == "OLIVIA" { oliviaBench(); exit(0) }

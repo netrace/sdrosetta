@@ -66,6 +66,14 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         func width(_ f: KnownFrequency) -> Double { f.span.upperBound - f.span.lowerBound }
         return Array(l.sorted { (width($0), abs($0.kHz - kHz)) < (width($1), abs($1.kHz - kHz)) }.filter { names.insert($0.name).inserted }.prefix(2))
     }
+    /// Services such as NAVTEX (518) or weather fax are published by the centre of the signal: tuned exactly there in SSB it falls at 0 Hz, where the filter cuts it.
+    /// Gives the entry whose `dial` must be used instead; nil if the frequency can be tuned as it is.
+    public static func centred(_ kHz: Double) -> KnownFrequency? {
+        let l = all.filter { $0.group != .ndb && $0.mode != .cw }
+        if l.contains(where: { abs($0.dial - kHz) < 0.005 }) { return nil }
+        return l.first { $0.mode == .usb && $0.dial != $0.kHz && abs($0.kHz - kHz) < 0.005 }
+    }
+    public static let navtex: [KnownFrequency] = all.filter { $0.name.hasPrefix("NAVTEX") }
     public static let wspr: [KnownFrequency] = all.filter { $0.name == "WSPR" }
 
     public static let all: [KnownFrequency] = {

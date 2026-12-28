@@ -138,8 +138,9 @@ public final class ForcedReader {
         } else if m.hasPrefix("RTTY"), let b = Double(m.dropFirst(5)) {
             let (f, s) = Self.pair(psd, lo, hi); freq = f; let r = RttyStream(f, s, b == 45 ? 45.45 : b); text = { r.push($0) }; _ = r.push(x)
         } else if m.hasPrefix("SITOR") {
-            let (f, s) = Self.pair(psd, lo, hi); freq = f; var log = "", keep: [Float] = []
-            let take = { (n: [Float]) in keep = (keep + n).suffix(Int(10 * FS)); if keep.count >= Int(6 * FS), let h = Fsk.test(keep, f, s, Psd(keep, Spec(Psd.n))), h.mode.hasPrefix("SITOR"), !h.text.isEmpty { log = Qso.stitch(log, h.text) } }
+            let (f, _) = Self.pair(psd, lo, hi); freq = f; var log = ""
+            let r = SitorBReader(Hit(mode: m, lo: f - 135, hi: f + 135, certainty: .probable, score: 1), id: id, audio: [], now: 0)
+            let take = { (n: [Float]) in if let g = r.push(n) { log = g.text } }
             for i in stride(from: 0, to: x.count, by: 20000) { take(Array(x[i..<min(x.count, i + 20000)])) }
             text = { if !$0.isEmpty { take($0) }; return log }
         } else if m == "Feld Hell" {

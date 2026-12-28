@@ -105,3 +105,22 @@ func lensBench() {
         let t0 = Date(); _ = run(BandLens(lo: 300, hi: 3000, rate: r, level: true), tone(1000, r), 512); print("   4 s di audio in \(Int(1000 * Date().timeIntervalSince(t0))) ms")
     }
 }
+
+/// NAVTEX: letters read right, wrong and left in doubt at each strength, and false text from noise alone. `--navtex`
+func navtexBench() {
+    let inv = Dictionary(uniqueKeysWithValues: Fsk.ccir.map { ($0.value, $0.key) }), words = "ZCZC NA42 ROMA RADIO NAVIGATIONAL WARNING VESSELS ARE REQUESTED TO KEEP CLEAR GALE WARNING LIGURIAN SEA NNNN ".map { inv[$0] == nil ? " " : String($0) }.joined()
+    let jobs: [(Double, Int)] = [20.0, 0, -4, -6, -8, -10, -12, -99].flatMap { d in (0..<3).map { (d, $0) } }
+    let lock = NSLock(); var out = [Double: (Int, Int, Int, Int)](), show = [Double: String]()
+    DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+        let (db, k) = jobs[i]; var r = RNG(s: UInt64(1000 + 31 * i)); let f = 900 + 137 * Double(k)
+        let s = navtex(f, 60, &r), p = s.reduce(Float(0)) { $0 + $1 * $1 } / Float(s.count), sd = db < -50 ? 1 : (Double(p) / pow(10, db / 10) * (FS / 2) / 2500).squareRoot()
+        let x = s.map { (db < -50 ? 0 : $0) + Float(sd * r.g()) }
+        let h = Hit(mode: SitorBReader.name, lo: f - 135, hi: f + 135, certainty: .probable, score: 1), o = SitorBReader(h, id: 1, audio: [], now: 0)
+        var t = ""; for j in stride(from: 0, to: x.count, by: 20000) { if let g = o.push(Array(x[j..<min(x.count, j + 20000)])) { t = g.text } }
+        // the invented message repeats: each stretch between doubts is compared with it
+        let c = Array(t.replacingOccurrences(of: " … ", with: "")), w = Array(words); var best = (0, 0, 0)
+        for a in w.indices { var ok = 0, bad = 0, q = 0; for (n, ch) in c.enumerated() { if ch == "*" { q += 1 } else if ch == w[(a + n) % w.count] { ok += 1 } else { bad += 1 } }; if ok > best.0 || ok == 0 && bad > best.1 { best = (ok, bad, q) } }
+        lock.lock(); let v = out[db] ?? (0, 0, 0, 0); out[db] = (v.0 + best.0, v.1 + best.1, v.2 + best.2, v.3 + 1); if k == 0 { show[db] = t }; lock.unlock()
+    }
+    for d in out.keys.sorted(by: >) { let v = out[d]!; print(d < -50 ? "noise alone" : "\(Int(d)) dB", "right \(v.0) wrong \(v.1) doubt \(v.2) of about \(v.3 * 427)", "«\(show[d]!.suffix(90))»") }
+}

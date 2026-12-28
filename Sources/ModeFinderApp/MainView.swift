@@ -62,7 +62,7 @@ struct MainView: View {
     @ViewBuilder private var center: some View {
         switch desk.sel {
         case .page(.messages): FtPanel(ft: model.ft, prefs: prefs, slow: model.active && model.onWspr)
-        case .page(.texts): TextsPage(texts: model.texts, model: model)
+        case .page(.texts): TextsPage(texts: model.texts, model: model, slow: model.active && model.onNavtex)
         case .page(.voice): VoicePage(model: model)
         case .page(.air): AirPage(model: model, air: model.air)
         case .page(.images): ImagesPage(images: model.images)

@@ -319,6 +319,8 @@ final class Model: ObservableObject {
     }
     /// Tuned to a WSPR frequency: the messages take minutes to arrive and it must be said, or it looks broken.
     var onWspr: Bool { tuned.map { t in t.mode == .usb && KnownFrequency.wspr.contains { abs($0.dial - t.kHz) < 0.15 } } ?? false }
+    /// The NAVTEX stations take turns: between one and the next the silence is normal.
+    var onNavtex: Bool { tuned.map { t in t.mode == .usb && KnownFrequency.navtex.contains { abs($0.dial - t.kHz) < 0.3 } } ?? false }
     /// Opens the KiwiSDR panel in the main window, switching to that input.
     func showKiwi() {
         if !onKiwi { deviceID = Self.kiwiID }

@@ -56,6 +56,7 @@ final class KiwiModel: ObservableObject {
         var t = d.data(forKey: "kiwi").flatMap { try? JSONDecoder().decode(KiwiTune.self, from: $0) } ?? KiwiTune()
         if !t.limits.contains(t.kHz) { t.kHz = 14074 }
         tune = t; sent = t; kind = t.kind; search = d.string(forKey: "kiwiSearch") ?? ""
+        t = settle(t.kHz, t); tune = t; sent = t          // saved before version 2.9, when 518 was taken literally
         showFreq()
     }
     private func store() { UserDefaults.standard.set(try? JSONEncoder().encode(tune), forKey: "kiwi") }
@@ -66,7 +67,15 @@ final class KiwiModel: ObservableObject {
         pending = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
     func showFreq() { freqText = KiwiTune.show(tune.kHz) }
-    func commitFreq() { if let v = KiwiTune.parse(freqText, limits: tune.limits, band: band.map { $0.lo...max($0.lo, $0.hi) }) { tune.kHz = v }; showFreq() }
+    func commitFreq() { if let v = KiwiTune.parse(freqText, limits: tune.limits, band: band.map { $0.lo...max($0.lo, $0.hi) }), v != tune.kHz { tune = settle(v, tune) }; showFreq() }
+    /// 518 is where NAVTEX is, not what to set on the radio: the receiver goes 1 kHz below. The steps do not pass through here, so any frequency can still be reached.
+    private func settle(_ kHz: Double, _ old: KiwiTune) -> KiwiTune {
+        var t = old; t.kHz = kHz; centred = nil
+        if t.mode != .cw, t.mode != .fm, let f = KnownFrequency.centred(kHz) { t.kHz = f.dial; t.mode = .usb; t.lo = min(t.lo, 300); t.hi = max(t.hi, 2700); centred = f }
+        return t
+    }
+    /// Shown under the field while the receiver is where this put it.
+    @Published private(set) var centred: KnownFrequency?
     func move(_ d: Double) { commitFreq(); tune.kHz = min(tune.limits.upperBound, max(tune.limits.lowerBound, ((tune.kHz + d) * 100).rounded() / 100)); showFreq() }
     func apply(_ kHz: Double, _ mode: KiwiMode) { var t = tune; t.kHz = kHz; t.mode = mode; t.lo = 200; t.hi = 3200; tune = t; showFreq() }
 
@@ -166,6 +175,7 @@ struct KiwiPanel: View {
                 Spacer(minLength: 0)
                 KnownButton()
             }
+            if let f = kiwi.centred, f.dial == kiwi.tune.kHz { Text(tr(.centred, KiwiTune.show(f.kHz), core(f.name), KiwiTune.show(f.dial))).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Picker(tr(.mode), selection: $kiwi.tune.mode) { ForEach(KiwiMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 8) {
                 Text(tr(.filter))
