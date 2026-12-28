@@ -20,6 +20,8 @@ The Swift code was written for this project, but several parts came from studyin
 
 Other sources and data consulted, without including their files: libacars (HFDL messages), Dire Wolf (Mic-E positions), slowrx and colaclanth/sstv (SSTV timings), openALE and gr-ale (ALE 2G), Rivet (HF Selcall), the KiwiSDR extensions by John Seamons ZL4VO/KF6VO (time codes, Selcall, frequencies), Sigidwiki, priyom.org, UDXF, HFLINK and Wikipedia.
 
+Known frequencies: broadcast, coast station and other schedules by [EiBi](http://www.eibispace.de/) (Eike Bierwirth, free to copy, distribute and use in other software); aeronautical beacons from [OurAirports](https://ourairports.com/data/) (public domain). Facts checked against ITU Radio Regulations Appendices 17 and 27, 47 CFR 87.263, BIPM, NOAA, DWD, IARU Region 1, William Hepburn's VOLMET and coast station lists, the Btown Monitoring Post list, dumphfdl and WSJT-X.
+
 ## codec2
 
 It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Libraries/`, inside the SDRosetta sources.

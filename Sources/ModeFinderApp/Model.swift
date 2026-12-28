@@ -293,7 +293,7 @@ final class Model: ObservableObject {
         }
     }
     /// Tuned to a WSPR frequency: the messages take minutes to arrive and it must be said, or it looks broken.
-    var onWspr: Bool { tuned.map { t in t.mode == .usb && KnownFrequency.all.contains { $0.name == "WSPR" && abs($0.dial - t.kHz) < 0.15 } } ?? false }
+    var onWspr: Bool { tuned.map { t in t.mode == .usb && KnownFrequency.wspr.contains { abs($0.dial - t.kHz) < 0.15 } } ?? false }
     /// Opens the KiwiSDR panel in the main window, switching to that input.
     func showKiwi() {
         if !onKiwi { deviceID = Self.kiwiID }

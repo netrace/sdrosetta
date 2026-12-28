@@ -63,6 +63,20 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
             return
         }
+        // `--list "WORDS;WORDS"`: the known frequencies window with those searches (`now` = only who is on the air), and how long each takes
+        if let list = arg("--list") {
+            let known = KnownModel(), h = NSHostingView(rootView: KnownWindow(known: known, model: model, kiwi: model.kiwi)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 720), styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
+            for (i, q) in list.split(separator: ";", omittingEmptySubsequences: false).map(String.init).enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2 + 2 * Double(i)) {
+                    let t = Date(); known.nowOnly = q.contains("now"); known.search = q.replacingOccurrences(of: "now", with: "")
+                    print("list-\(i) «\(q)»", known.shown.map { "\(core($0.0.rawValue)) \($0.1.count) rows \($0.1.reduce(0) { $0 + $1.list.count })" }.joined(separator: ", "), "|", Int(-t.timeIntervalSinceNow * 1000), "ms"); fflush(stdout)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) { h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/list-\(i).png")) } }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5 + 2 * Double(list.split(separator: ";", omittingEmptySubsequences: false).count)) { NSApp.terminate(nil) }
+            return
+        }
         // `--known KHZ --when SECONDS`: chooses that known frequency on the KiwiSDR already set and saves a picture every 40 s
         if let k = arg("--known").flatMap(Double.init), let f = KnownFrequency.all.first(where: { $0.kHz == k }) {
             model.monitorOn = false

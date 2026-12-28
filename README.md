@@ -86,7 +86,7 @@ Other modes are only identified:
 - List of callsigns heard, useful for logging, with export.
 - Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through a KiwiSDR is never reported.
 - **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). With one click it downloads the new version, checks the author's signature, installs it and restarts.
-- Window of known frequencies, from longwave to 30 MHz.
+- Nearly 11,000 known frequencies from longwave to 30 MHz, searchable by name, country or number: air routes, VOLMET, HFDL and airlines, coast stations and ship channels, weather fax, time signals, amateur and CB channels, military, number stations, broadcasters with their hours, and aeronautical beacons all over the world.
 - Recording of an unrecognised signal, including the previous 30 seconds.
 
 ## Installing
