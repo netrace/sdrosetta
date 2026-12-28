@@ -15,10 +15,13 @@ final class Model: ObservableObject {
     @Published var devices: [Device] = []
     @Published var deviceID: String { didSet {
         guard deviceID != oldValue else { return }
-        save(deviceID, "device")
+        if !settling { save(deviceID, "device"); wanted = deviceID; awaited = false }
         if onKiwi, !kiwiReady { if listening { stop() }; DispatchQueue.main.async { self.kiwi.open = true } } else if listening { listen() }
     } }
     static let kiwiID = "kiwisdr"
+    private var wanted: String?              // input chosen by the user: it may be missing now and come back
+    private var settling = false             // `deviceID` is changing by itself: the user's choice stays saved
+    private var awaited = false              // at launch the wanted input was missing: listening starts when it appears
     var onKiwi: Bool { deviceID == Self.kiwiID }
     let kiwi = KiwiModel()
     @Published private(set) var tuned: KiwiTune?          // tuning in use: that of the KiwiSDR, or of the radio if the user typed it
@@ -87,7 +90,7 @@ final class Model: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        deviceID = d.string(forKey: "device") ?? AVCaptureDevice.default(for: .audio)?.uniqueID ?? ""
+        wanted = d.string(forKey: "device"); deviceID = wanted ?? AVCaptureDevice.default(for: .audio)?.uniqueID ?? ""
         channel = ChannelChoice(rawValue: d.string(forKey: "channel") ?? "") ?? .mix
         showUnknown = d.object(forKey: "showUnknown") as? Bool ?? true
         saveClips = d.object(forKey: "saveClips") as? Bool ?? true
@@ -133,7 +136,7 @@ final class Model: ObservableObject {
             if self.tuned != nil { self.reset() }
             self.tuned = t
         }
-        refreshDevices()
+        refreshDevices(); settle()
         for n in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.devicesChanged() }
         }
@@ -143,7 +146,9 @@ final class Model: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1 / 12, repeats: true) { [weak self] _ in self?.refresh() }
         let a = CommandLine.arguments
         if let i = a.firstIndex(of: "--file"), i + 1 < a.count { play(URL(fileURLWithPath: a[i + 1])) }
-        else if !onKiwi, d.string(forKey: "device") != nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { listen() }
+        else if !onKiwi, wanted != nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+            if deviceID == wanted { listen() } else { awaited = true }      // e.g. Loopback, which starts after us: no listening to another input unasked
+        }
     }
     private static let utc: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm:ss'z'"; return f }()
     private static let dtg: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "ddHHmm'Z' MMM yy"; return f }()
@@ -182,16 +187,28 @@ final class Model: ObservableObject {
     func isActive(_ s: Signal) -> Bool { active && ModeDetector.isActive(s, at: time) }
 
     func refreshDevices() { devices = AudioSource.devices().map { Device(id: $0.uniqueID, name: $0.localizedName) } }
+    /// Always leaves an input selected: the wanted one if present, otherwise the system's, otherwise the first.
+    private func settle() {
+        guard !onKiwi, !listening else { return }
+        let id = [wanted, deviceID, AVCaptureDevice.default(for: .audio)?.uniqueID].compactMap { $0 }.first { w in devices.contains { $0.id == w } } ?? devices.first?.id ?? ""
+        if id != deviceID { settling = true; deviceID = id; settling = false }
+    }
     private func devicesChanged() {
         let had = devices.contains { $0.id == deviceID }
         refreshDevices()
         let has = devices.contains { $0.id == deviceID }
-        guard listening, !onKiwi, had != has else { return }
+        if !listening {
+            settle()
+            if awaited, fileName == nil, !onKiwi, deviceID == wanted { awaited = false; listen() }
+            return
+        }
+        guard !onKiwi, had != has else { return }
         if has { message = nil; listen() } else { message = tr(.inputLost) }
     }
 
     func toggle() { active ? stop() : listen() }
     func listen() {
+        awaited = false
         if onKiwi { beginKiwi(); return }
         AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { ok ? self.begin() : self.denied() } }
     }
@@ -233,14 +250,15 @@ final class Model: ObservableObject {
     private func begin() {
         cancelFile(); tuned = dial.tune; later { self.live = true; self.clips.source = nil; self.filter = 0 }; intake.async { self.stopRadio() }
         guard let dev = AVCaptureDevice(uniqueID: deviceID) else { message = tr(.pickInput); return }
-        save(deviceID, "device"); reset()
+        if wanted == nil { wanted = deviceID; save(deviceID, "device") }
+        reset()
         do { try source.start(dev); listening = true; message = nil } catch { listening = false; message = error.localizedDescription }
         keepAwake()
     }
     private func stopRadio() { radio.stop(); monitor.stop(); voice.stop() }
     func stop() {
         endRecording()
-        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120
+        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
     func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.spokenNow = nil; self.clips.newSession() } }
