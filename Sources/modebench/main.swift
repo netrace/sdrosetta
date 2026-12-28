@@ -130,6 +130,7 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
     if let f = opt("--khz2") { t.kHz = Double(f)!; q.async { d = nil; n = 0; k.retune(t) }; Thread.sleep(forTimeInterval: sec); report() }
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
+if let n = opt("--iqnoise").flatMap(Double.init) { iqNoise(n); exit(0) }      // false alarms of the readers of raw signals, in seconds of noise
 if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
 if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency
     let q = DispatchQueue(label: "open"), k = OpenWebSource(queue: q); var t = KiwiTune(), d: ModeDetector?, all: [Float] = [], last = OpenBand(); let t0 = Date()
@@ -138,6 +139,7 @@ if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode
     k.onBand = { b in last = b; print("band", b.lo, b.hi, "start", b.start, b.mode.rawValue, "active", b.active, "clients", b.clients, "|", b.profiles.map { "\($0.name) \(Int($0.lo))-\(Int($0.hi))" }.prefix(6)) }
     k.onTune = { print("adopted", $0.label); t = $0 }
     k.onSamples = { x, r in if d == nil { d = ModeDetector(sampleRate: r); d!.fm = t.mode == .fm; print("audio at", r, "Hz") }; all += x; d!.process(x) }
+    k.onRaw = { i, q in if d == nil { d = ModeDetector(sampleRate: 48000); d!.fm = true; d!.onRead = { print(String(format: "%5.1f s", Date().timeIntervalSince(t0)), $0.mode, $0.done ? "■" : "▶", $0.from ?? "-", "|", $0.text) }; print("raw signal at 48000 Hz") }; d!.processRaw(i, q) }
     let sec = Double(opt("--sec") ?? "30")!
     func report() { q.sync { let e = (all.map { $0 * $0 }.reduce(0, +) / Float(max(1, all.count))).squareRoot(); print(t.label, "| seconds", Double(all.count) / 12000, "rms", e, "S", k.smeter); d?.signals.forEach { print("  ", show($0)) } } }
     q.async { k.start(t, adopt: opt("--khz") == nil) }; Thread.sleep(forTimeInterval: sec); report()

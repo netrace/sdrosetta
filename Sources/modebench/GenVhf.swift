@@ -18,3 +18,18 @@ func iqFiles() {
         print(String(format: "   %.2f s of computing", Date().timeIntervalSince(t0)))
     }
 }
+/// Noise only: whatever is read is false. Eight pieces at once, each with its own seed.
+func iqNoise(_ sec: Double) {
+    let lock = NSLock(); var n = 0; let t0 = Date()
+    DispatchQueue.concurrentPerform(iterations: 6) { k in
+        let c = ChannelReader(); var s = UInt64(k + 1) &* 0x9E37_79B9_7F4A_7C15
+        func r() -> Float { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Float(s >> 40) / Float(1 << 24) }
+        c.onCall = { x in lock.lock(); n += 1; print("false:", x.mode, x.text, x.detail); lock.unlock() }
+        for _ in 0..<Int(sec / 6 * 10) {
+            var a = [Float](repeating: 0, count: 4800), b = a
+            for i in a.indices { let m = (-2 * log(r() + 1e-9)).squareRoot(), p = 2 * Float.pi * r(); a[i] = m * cos(p); b[i] = m * sin(p) }
+            c.push(a, b)
+        }
+    }
+    print("noise \(Int(sec)) s: \(n) false, \(Int(Date().timeIntervalSince(t0))) s of computing")
+}

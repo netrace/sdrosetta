@@ -125,6 +125,7 @@ final class Model: ObservableObject {
         open.onTune = { [weak self] t in DispatchQueue.main.async { self?.follow(t) } }
         page.onTune = { [weak self] t in self?.follow(t) }
         page.onClosed = { [weak self] in self?.stop() }
+        o.onRaw = { [weak self] i, q in guard let self else { return }; self.queue.async { self.detector?.processRaw(i, q) } }
         kiwi.pickBand = { [weak self] id in self?.intake.async { self?.open.choose(id) } }
         // from the reconstructed voice the text is taken but not the callsigns: the good one arrives in writing, with its own check
         digitalWriter.onLine = { [weak self] l in
@@ -512,13 +513,13 @@ final class Model: ObservableObject {
         let first = stamp(m.start)
         // hand-picked band: shown and nothing more. With nothing checking it, no callsign list and no reporting
         if m.forced {
-            DispatchQueue.main.async { self.band.heard(m.text); self.texts.put(m, kHz: self.tuned?.radio(m.freq), first: first) }
+            DispatchQueue.main.async { self.band.heard(m.text); self.texts.put(m, kHz: self.heard(m), first: first) }
             return
         }
         if TextBook.streamed(m.mode) {
             DispatchQueue.main.async {
-                self.texts.put(m, kHz: self.tuned?.radio(m.freq), first: first)
-                if live, m.checked, let c = m.from, self.counted.insert(m.id).inserted { self.book.hear(c, mode: Streamed.adif(m.mode), kHz: self.tuned?.radio(m.freq), at: at, times: 1) }
+                self.texts.put(m, kHz: self.heard(m), first: first)
+                if live, m.checked, let c = m.from, self.counted.insert(m.id).inserted { self.book.hear(c, mode: Streamed.adif(m.mode), kHz: self.heard(m), at: at, times: 1) }
             }
             return
         }
@@ -534,14 +535,17 @@ final class Model: ObservableObject {
             // ships, military and services have their own addresses: only what is an amateur callsign goes into the log
             guard live, !["DSC", "SELCAL", "Selcall HF", "IBP"].contains(m.mode), m.checked, let c = m.from.flatMap({ SpokenCalls.amateur($0) }), self.counted.insert(m.id).inserted else { return }
             // ADIF: JS8, FST4, FST4W and Q65 are submodes of MFSK, and ALE is 8 tones; Packet is PKT
-            let sub = ["JS8", "FST4W", "FST4", "Q65", "ALE 2G"].first { m.mode.hasPrefix($0) }, mode = sub != nil ? "MFSK" : m.mode.hasPrefix("Packet") ? "PKT" : m.mode
-            let crc = m.checked && (sub != nil && sub != "ALE 2G" || mode == "PKT")
-            self.book.hear(c, mode: mode, submode: sub, kHz: self.tuned?.radio(m.freq), at: t, times: 1, checked: crc ? true : nil, grid: m.grid)
-            let n = self.book.times(c, mode: mode, kHz: self.tuned?.radio(m.freq))
+            let dv = ["DMR": "DMR", "C4FM": "C4FM", "D-STAR": "DSTAR", "M17": "M17"][m.mode]
+            let sub = dv ?? ["JS8", "FST4W", "FST4", "Q65", "ALE 2G"].first { m.mode.hasPrefix($0) }, mode = dv != nil ? "DIGITALVOICE" : sub != nil ? "MFSK" : m.mode.hasPrefix("Packet") ? "PKT" : m.mode
+            let crc = m.checked && (dv != nil || sub != nil && sub != "ALE 2G" || mode == "PKT")
+            self.book.hear(c, mode: mode, submode: sub, kHz: self.heard(m), at: t, times: 1, checked: crc ? true : nil, grid: m.grid)
+            let n = self.book.times(c, mode: mode, kHz: self.heard(m))
             self.spots.hear(row, tune: self.tuned, remote: self.onKiwi, times: n)
         }
     }
 
+    /// In FM the frequency is that of the channel, in SSB it depends on the tone.
+    private func heard(_ m: Reading) -> Double? { m.freq == 0 && tuned?.mode == .fm ? tuned?.kHz : tuned?.radio(m.freq) }
     private var clipText: String { clips.count == 0 ? "" : "\(clips.count) · \(clips.bytes / 1_000_000) MB" }     // on `queue`
     private func refresh() {
         guard active else { return }

@@ -153,3 +153,20 @@ enum Bits {
         return false
     }
 }
+
+/// Any sample rate → 48 kHz, by cubic interpolation: enough for audio that is already band limited.
+struct Stretch {
+    let step: Double; private var buf: [Float] = [0, 0], pos = 1.0
+    init(from r: Double) { step = r / 48000 }
+    mutating func push(_ x: [Float]) -> [Float] {
+        if step == 1 { return x }
+        buf += x; var y: [Float] = []; y.reserveCapacity(Int(Double(x.count) / step) + 2)
+        while Int(pos) + 2 < buf.count {
+            let i = Int(pos), t = Float(pos - Double(i)), a = buf[i - 1], b = buf[i], c = buf[i + 1], d = buf[i + 2]
+            let p: Float = (c - a) / 2, q: Float = a - 2.5 * b + 2 * c - d / 2, r: Float = (d - a) / 2 + 1.5 * (b - c)
+            y.append(((r * t + q) * t + p) * t + b); pos += step
+        }
+        let k = Int(pos) - 1; if k > 0 { buf.removeFirst(k); pos -= Double(k) }
+        return y
+    }
+}

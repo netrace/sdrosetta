@@ -28,13 +28,15 @@ public struct OpenBand: Equatable, Sendable {
 public final class OpenWebSource: NetRadio {
     public var onSamples: (([Float], Double) -> Void)?, onState: ((KiwiSource.State) -> Void)?
     public var onBand: ((OpenBand) -> Void)?
+    /// In FM, when the receiver allows it: the raw signal at 48 kHz, before the audio made from it goes to `onSamples`.
+    public var onRaw: (([Float], [Float]) -> Void)?
     /// The receiver's own starting frequency has been taken in place of the one asked for.
     public var onTune: ((KiwiTune) -> Void)?
     public private(set) var smeter = -127.0
     private static let rate = 12000.0
     private let queue: DispatchQueue, session: URLSession
     private var task: URLSessionWebSocketTask?, gen = 0, tune = KiwiTune(), band = OpenBand(), config: [String: Any] = [:], declared: [OpenBand.Profile] = []
-    private var adopt = false, wish: String?, packed = true, codec = SyncAdpcm(), skip = 0.0, tries = 0, timer: DispatchSourceTimer?, lastData = DispatchTime.now(), lastSound = DispatchTime.now()
+    private var adopt = false, wish: String?, packed = true, codec = SyncAdpcm(), pair = SyncAdpcmPair(), gives = Set<String>(), ear = FmEar(), skip = 0.0, tries = 0, timer: DispatchSourceTimer?, lastData = DispatchTime.now(), lastSound = DispatchTime.now()
     private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
 
     public init(queue: DispatchQueue) {
@@ -88,7 +90,7 @@ public final class OpenWebSource: NetRadio {
     private func connect(_ b: URL) {
         guard var c = URLComponents(url: b, resolvingAgainstBaseURL: false) else { return }
         c.scheme = c.scheme == "https" ? "wss" : "ws"; c.path += "ws/"
-        state = .connecting; lastData = .now(); lastSound = .now(); codec = SyncAdpcm()
+        state = .connecting; lastData = .now(); lastSound = .now(); codec = SyncAdpcm(); pair = SyncAdpcmPair()
         let t = session.webSocketTask(with: c.url!); t.maximumMessageSize = 8 << 20
         task = t; t.resume(); t.send(.string("SERVER DE CLIENT client=SDRosetta type=receiver")) { _ in }
         send(["type": "connectionproperties", "params": ["output_rate": Int(Self.rate), "hd_output_rate": 48000]])
@@ -138,10 +140,13 @@ public final class OpenWebSource: NetRadio {
                 let d = declared.first { $0.name == n }; return .init(id: id, name: n, lo: d?.lo ?? 0, hi: d?.hi ?? 0)
             }
             if band.hi > 0 { onBand?(band) }
+        case "modes":
+            gives = Set((j["value"] as? [[String: Any]] ?? []).compactMap { $0["modulation"] as? String })
+            if band.holds(tune.kHz), tune.mode == .fm, gives.contains("iq") { apply() }
         case "config":
             guard let v = j["value"] as? [String: Any] else { return }
             config.merge(v) { $1 }
-            if let c = v["audio_compression"] as? String { packed = c == "adpcm"; codec = SyncAdpcm() }
+            if let c = v["audio_compression"] as? String { packed = c == "adpcm"; codec = SyncAdpcm(); pair = SyncAdpcmPair() }
             if ["center_freq", "samp_rate", "profile_id", "sdr_id"].contains(where: { v[$0] != nil }) { moved() }
         default: break
         }
@@ -164,13 +169,13 @@ public final class OpenWebSource: NetRadio {
         apply()
     }
     /// What the server must demodulate. The offset is from the middle of the band.
-    static func order(_ t: KiwiTune, centre: Double) -> [String: Any] {
+    static func order(_ t: KiwiTune, centre: Double, raw: Bool = false) -> [String: Any] {
         let (m, a, b, f): (String, Double, Double, Double) = switch t.mode {
         case .usb: ("usb", t.lo, t.hi, t.kHz)
         case .lsb: ("lsb", -t.hi, -t.lo, t.kHz)
         case .cw: ("usb", KiwiTune.cwTone - 400, KiwiTune.cwTone + 400, t.kHz - KiwiTune.cwTone / 1000)
         case .am: ("am", -t.hi, t.hi, t.kHz)
-        case .fm: ("nfm", -6000, 6000, t.kHz)
+        case .fm: raw ? ("iq", -24000, 24000, t.kHz) : ("nfm", -6000, 6000, t.kHz)
         }
         return ["mod": m, "low_cut": Int(a), "high_cut": Int(b), "offset_freq": Int(((f - centre) * 1000).rounded()), "squelch_level": -150, "secondary_mod": false]
     }
@@ -179,17 +184,40 @@ public final class OpenWebSource: NetRadio {
             state = .waiting("Il ricevitore ora copre \(KiwiTune.show(band.lo))–\(KiwiTune.show(band.hi)) kHz: la frequenza scelta è fuori. Scegli un'altra banda o un'altra frequenza"); return
         }
         send(["type": "connectionproperties", "params": ["output_rate": Int(Self.rate), "hd_output_rate": 48000]])
-        send(["type": "dspcontrol", "params": Self.order(tune, centre: (band.lo + band.hi) / 2)])
+        send(["type": "dspcontrol", "params": Self.order(tune, centre: (band.lo + band.hi) / 2, raw: gives.contains("iq"))])
         send(["type": "dspcontrol", "action": "start"])
         skip = 0.6; lastSound = .now(); if state != .on { state = .connecting }
     }
     private func binary(_ d: [UInt8]) {
-        guard d.count > 2, d[0] == 2, band.holds(tune.kHz) else { return }                       // 1 waterfall, 2 audio, 4 broadcast FM
+        if d.count > 8, d[0] == 6, tune.mode == .fm, band.holds(tune.kHz) {                       // raw signal: the FM is demodulated here
+            var i: [Float], q: [Float]
+            if packed { (i, q) = pair.decode(d[1...]) } else {
+                let v = stride(from: 1, to: d.count - 1, by: 2).map { Float(Int16(bitPattern: UInt16(d[$0 + 1]) << 8 | UInt16(d[$0]))) / 32768 }
+                i = stride(from: 0, to: v.count - 1, by: 2).map { v[$0] }; q = stride(from: 1, to: v.count, by: 2).map { v[$0] }
+            }
+            guard !i.isEmpty else { return }
+            lastSound = .now(); state = .on; tries = 0
+            if skip > 0 { skip -= Double(i.count) / 48000; return }
+            onRaw?(i, q); onSamples?(ear.push(i, q), 48000); return
+        }
+        guard d.count > 2, d[0] == 2, band.holds(tune.kHz) else { return }                       // 1 waterfall, 2 audio, 4 broadcast FM, 6 raw
         let x = packed ? codec.decode(d[1...]) : stride(from: 1, to: d.count - 1, by: 2).map { Float(Int16(bitPattern: UInt16(d[$0 + 1]) << 8 | UInt16(d[$0]))) / 32768 }
         guard !x.isEmpty else { return }
         lastSound = .now(); state = .on; tries = 0
         if skip > 0 { skip -= Double(x.count) / Self.rate; return }
         onSamples?(x, Self.rate)
+    }
+}
+
+/// Narrow FM made audible: channel of ±7 kHz, then the usual fall of 6 dB per octave above 300 Hz.
+public struct FmEar {
+    private let fm = FmDiscriminator(rate: 48000, half: 7000), k = Float(1 - exp(-2 * Double.pi * 300 / 48000)); private var y: Float = 0, slow: Float = 0
+    public init() {}
+    public mutating func push(_ i: [Float], _ q: [Float]) -> [Float] {
+        fm.push(i, q).map { v in
+            slow += (v - slow) * 0.002; y += (v - slow - y) * k      // the transmitter's error in frequency is removed
+            return max(-1, min(1, y / 2500))
+        }
     }
 }
 

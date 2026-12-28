@@ -85,9 +85,14 @@ public final class ModeDetector {
         x.withUnsafeBufferPointer { r.process($0) { y.append($0) } }
         return (HfdlDecoder.decode(y).compactMap { log.read($0.bytes, start: $0.start, rate: $0.rate) }, log.fleet)
     }
-    public init(sampleRate: Double) { resampler = Resampler(inRate: sampleRate) }
+    /// Digital voice, pagers, ships and balloons: they need the raw signal, or audio at 44 kHz or more straight from an FM discriminator.
+    private let channel = ChannelReader(); private var raw = false, stretch: Stretch?
+    public init(sampleRate: Double) { resampler = Resampler(inRate: sampleRate); if sampleRate >= 44000 { stretch = Stretch(from: sampleRate) } }
+    /// Raw signal at 48 kHz of the same channel whose audio goes to `process`.
+    public func processRaw(_ i: [Float], _ q: [Float]) { raw = true; channel.push(i, q) }
 
     public func process(_ x: [Float]) {
+        if !raw, stretch != nil { channel.push(audio: stretch!.push(x)) }
         x.withUnsafeBufferPointer { resampler.process($0) { self.fresh.append($0) } }
         while fresh.count >= 1000 { let c = Array(fresh[..<1000]); fresh.removeFirst(1000); block(c) }
     }
@@ -261,6 +266,7 @@ public final class ModeDetector {
             images = sstv.push(new, now: at, history: { self.recent(seconds: 150) }, period: pics.first { $0.mode.hasPrefix("SSTV ") }.map { String($0.mode.dropFirst(5)) }, header: vis)
             images += fax.push(new, now: at, history: { self.recent(seconds: 150) }, lpm: pics.first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) })
         }
+        let vhf = channel.take(now: time); reads += vhf.reads
         // FT8 and JS8 have partly identical synchronisation: at the same place and time the highest score wins
         let flat = slots.flatMap { s in s.1.map { (s.0, $0) } }
         do {
@@ -322,6 +328,8 @@ public final class ModeDetector {
             }
             hits += unknown(psd, hits, x).filter { !(blurred == time && $0.lo > 1340 && $0.hi < 1660) }
         }
+        // when a digital channel is being read, what the recogniser makes of its noise means nothing
+        if !vhf.modes.isEmpty { hits = vhf.modes.sorted().map { var h = Hit(mode: $0, lo: 300, hi: 3000, certainty: .verified, score: 3, detail: "letto dal segnale FM, controllo degli errori corretto"); h.snr = psd.snr(300, 3000); return h } }
         for h in hits { track(h) }
         for i in signals.indices where time - signals[i].last < 1 && !Self.slotted(signals[i].hit.mode) {
             for r in rivals where r.overlaps(signals[i].hit) { signals[i].rival(r) }

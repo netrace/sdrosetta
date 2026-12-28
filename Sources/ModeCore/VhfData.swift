@@ -23,14 +23,16 @@ final class Pocsag {
         let c = d << 10 | r; return c << 1 | UInt32(c.nonzeroBitCount & 1)
     }
     private static let fixes: [UInt32: UInt32] = {
-        func syn(_ w: UInt32) -> UInt32 { parity(w >> 11) ^ w & 0x7FF | 0 }
         var m: [UInt32: UInt32] = [:]; for i in 0..<32 { for j in i..<32 { let e = UInt32(1) << i | UInt32(1) << j; m[wrong(e)] = m[wrong(e)] ?? e } }; return m
     }()
     private static func wrong(_ w: UInt32) -> UInt32 { (parity(w >> 11) ^ w) & 0x7FF }
     private func batch(_ get: (Int) -> Float, _ baud: Int, _ at: Int, _ sps: Double) {
         if let t = last[baud], at - t > Int(sps * 560) { close(baud) }; last[baud] = at
+        // at least five words without a single error, or it is noise that looks like a beginning
+        let words = (0..<16).map { n in (0..<32).reduce(UInt32(0)) { $0 << 1 | (get(32 + 32 * n + $1) > 0 ? 1 : 0) } }
+        guard words.filter({ Self.wrong($0) == 0 }).count >= 5 else { return }; out.beat?("POCSAG")
         for n in 0..<16 {
-            var w = (0..<32).reduce(UInt32(0)) { $0 << 1 | (get(32 + 32 * n + $1) > 0 ? 1 : 0) }, bad = false
+            var w = words[n], bad = false
             let e = Self.wrong(w); if e != 0 { if let f = Self.fixes[e] { w ^= f } else { bad = true } }
             if bad { if open[baud] != nil { open[baud]!.bad += 1; open[baud]!.bits += [UInt8](repeating: 0, count: 20) }; continue }
             if w == Self.idle { close(baud); continue }
@@ -74,7 +76,7 @@ final class Ais {
     private func frame(_ b: [UInt8]) {
         guard b.count >= 56, b.count % 8 == 0 else { return }
         let d = stride(from: 0, to: b.count, by: 8).map { i in (0..<8).reduce(UInt8(0)) { $0 | b[i + $1] << $1 } }, n = d.count - 2
-        guard DStar.crc(d[..<n]) == UInt16(d[n]) | UInt16(d[n + 1]) << 8 else { return }
+        guard DStar.crc(d[..<n]) == UInt16(d[n]) | UInt16(d[n + 1]) << 8 else { return }; out.beat?("AIS")
         read(Bits.of(Array(d[..<n])))
     }
     func read(_ b: [UInt8]) {
@@ -132,7 +134,7 @@ final class Sonde {
             } else if f[p] == 0x79 || n == 0 { return }
             p = a + n + 2
         }
-        guard fresh else { return }
+        guard fresh else { return }; out.beat?("RS41")
         out.emit?(DigitalCall(mode: "RS41", key: "rs41" + name, from: name, text: "\(name) #\(number)" + (place.isEmpty ? " · senza posizione" : " · " + place + " · " + extra), detail: "radiosonda"))
     }
     /// Earth-centred metres → latitude, longitude, height (WGS84).
@@ -148,7 +150,22 @@ public final class ChannelReader {
     private let voice = DigitalVoice(), pager = Pocsag(), ais = Ais(), sonde = Sonde()
     private let tight = FmDiscriminator(rate: 48000, half: 7000), loose = FmDiscriminator(rate: 48000, half: 12000)
     var onCall: ((DigitalCall) -> Void)?
-    init() { voice.onCall = { [weak self] in self?.onCall?($0) }; for o in [pager.out, ais.out, sonde.out] { o.emit = { [weak self] in self?.onCall?($0) } } }
+    private var calls: [DigitalCall] = [], ids: [String: Int] = [:], count = 0, beats = Set<String>()
+    init() {
+        voice.onCall = { [weak self] in self?.got($0) }; voice.onBeat = { [weak self] in self?.beats.insert($0) }
+        for o in [pager.out, ais.out, sonde.out] { o.emit = { [weak self] in self?.got($0) }; o.beat = { [weak self] in self?.beats.insert($0) } }
+    }
+    private func got(_ c: DigitalCall) { onCall?(c); calls.append(c); if calls.count > 500 { calls.removeFirst(100) } }
+    /// Modes heard and messages read since the last time. A call that goes on keeps its `id`.
+    func take(now: Double) -> (modes: Set<String>, reads: [Reading]) {
+        defer { calls = []; beats = [] }
+        var out: [Int: Reading] = [:]
+        for c in calls {
+            let id = ids[c.key] ?? { count += 1; return 6_000_000 + count }(); ids[c.key] = c.done ? nil : id
+            var r = Reading(id: id, mode: c.mode, start: now, freq: 0, snr: nil, text: c.text + (c.detail.isEmpty ? "" : " · " + c.detail), from: c.call, to: c.to, grid: nil); r.done = c.done; out[id] = r
+        }
+        return (beats, out.values.sorted { $0.id < $1.id })
+    }
     /// Raw signal. Returns the frequency waveform (Hz) of the ±7 kHz channel, that is the FM audio before de-emphasis.
     @discardableResult func push(_ i: [Float], _ q: [Float]) -> [Float] { let n = tight.push(i, q), w = loose.push(i, q); feed(n, w); return n }
     /// Audio straight from the discriminator of a radio, at 48 kHz: the scale does not matter.

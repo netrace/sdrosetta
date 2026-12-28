@@ -3,13 +3,19 @@ import Foundation
 /// What a digital voice system says about a call. The same `key` returns with more details until `done`.
 struct DigitalCall: Equatable {
     var mode: String, key: String, from: String? = nil, to: String? = nil, text: String, detail = "", done = false
+    var name: String? = nil           // what the station says of itself, beside the number
+    /// Callsign, only if it looks like one: DMR, NXDN and P25 transmit numbers.
+    var call: String? {
+        for s in [from, name] { if let w = s?.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first.map({ String($0).uppercased() }), Qso.isCall(w) { return w } }
+        return nil
+    }
 }
 
 /// Digital voice systems with four-level or GMSK modulation at 4800 and 2400 symbols/s, from the frequency waveform at 48 kHz.
 /// Only who calls whom and the short texts: the voice codecs (AMBE, IMBE) are not decoded.
 final class DigitalVoice {
     static let rate = 48000.0
-    var onCall: ((DigitalCall) -> Void)?
+    var onCall: ((DigitalCall) -> Void)?, onBeat: ((String) -> Void)?
     private let fast: SyncFinder, slow: SyncFinder, plain: SyncFinder
     private let fastShape = Fir(Fir.rrc(0.2, sps: 10)), slowShape = Fir(Fir.rrc(0.2, sps: 20)), box = Fir([Float](repeating: 1.0 / 8, count: 8))
     private let dmr = Dmr(), ysf = Ysf(), dstar = DStar(), nxdn = [Nxdn(true), Nxdn(false)], p25 = P25(), m17 = M17()
@@ -23,7 +29,7 @@ final class DigitalVoice {
                                           w("YSF", "D471C9634D", 0.88, 0, 482), w("P25", "5575F5FF77FF", 0.88, 0, 866), w("M17 LSF", "55F7", 0.93, 0, 194), w("M17", "FF5D", 0.93, 0, 194), w("NXDN 96", "CDF59", 0.93, 0, 194)])
         slow = SyncFinder(sps: 20, words: [w("NXDN 48", "CDF59", 0.93, 0, 194)])
         plain = SyncFinder(sps: 10, words: [two("D-STAR", "01010101010101010" + "111011001010000", 0.85, 32 + 662), two("D-STAR D", "101010101011010001101000", 0.85, 24 + 96 * 21)])
-        for d in [dmr.out, ysf.out, dstar.out, nxdn[0].out, nxdn[1].out, p25.out, m17.out] { d.emit = { [weak self] in self?.onCall?($0) } }
+        for d in [dmr.out, ysf.out, dstar.out, nxdn[0].out, nxdn[1].out, p25.out, m17.out] { d.emit = { [weak self] in self?.onCall?($0) }; d.beat = { [weak self] in self?.onBeat?($0) } }
     }
     func push(_ hz: [Float]) {
         let f = fastShape.push(hz)
@@ -45,7 +51,7 @@ final class DigitalVoice {
             if h.word == 0 { self.dstar.header(get, at: h.at) } else { self.dstar.block(get, at: h.at) }
         }
     }
-    final class Out { var emit: ((DigitalCall) -> Void)? }
+    final class Out { var emit: ((DigitalCall) -> Void)?, beat: ((String) -> Void)? }      // `beat`: a frame of that mode has just been checked
     static func text(_ b: [UInt8]) -> String { String(decoding: b.map { $0 >= 32 && $0 < 127 ? $0 : 32 }, as: UTF8.self).trimmingCharacters(in: .whitespaces) }
 }
 
@@ -111,10 +117,12 @@ final class Dmr {
         link(slot, cc!, b, end: false)
     }
     private func seen(_ cc: Int) {
+        out.beat?("DMR")
         guard colour != cc, calls.isEmpty else { return }
         colour = cc; out.emit?(DigitalCall(mode: "DMR", key: "cc\(cc)", text: "CC \(cc)", detail: "ripetitore senza traffico", done: true))
     }
     private func link(_ slot: Int, _ cc: Int, _ b: [UInt8], end: Bool) {
+        out.beat?("DMR")
         let head = (slot > 0 ? "Slot \(slot) · " : "") + "CC \(cc) · ", op = b[0] & 63
         var c = calls[slot] ?? DigitalCall(mode: "DMR", key: "dmr\(slot)", text: "")
         if op == 0 || op == 3 {
@@ -131,7 +139,7 @@ final class Dmr {
             let lat = Double(Int32(bitPattern: UInt32(b[6]) << 24 | UInt32(b[7]) << 16 | UInt32(b[8]) << 8) >> 8) * 180 / 16777216
             if abs(lat) > 0.01 || abs(lon) > 0.01 { c.detail = String(format: "%.4f, %.4f", lat, lon) }
         } else { return }
-        if c.from != nil, let n = name(slot) { c.text = "\(head)\(c.from!) (\(n)) → \(c.to!)" }
+        if c.from != nil, let n = name(slot) { c.name = n; c.text = "\(head)\(c.from!) (\(n)) → \(c.to!)" }
         let old = calls[slot]; calls[slot] = c
         if c.from != nil, c != old { out.emit?(c) }
         if end { finish(slot) }
@@ -174,7 +182,7 @@ final class Ysf {
         func soft(_ a: Int, _ n: Int) -> [Float] { (a..<a + n).flatMap { k -> [Float] in let s = Bits.soft(get(k)); return [s.0, s.1] } }
         let f = Self.read(soft(20, 100), cols: 5); var h: [UInt8] = []
         for i in 0..<4 { guard let (d, _) = Bits.golay24(f[(24 * i)..<(24 * i + 24)]) else { return }; h += (0..<12).map { UInt8(d >> (11 - $0) & 1) } }
-        let fich = Bits.bytes(h); guard Self.sound(fich) else { return }
+        let fich = Bits.bytes(h); guard Self.sound(fich) else { return }; out.beat?("C4FM")
         let fi = fich[0] >> 6, fn = Int(fich[1] >> 3 & 7), dt = fich[2] & 3
         func block(_ first: Int, _ syms: Int, _ n: Int) -> [UInt8]? {
             let b = Bits.bytes(Self.read((0..<5).flatMap { soft(120 + 72 * $0 + first, syms) }, cols: syms / 4)); let c = Array(b.prefix(n + 2)); guard Self.sound(c) else { return nil }
@@ -217,6 +225,7 @@ final class DStar {
     }
     private func read(_ h: [UInt8], _ at: Int) {
         guard h.count >= 41, Self.crc(h[..<39]) == UInt16(h[39]) | UInt16(h[40]) << 8 else { return }
+        out.beat?("D-STAR")
         let f = { (a: Int, n: Int) in DigitalVoice.text(Array(h[a..<a + n]).map { $0 & 127 }) }
         let my = f(27, 8), tag = f(35, 4), ur = f(19, 8); guard my.contains(where: \.isLetter) else { return }
         var c = DigitalCall(mode: "D-STAR", key: "dstar", from: my, to: ur.hasPrefix("CQCQCQ") ? "CQ" : ur, text: my + (tag.isEmpty ? "" : "/\(tag)") + " → \(ur)")
@@ -227,7 +236,7 @@ final class DStar {
     private func close() { if var c = told { c.done = true; out.emit?(c); told = nil } }
     /// The twenty frames after a synchronisation: 72 voice bits and 24 of data each.
     func block(_ get: (Int) -> Float, at: Int) {
-        if at - last > 96000 { close(); slow = []; note = [nil, nil, nil, nil] }; last = at
+        if at - last > 96000 { close(); slow = []; note = [nil, nil, nil, nil] }; last = at; if told != nil { out.beat?("D-STAR") }
         var got: [[UInt8]] = []
         for n in 0..<20 {
             let o = 24 + 96 * n + 72, b = (0..<24).map { UInt8(get(o + $0) > 0 ? 1 : 0) }
@@ -269,7 +278,7 @@ final class Nxdn {
         if at - last > 48000 * 3 { close() }
         if !follows { parts = [:] }; last = at
         let r = Bits.int(d[2..<8]), part = 3 - Bits.int(d[0..<2]); if r != ran { parts = [:]; ran = r }
-        parts[part] = Array(d[8..<26]); guard parts.count == 4 else { return }
+        parts[part] = Array(d[8..<26]); guard parts.count == 4 else { return }; out.beat?("NXDN")
         let m = Bits.bytes((0..<4).flatMap { parts[$0]! }); parts = [:]
         guard m[0] & 63 == 1 else { if m[0] & 63 == 8 { close() }; return }
         let from = Int(m[3]) << 8 | Int(m[4]), to = Int(m[5]) << 8 | Int(m[6]), g = m[2] & 0x80 == 0
@@ -296,7 +305,7 @@ final class P25 {
         let raw = bits(48, 114); guard raw.count == 64 else { return }
         let x = raw[..<63].reduce(UInt64(0)) { $0 << 1 | UInt64($1) }; var best = (64, 0)
         for n in 0..<4096 { for u in [0, 3, 5, 7, 10, 12, 15] { let e = (Self.nid(n << 4 | u) ^ x).nonzeroBitCount; if e < best.0 { best = (e, n << 4 | u) } } }
-        guard best.0 <= 8 else { return }
+        guard best.0 <= 8 else { return }; out.beat?("P25")
         let code = best.1 >> 4, unit = best.1 & 15; if code != nac { close(); nac = code; secret = false }
         if unit == 5 || unit == 10 {
             var w: [Int] = []
@@ -341,7 +350,7 @@ final class M17 {
         while v > 0 { s.append(a[Int(v % 40)]); v /= 40 }; return s.trimmingCharacters(in: .whitespaces)
     }
     private func lsf(_ b: [UInt8]) {
-        guard Bits.ccitt(b[..<28], start: 0xFFFF, poly: 0x5935) == UInt16(b[28]) << 8 | UInt16(b[29]) else { return }
+        guard Bits.ccitt(b[..<28], start: 0xFFFF, poly: 0x5935) == UInt16(b[28]) << 8 | UInt16(b[29]) else { return }; out.beat?("M17")
         let to = Self.call(b[0..<6]), from = Self.call(b[6..<12]), type = b[13] >> 1 & 3; guard !from.isEmpty else { return }
         let c = DigitalCall(mode: "M17", key: "m17" + from, from: from, to: to, text: "\(from) → \(to)", detail: ["", "dati", "voce", "voce e dati"][Int(type)])
         if c != told { if var o = told { o.done = true; out.emit?(o) }; told = c; out.emit?(c) }
