@@ -34,7 +34,7 @@ func inglese(_ k: T) -> String {
     case .bandOpen: "Show all"
     case .bandClose: "Remove the band"
     case .digitalVoice: "Listen to digital voice"
-    case .digitalVoiceHelp: "Plays the decoded FreeDV voice through the Mac speakers instead of the raw signal. It lags a few seconds."
+    case .digitalVoiceHelp: "Plays the decoded voice (FreeDV, DMR, D-STAR, C4FM, NXDN, P25, M17) through the Mac speakers, even if you are not listening to the radio. It lags a few seconds. Encrypted calls stay silent."
     case .likelyTitle: "It could also be"
     case .likelyGroup: "Plausible here"
     case .likelyMenu: "Try as"

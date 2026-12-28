@@ -13,9 +13,10 @@ func iqFiles() {
     for f in args.dropFirst().filter({ $0.contains(".s16") || $0.contains(".adpcm") }) {
         let (i, q) = loadIq(f), t0 = Date(), dv = ChannelReader(), ism = args.contains("--sensors") ? SensorReader(rate: 48000, wide: true) : nil; var at = 0
         ism?.onCall = { print("   ", $0.mode, $0.text) }; ism?.push(i, q); ism?.finish()
-        print("==", (f as NSString).lastPathComponent, i.count / 48000, "s")
+        var said: [Float] = []; print("==", (f as NSString).lastPathComponent, i.count / 48000, "s")
         dv.onCall = { c in print(String(format: "%6.2f  ", Double(at) / 48000), c.mode, c.done ? "■" : "▶", c.text, c.detail) }
-        while at < i.count { let e = min(i.count, at + 4800); dv.push(Array(i[at..<e]), Array(q[at..<e])); at = e }
+        while at < i.count { let e = min(i.count, at + 4800); dv.push(Array(i[at..<e]), Array(q[at..<e])); said += dv.takeVoice(); at = e }
+        if !said.isEmpty { print(String(format: "   voice %.1f s", Double(said.count) / 8000)); if let k = args.firstIndex(of: "--out") { try? ClipStore.wav(said).write(to: URL(fileURLWithPath: args[k + 1] + "/" + (f as NSString).lastPathComponent + ".wav")) } }
         print(String(format: "   %.2f s of computing", Date().timeIntervalSince(t0)))
     }
 }
@@ -57,14 +58,20 @@ enum GenVhf {
         var out = (0..<576).map { UInt8($0 & 1 ^ 1) }; for (i, w) in words.enumerated() { if i % 16 == 0 { out += hex("7CD215D8") }; out += w }
         return out.map { $0 == 1 ? -1 : 1 }
     }
-    static func m17(_ from: String, _ to: String) -> [Double] {
+    static func m17(_ from: String, _ to: String, voice: [[UInt8]] = []) -> [Double] {
         func call(_ s: String) -> [UInt8] { let a = Array(" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/."); let v = s.reversed().reduce(0) { $0 * 40 + a.firstIndex(of: $1)! }; return bits(v, 48) }
         let d = call(to) + call(from) + bits(5, 16) + bits(0, 112), crc = Bits.ccitt(Bits.bytes(d)[...], start: 0xFFFF, poly: 0x5935)
         let c = conv(d + bits(Int(crc), 16) + [0, 0, 0, 0], (0b11001, 0b10111), 5); var p: [UInt8] = []; for (i, x) in c.enumerated() where i % 61 % 4 != 2 { p.append(x) }
         var o = [UInt8](repeating: 0, count: 368); for i in 0..<368 { let j = (45 * i + 92 * i * i) % 368; o[j] = p[i] ^ M17.mix[j] }
-        return four(hex("7777777777777777777777777777777777777777777777777777777777777777") + hex("55F7") + o)
+        var all = hex("7777777777777777777777777777777777777777777777777777777777777777") + hex("55F7") + o, lsf = d + bits(Int(crc), 16)
+        for (n, v) in voice.enumerated() {
+            let l = Array(lsf[(40 * (n % 6))..<(40 * (n % 6) + 40)]) + bits(n % 6, 3) + bits(0, 5), g = (0..<4).flatMap { bits(Bits.golay(Bits.int(l[(12 * $0)..<(12 * $0 + 12)])), 24) }
+            let e = g + conv(bits(n, 16) + v + [0, 0, 0, 0], (0b11001, 0b10111), 5).enumerated().filter { $0.offset % 12 != 11 }.map(\.element)
+            for i in 0..<368 { let j = (45 * i + 92 * i * i) % 368; o[j] = e[i] ^ M17.mix[j] }; all += hex("FF5D") + o
+        }
+        lsf = []; return four(all)
     }
-    static func nxdn(_ from: Int, _ to: Int, ran: Int) -> [Double] {
+    static func nxdn(_ from: Int, _ to: Int, ran: Int, voice: [[UInt8]] = []) -> [Double] {
         let l3 = bits(1, 8) + bits(0, 8) + bits(0x20, 8) + bits(from, 16) + bits(to, 16) + bits(0, 16); var out: [Double] = []
         for f in 0..<12 {
             let part = f % 4, d = bits(3 - part, 2) + bits(ran, 6) + l3[(18 * part)..<(18 * part + 18)]
@@ -72,12 +79,12 @@ enum GenVhf {
             let e = conv(d + bits(c, 6) + [0, 0, 0, 0], (0b11001, 0b10111), 5).enumerated().filter { $0.offset % 6 != 5 }.map(\.element)
             var o = [UInt8](repeating: 0, count: 60); for i in 0..<60 { o[(i % 12) * 5 + i / 12] = e[i] }
             let lich: [UInt8] = [1, 0, 1, 0, 1, 1, 1], par = lich[0] ^ lich[1] ^ lich[2] ^ lich[3]
-            var b = (lich + [par]).flatMap { [$0, 1] } + o; b += (0..<288).map { _ in UInt8.random(in: 0...1) }
+            var b = (lich + [par]).flatMap { [$0, 1] } + o; b += voice.isEmpty ? (0..<288).map { _ in UInt8.random(in: 0...1) } : (0..<4).flatMap { voice[(4 * f + $0) % voice.count] }
             let all = hex("CDF59") + b; out += four(all.enumerated().map { $0.offset < 20 ? $0.element : $0.element ^ Nxdn.mix[$0.offset] })
         }
         return out
     }
-    static func p25(_ from: Int, _ group: Int, nac: Int) -> [Double] {
+    static func p25(_ from: Int, _ group: Int, nac: Int, voice: [[UInt8]] = []) -> [Double] {
         func mul(_ a: Int, _ b: Int) -> Int { var a = a, b = b, r = 0; while b > 0 { if b & 1 == 1 { r ^= a }; a <<= 1; if a > 63 { a ^= 0x43 }; b >>= 1 }; return r }
         let lc = bits(0, 8) + bits(0, 8) + bits(0, 8) + bits(0, 8) + bits(group, 16) + bits(from, 24), w = (0..<12).map { Bits.int(lc[(6 * $0)..<(6 * $0 + 6)]) }
         var g = [1], a = 1; for _ in 0..<12 { a = mul(a, 2); var n = [Int](repeating: 0, count: g.count + 1); for (i, x) in g.enumerated() { n[i] ^= x; n[i + 1] ^= mul(x, a) }; g = n }
@@ -89,7 +96,71 @@ enum GenVhf {
         for (i, s) in [410, 600, 788, 978, 1168, 1356].enumerated() {
             put(code[(4 * i)..<(4 * i + 4)].flatMap { v -> [UInt8] in let d = bits(v, 6); return d + [d[0] ^ d[1] ^ d[2] ^ d[5], d[0] ^ d[1] ^ d[3] ^ d[5], d[0] ^ d[2] ^ d[3] ^ d[4], d[1] ^ d[2] ^ d[3] ^ d[4]] }, s)
         }
-        let one = four(f); return one + one
+        guard voice.count >= 18 else { let one = four(f); return one + one }
+        // first half with the addresses, second half that says "not encrypted"
+        let at = [114, 262, 452, 640, 830, 1020, 1208, 1398, 1578]; for (i, a) in at.enumerated() { put(voice[i], a) }; let first = four(f)
+        put(bits(Int(P25.nid(nac << 4 | 10)), 63) + [0], 48); for (i, a) in at.enumerated() { put(voice[9 + i], a) }
+        g = [1]; a = 1; for _ in 0..<8 { a = mul(a, 2); var n = [Int](repeating: 0, count: g.count + 1); for (i, x) in g.enumerated() { n[i] ^= x; n[i + 1] ^= mul(x, a) }; g = n }
+        let clear = [Int](repeating: 0, count: 12) + [0x20, 0, 0, 0]; r = clear + [Int](repeating: 0, count: 8); for i in 0..<16 { let k = r[i]; for j in 0..<9 { r[i + j] ^= mul(g[j], k) } }
+        let code2 = clear + r[16...]
+        for (i, s) in [410, 600, 788, 978, 1168, 1356].enumerated() {
+            put(code2[(4 * i)..<(4 * i + 4)].flatMap { v -> [UInt8] in let d = bits(v, 6); return d + [d[0] ^ d[1] ^ d[2] ^ d[5], d[0] ^ d[1] ^ d[3] ^ d[5], d[0] ^ d[2] ^ d[3] ^ d[4], d[1] ^ d[2] ^ d[3] ^ d[4]] }, s)
+        }
+        return first + four(f)
+    }
+    /// C4FM frames with nothing but voice in them: `kind` 0 half rate, 3 full rate.
+    static func ysf(_ kind: Int, voice: [[UInt8]]) -> [Double] {
+        var out: [Double] = []
+        for n in 0..<(voice.count / 5) {
+            var h = Bits.of([0x40, 0, UInt8(kind), 0]); let c = ~Bits.ccitt(Bits.bytes(h)[...], start: 0); h += bits(Int(c), 16)
+            let e = conv((0..<4).flatMap { bits(Bits.golay(Bits.int(h[(12 * $0)..<(12 * $0 + 12)])), 24) } + [0, 0, 0, 0], (0b11001, 0b10111), 5); var f = [UInt8](repeating: 0, count: 200)
+            for r in 0..<20 { for c in 0..<5 { let i = 2 * (r + 20 * c), j = 2 * (5 * r + c); f[i] = e[j]; f[i + 1] = e[j + 1] } }
+            var b = hex("D471C9634D") + f
+            for k in 0..<5 { if kind == 0 { b += (0..<72).map { _ in UInt8.random(in: 0...1) } }; b += voice[5 * n + k] }
+            out += four(b)
+        }
+        return out + four((0..<400).map { _ in UInt8.random(in: 0...1) })
+    }
+    /// The noise that hides the bits after the first word of a voice frame.
+    private static func veil(_ u: Int, _ n: Int) -> [UInt8] { var v = (u << 4) & 0xFFFF; return (0..<n).map { _ in v = (v * 173 + 13849) & 0xFFFF; return UInt8(v >> 15) } }
+    /// 49 bits of AMBE+2 → the 72 on the air, in the order of the public tables.
+    static func half(_ d: [UInt8]) -> [UInt8] {
+        var c = [UInt8](repeating: 0, count: 96); let u = Bits.int(d[0..<12]), g = bits(Bits.golay(u), 24), h = bits(Bits.golay(Bits.int(d[12..<24])) >> 1, 23), v = veil(u, 23)
+        for i in 0..<24 { c[23 - i] = g[i] }; for i in 0..<23 { c[24 + 22 - i] = h[i] ^ v[i] }
+        for i in 0..<11 { c[48 + 10 - i] = d[24 + i] }; for i in 0..<14 { c[72 + 13 - i] = d[35 + i] }
+        return Vocoder.half.map { c[$0] }
+    }
+    /// 88 bits of IMBE → the 144 on the air, in the order `map`.
+    static func full(_ d: [UInt8], _ map: [Int]) -> [UInt8] {
+        var c = [UInt8](repeating: 0, count: 184), at = 0, k = 0; let v = veil(Bits.int(d[0..<12]), 114)
+        for r in 0..<8 {
+            let n = r < 4 ? 12 : r < 7 ? 11 : 7, x = Bits.int(d[at..<(at + n)]); at += n; var w: [UInt8]
+            if r < 4 { w = bits(Bits.golay(x) >> 1, 23) }
+            else if r < 7 { w = bits(x, 11); for m in [0x7F08, 0x78E4, 0x66D2, 0x55B1] { w.append(UInt8((x << 4 & m).nonzeroBitCount & 1)) } }
+            else { w = bits(x, 7) }
+            for (i, b) in w.enumerated() { var y = b; if r > 0, r < 7 { y ^= v[k]; k += 1 }; c[r * 23 + w.count - 1 - i] = y }
+        }
+        return map.map { c[$0] }
+    }
+    /// Known bits through every voice path not covered by real recordings: how many pieces come out identical.
+    static func voices() {
+        func random(_ n: Int, _ bits: Int) -> [[UInt8]] { (0..<n).map { _ in (0..<bits).map { _ in UInt8.random(in: 0...1) } } }
+        let a = random(48, 49), b = random(20, 88), m = random(48, 128)
+        let sets: [(String, [[UInt8]], Double, Double, [Double])] = [
+            ("NXDN 4800", a, 2400, 350, nxdn(1234, 77, ran: 5, voice: a.map(half))), ("NXDN 9600", a, 4800, 800, nxdn(1234, 77, ran: 5, voice: a.map(half))),
+            ("P25", Array(b[..<18]), 4800, 600, p25(654321, 4321, nac: 0x293, voice: b.map { full($0, Vocoder.full) })),
+            ("C4FM full", b, 4800, 900, ysf(3, voice: b.map { full($0, Vocoder.fusion) })), ("C4FM half", Array(a[..<45]), 4800, 900, ysf(0, voice: a.map(half))),
+            ("M17", m.flatMap { [Array($0[..<64]), Array($0[64...])] }, 4800, 800, m17("IU2VTP", "IK2XYZ", voice: m))]
+        for (name, sent, baud, dev, l) in sets {
+            var row = name.padding(toLength: 12, withPad: " ", startingAt: 0)
+            for snr in [30.0, 15, 12, 9] {
+                let (i, q) = iq(l, baud: baud, dev: dev, snr: snr, off: 200, shape: true), c = ChannelReader(); var ok = 0, n = 0, bad = 0
+                c.line.trace = { f, d, e in n += 1; bad += e; if sent.contains(f.kind == .m17 ? f.bits : d) { ok += 1 } }
+                for x in stride(from: 0, to: i.count, by: 4800) { let e = min(i.count, x + 4800); c.push(Array(i[x..<e]), Array(q[x..<e])) }
+                row += String(format: "%4.0f dB %d/%d right of %d (%d errors)  ", snr, ok, n, sent.count, bad)
+            }
+            print(row)
+        }
     }
     static func sonde(_ name: String, _ x: Double, _ y: Double, _ z: Double) -> [Double] {
         var f = [UInt8](repeating: 0, count: 320); func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }

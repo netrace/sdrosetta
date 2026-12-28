@@ -10,7 +10,8 @@ The Swift code was written for this project, but several parts came from studyin
 
 | Project | Authors | Licence | What comes from it |
 |---|---|---|---|
-| [codec2 1.3.0](https://github.com/drowe67/codec2) | David Rowe and contributors | LGPL 2.1 | FreeDV digital voice: bundled as a separate library |
+| [codec2 1.3.0](https://github.com/drowe67/codec2) | David Rowe and contributors | LGPL 2.1 | FreeDV and M17 digital voice: bundled as a separate library |
+| [mbelib 1.3.0](https://github.com/szechyjs/mbelib) | mbelib Author (anonymous) | ISC | Voice of DMR, D-STAR, C4FM, NXDN and P25: bundled as a separate library |
 | [rtl-sdr](https://github.com/rtlsdrblog/rtl-sdr-blog) (RTL-SDR Blog version) | Steve Markgraf, Dimitri Stolnikov, RTL-SDR Blog and contributors | GPL 2 or later | driver of the RTL-SDR sticks: bundled as a separate library |
 | [libusb 1.0.27](https://github.com/libusb/libusb) | the libusb contributors | LGPL 2.1 or later | USB access, inside the library of the driver |
 | [rtl_433 25.02](https://github.com/merbanan/rtl_433) | Benjamin Larsson, Christian W. Zuckschwerdt and contributors | GPL 2 or later | sensors, remote controls and tyre pressure: bundled as a separate program |

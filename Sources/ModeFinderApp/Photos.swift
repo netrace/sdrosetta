@@ -93,7 +93,7 @@ enum Photos {
         }
         // `--net KIND --at URL [--khz N --mode M] [--when S]`: connects to that receiver, saves the window, the receiver panel and, for a WebSDR, its page
         if let k = arg("--net").flatMap(KiwiTune.Kind.init), let u = arg("--at") {
-            model.monitorOn = false; model.volume = 0
+            model.monitorOn = false; model.volume = 0; if a.contains("--digital") { model.digitalOn = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 model.showKiwi(); model.kiwi.kind = k; model.kiwi.choose(u, URL(string: u)?.host ?? u); model.kiwi.open = false
                 if let f = arg("--khz").flatMap(Double.init) { model.kiwi.apply(f, arg("--mode").flatMap(KiwiMode.init) ?? .usb); model.kiwi.fresh = false }
@@ -102,7 +102,7 @@ enum Photos {
             let end = Double(arg("--when") ?? "") ?? 40
             for t in stride(from: 10.0, through: end, by: 10) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + t) {
-                    shot("net-\(Int(t))"); print("  ", Int(t), "s linked", model.linked, model.tuned?.label ?? "-", model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; ")); fflush(stdout)
+                    shot("net-\(Int(t))"); print("  ", Int(t), "s linked", model.linked, a.contains("--digital") ? "voice \(model.voicePlayed) s “\(model.spokenText)”" : "", model.tuned?.label ?? "-", model.message ?? "", "|", model.visible.map { "\($0.hit.mode) @\(Int($0.hit.center)) \(core($0.hit.detail))" }.joined(separator: "; ")); fflush(stdout)
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + end - 3) {

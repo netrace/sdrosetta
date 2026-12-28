@@ -28,7 +28,7 @@ public final class ModeDetector {
     public var onNew: ((Signal) -> Void)?
     public var onMessage: ((HfdlMessage) -> Void)?      // HFDL content, one frame at a time
     public var onText: (([FtMessage]) -> Void)?         // FT8 and FT4 messages
-    public var onVoice: (([Float]) -> Void)?            // decoded digital voice (FreeDV), at 8 kHz
+    public var onVoice: (([Float]) -> Void)?            // decoded digital voice, at 8 kHz
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: same id = row to replace
     public var onImage: ((RadioImage) -> Void)?         // SSTV and weather fax: same id = same image, more rows
     public private(set) var forced: ForcedReader?       // hand-picked band
@@ -91,10 +91,11 @@ public final class ModeDetector {
     /// Read elsewhere on the whole band (aircraft, sensors): listed with the rest.
     public func note(_ c: [DigitalCall]) { c.forEach(channel.note) }
     /// Raw signal at 48 kHz of the same channel whose audio goes to `process`.
-    public func processRaw(_ i: [Float], _ q: [Float]) { raw = true; channel.push(i, q) }
+    public func processRaw(_ i: [Float], _ q: [Float]) { raw = true; channel.push(i, q); speak() }
+    private func speak() { let v = channel.takeVoice(); if !v.isEmpty { onVoice?(v) } }
 
     public func process(_ x: [Float]) {
-        if !raw, stretch != nil { channel.push(audio: stretch!.push(x)) }
+        if !raw, stretch != nil { channel.push(audio: stretch!.push(x)); speak() }
         x.withUnsafeBufferPointer { resampler.process($0) { self.fresh.append($0) } }
         while fresh.count >= 1000 { let c = Array(fresh[..<1000]); fresh.removeFirst(1000); block(c) }
     }

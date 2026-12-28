@@ -79,6 +79,7 @@ final class Model: ObservableObject {
     private let radios: [KiwiTune.Kind: NetRadio], open: OpenWebSource, monitor = Monitor()
     private var monitoring = false, playing = false, aimed: Ear?, lens: BandLens?       // on `intake`
     private let bandWriter = SpeechWriter(); private var bandFed = 0, bandShift = 0.0    // voice of the hand-picked band
+    var voicePlayed: Double { Double(voice.played) / 8000 }
     private let voice = Monitor(), digitalWriter = SpeechWriter()     // digital voice: listening and transcription
     private var digital = false, voiceUntil = Date.distantPast, spokenNow: [Float]? = nil, fed = 0, quiet = 0.0, digitalShift = 0.0
     private var fm = false
@@ -468,8 +469,9 @@ final class Model: ObservableObject {
                 self.spokenNow = (self.spokenNow ?? []) + v
                 guard self.live else { return }
                 self.intake.async {
-                    guard self.digital else { return }
+                    guard self.digital || self.monitoring || self.playing else { return }          // the raw signal is only a buzz: the voice takes its place
                     self.monitor.stop(); self.voiceUntil = Date().addingTimeInterval(6); self.voice.play(Array(v.suffix(24000)), 8000, spare: 2, most: 25)
+                    self.intake.asyncAfter(deadline: .now() + 2.5) { self.voice.start() }         // short calls do not fill the reserve
                 }
             }
             d.onBandVoice = { [weak self] v, digital in

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds the RTL-SDR driver (with libusb inside) into .build/librtlsdr.dylib and rtl_433 into .build/rtl_433. Does nothing if they are newer than the sources.
+# Builds the RTL-SDR driver (with libusb inside) into .build/librtlsdr.dylib, rtl_433 into .build/rtl_433 and the voice codecs into .build/libmbe.dylib. Does nothing if they are newer than the sources.
 set -e; cd "${0:A:h}/.."; L=$PWD/Libraries; B=$PWD/.build; V=-mmacosx-version-min=14.0; mkdir -p $B
 fresh() { [[ -f $1 && -z $(find $2 $L/radio.sh -newer $1 -type f) ]] }
 compile() {      # folder for the objects, flags…, reads the list of sources
@@ -14,4 +14,8 @@ if ! fresh $B/rtl_433 $L/rtl_433; then
     T=$B/rtl433; F=(-O2 -w -std=gnu11 $V -DTHREADS -I$L/rtl_433/include)
     print -l $L/rtl_433/src/*.c $L/rtl_433/src/devices/*.c | compile $T $F
     cc $V -o $B/rtl_433 $T/*.o -lm; echo "Done: rtl_433"
+fi
+if ! fresh $B/libmbe.dylib $L/mbelib; then
+    T=$B/mbelib; print -l $L/mbelib/*.c | compile $T -O3 -w -fPIC $V -I$L/mbelib
+    cc -dynamiclib $V -install_name @rpath/libmbe.dylib -o $B/libmbe.dylib $T/*.o -lm; echo "Done: libmbe.dylib"
 fi

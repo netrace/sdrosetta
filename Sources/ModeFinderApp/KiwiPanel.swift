@@ -6,6 +6,7 @@ import ModeCore
 final class Monitor {
     private let engine = AVAudioEngine(), node = AVAudioPlayerNode()
     private var format: AVAudioFormat?, queued = 0
+    private(set) var played = 0                              // samples that came out, for the tests
     private let lock = NSLock()
     var volume: Float = 0.5 { didSet { engine.mainMixerNode.outputVolume = volume } }
     /// `spare`: seconds of reserve before starting; `most`: maximum delay before skipping a piece.
@@ -23,9 +24,10 @@ final class Monitor {
         guard let b = AVAudioPCMBuffer(pcmFormat: format!, frameCapacity: AVAudioFrameCount(x.count)) else { return }
         b.frameLength = AVAudioFrameCount(x.count); b.floatChannelData![0].update(from: x, count: x.count)
         lock.lock(); queued += x.count; lock.unlock()
-        node.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; lock.unlock() }
+        node.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; played += x.count; lock.unlock() }
         if !node.isPlaying, q + x.count > Int(rate * spare) { node.play() }     // a quarter of a second of reserve against stuttering
     }
+    func start() { lock.lock(); let q = queued; lock.unlock(); if q > 0, format != nil, engine.isRunning, !node.isPlaying { node.play() } }
     func stop() { node.stop(); engine.stop(); format = nil; lock.lock(); queued = 0; lock.unlock() }
 }
 

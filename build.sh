@@ -36,9 +36,9 @@ P
 mkdir -p "$APP/Contents/Resources/it.lproj" "$APP/Contents/Resources/en.lproj"
 echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della radio e riconoscere i modi digitali.";' > "$APP/Contents/Resources/it.lproj/InfoPlist.strings"
 echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
-mkdir -p "$APP/Contents/Frameworks"; Libraries/codec2.sh; Libraries/radio.sh; mkdir -p "$APP/Contents/Helpers"; cp .build/librtlsdr.dylib "$APP/Contents/Frameworks/"; cp .build/rtl_433 "$APP/Contents/Helpers/"; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
+mkdir -p "$APP/Contents/Frameworks"; Libraries/codec2.sh; Libraries/radio.sh; mkdir -p "$APP/Contents/Helpers"; cp .build/librtlsdr.dylib .build/libmbe.dylib "$APP/Contents/Frameworks/"; cp Libraries/mbelib/COPYRIGHT "$APP/Contents/Resources/mbelib-ISC.txt"; cp .build/rtl_433 "$APP/Contents/Helpers/"; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
 cp Libraries/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; cp Libraries/rtlsdr/COPYING "$APP/Contents/Resources/rtl-sdr-GPL-2.txt"; cp Libraries/libusb/COPYING "$APP/Contents/Resources/libusb-LGPL-2.1.txt"; cp Libraries/rtl_433/COPYING "$APP/Contents/Resources/rtl_433-GPL-2.txt"
-for f in Frameworks/libcodec2.dylib Frameworks/librtlsdr.dylib Helpers/rtl_433; do codesign --force --sign - "$APP/Contents/$f"; done
+for f in Frameworks/libcodec2.dylib Frameworks/librtlsdr.dylib Frameworks/libmbe.dylib Helpers/rtl_433; do codesign --force --sign - "$APP/Contents/$f"; done
 rm -f "$APP"/Contents/Resources/{Crediti,Licenza}.txt; cp CREDITS.md "$APP/Contents/Resources/Credits.txt"; cp LICENSE "$APP/Contents/Resources/License.txt"      # the licences go with every copy; .txt opens everywhere
 codesign --force --sign - "$APP"
 echo "Done: $PWD/$APP"

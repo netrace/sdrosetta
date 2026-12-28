@@ -131,6 +131,7 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
 if let n = opt("--iqnoise").flatMap(Double.init) { iqNoise(n); exit(0) }      // false alarms of the readers of raw signals, in seconds of noise
+if args.contains("--voices") { GenVhf.voices(); exit(0) }      // pieces of digital voice, bit by bit
 if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals
 setvbuf(stdout, nil, _IOLBF, 0)
 if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app

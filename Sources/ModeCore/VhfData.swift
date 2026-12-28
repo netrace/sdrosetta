@@ -148,12 +148,13 @@ final class Sonde {
 
 /// Everything that is read from a raw narrow channel at 48 kHz: `narrow` and `wide` are the frequency after a filter of ±7 and ±12 kHz.
 public final class ChannelReader {
+    let line = VoiceLine()
     private let voice = DigitalVoice(), pager = Pocsag(), ais = Ais(), sonde = Sonde()
     private let tight = FmDiscriminator(rate: 48000, half: 7000), loose = FmDiscriminator(rate: 48000, half: 12000)
     var onCall: ((DigitalCall) -> Void)?
     private var calls: [DigitalCall] = [], ids: [String: Int] = [:], count = 0, beats = Set<String>()
     init() {
-        voice.onCall = { [weak self] in self?.got($0) }; voice.onBeat = { [weak self] in self?.beats.insert($0) }
+        voice.onCall = { [weak self] in self?.got($0) }; voice.onBeat = { [weak self] in self?.beats.insert($0) }; voice.onVoice = { [weak self] in self?.line.take($0, $1) }
         for o in [pager.out, ais.out, sonde.out] { o.emit = { [weak self] in self?.got($0) }; o.beat = { [weak self] in self?.beats.insert($0) } }
     }
     private func got(_ c: DigitalCall) { onCall?(c); calls.append(c); if calls.count > 500 { calls.removeFirst(100) } }
@@ -172,5 +173,7 @@ public final class ChannelReader {
     @discardableResult func push(_ i: [Float], _ q: [Float]) -> [Float] { let n = tight.push(i, q), w = loose.push(i, q); feed(n, w); return n }
     /// Audio straight from the discriminator of a radio, at 48 kHz: the scale does not matter.
     func push(audio x: [Float]) { let y = x.map { $0 * 5000 }; feed(y, y) }
-    private func feed(_ n: [Float], _ w: [Float]) { voice.push(n); pager.push(w); ais.push(w); sonde.push(w) }
+    /// Decoded voice since the last time, at 8 kHz.
+    func takeVoice() -> [Float] { line.collect() }
+    private func feed(_ n: [Float], _ w: [Float]) { line.pass(n.count); voice.push(n); pager.push(w); ais.push(w); sonde.push(w) }
 }

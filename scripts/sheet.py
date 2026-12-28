@@ -1,7 +1,7 @@
 # one row per recording: time horizontally, 0-3400 Hz vertically
 import sys,math
 from concurrent.futures import ProcessPoolExecutor
-from sp import load,png,fft
+from spectrum import load,png,fft
 def one(p):
     x,r=load(p);n=512;W=[.5-.5*math.cos(2*math.pi*i/n) for i in range(n)];hop=max(1,(len(x)-n)//700);b=int(3500*n/r)
     z=[[20*math.log10(abs(v)+1) for v in fft([x[k+i]*W[i] for i in range(n)])[:b]] for k in range(0,len(x)-n,hop)][:700]
