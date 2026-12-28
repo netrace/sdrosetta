@@ -1,6 +1,6 @@
 # SDRosetta (called Mode Finder up to 1.5)
 
-A macOS app that listens to the radio (sound card, or KiwiSDR, OpenWebRX and WebSDR over the Internet), works out the mode by itself and shows its content.
+A macOS app that listens to the radio (sound card, RTL-SDR stick, or KiwiSDR, OpenWebRX and WebSDR over the Internet), works out the mode by itself and shows its content.
 The user is an Italian radio amateur: always answer in Italian. Code comments and all documentation (this file, README, credits, release notes) are in English; file names and bench options too; only the engine's texts stay in Italian.
 Goal: **every mode that is recognised must also be decoded**, and the callsigns heard go into a list useful for logging.
 
@@ -31,12 +31,18 @@ Author: IU2VTP (written this way in the app, the README and the credits). Licenc
 - `ls` in the user's shell is an alias that adds quotes to names: use globs or `/bin/ls`.
 - `Station` is saved as JSON: new fields must be optional, or the user's list can no longer be read.
 - KiwiSDR: one connection per receiver, short ones, never work around the owners' limits.
-- **OpenWebRX** (`OpenWeb.swift`): never change band by yourself in tests if others are connected; it moves them too (a radio with one band is safe). Live test: `modebench --openweb URL [--khz N --mode NBFM] [--band NAME]`, list: `--weblist`. In FM `ModeDetector.fm` turns the 60 ms "Radar" into DMR.
+- **OpenWebRX** (`OpenWeb.swift`): never change band by yourself in tests if others are connected; it moves them too (a radio with one band is safe). Live test: `modebench --openweb URL [--khz N --mode NBFM] [--band NAME]`, list: `--weblist`. In FM it asks for `iq` (raw 48 kHz signal) when the receiver offers it: decoding is always ours, never the server's.
 - **WebSDR** (`PageRadio.swift`): its author forbids reusing or reverse engineering the audio code. Do not read `websdr-sound.js`, do not talk to the server directly: only the original page in a web view, whose Web Audio output is copied. Frequency through `?tune=` and the page's own box.
 - App test on any of them: test copy with `--photos FOLDER --net OpenWebRX|WebSDR|KiwiSDR --at URL [--khz N --mode M] [--then KHZ] [--when S]`.
 - Do not touch `/Applications/SDRosetta.app`, `/Applications/Mode Finder.app` or the app the user has open: install only after the user says yes.
 - Do not make things up: what is uncertain is shown as uncertain; with a CRC it is shown as certain. Better no text than false text.
 - Known weak points: Packet 300 with strong fading, SSTV Martin M1 at 0 dB.
+
+## VHF and UHF
+- Raw signal at 48 kHz → `ModeDetector.processRaw` → `ChannelReader` (`VhfData.swift`): `Discriminator.swift` (FM, sync search, codes), `DigitalVoice.swift` (DMR, C4FM, D-STAR, NXDN, P25, M17), POCSAG, AIS, RS41. Sound at 44.1 kHz or more from a card or a file goes there too (discriminator output). `Acars.swift` listens to the ordinary audio.
+- `Stick.swift`: RTL-SDR through `librtlsdr.dylib` (dlopen, built by `Libraries/radio.sh`) or `rtl_tcp`. The tuned channel sits a quarter of the rate above the centre. `WideUse.of(kHz)` decides what else is read from the whole band: `ModeS` (1090 MHz, 2.4 MHz wide), or `SensorReader` (the program rtl_433 fed through a pipe) and `LoraReader` (`Lora.swift`). They come back through `onCalls` → `detector.note`. **Never tried with a real stick plugged in.**
+- Bench: `--vhf` (generated signals), `--iq FILE…` (captures), `--iqnoise SECONDS`, `--wide aircraft|sensors|narrow|lora FILE…` (recordings of 8 bit pairs), `--wide lora` alone for sensitivity. `--rtltcp PORT [--air F] [--fm F] FILE.cu8…` pretends to be a stick on the network; then a test copy with `--photos FOLDER --net RTL-SDR --at 127.0.0.1:PORT --khz 433920 --mode NBFM --then 1090000`.
+- Never seen on a real signal: NXDN, P25, M17, RS41, Meshtastic, LoRa APRS. Missing: voice codecs (AMBE, IMBE), VDL2, FLEX, other weather balloons, DSC on channel 70.
 
 ## Parallel work
 Each session works in its own worktree, with small commits on its own branch, and neither merges nor touches `main`. Merging is done in the main session.

@@ -11,6 +11,14 @@ The Swift code was written for this project, but several parts came from studyin
 | Project | Authors | Licence | What comes from it |
 |---|---|---|---|
 | [codec2 1.3.0](https://github.com/drowe67/codec2) | David Rowe and contributors | LGPL 2.1 | FreeDV digital voice: bundled as a separate library |
+| [rtl-sdr](https://github.com/rtlsdrblog/rtl-sdr-blog) (RTL-SDR Blog version) | Steve Markgraf, Dimitri Stolnikov, RTL-SDR Blog and contributors | GPL 2 or later | driver of the RTL-SDR sticks: bundled as a separate library |
+| [libusb 1.0.27](https://github.com/libusb/libusb) | the libusb contributors | LGPL 2.1 or later | USB access, inside the library of the driver |
+| [rtl_433 25.02](https://github.com/merbanan/rtl_433) | Benjamin Larsson, Christian W. Zuckschwerdt and contributors | GPL 2 or later | sensors, remote controls and tyre pressure: bundled as a separate program |
+| [MMDVMHost](https://github.com/g4klx/MMDVMHost) | Jonathan Naylor G4KLX | GPL 2 or later | formats, codes and tables of DMR, D-STAR, System Fusion, NXDN and P25 |
+| [dsdcc](https://github.com/f4exb/dsdcc) | Edouard Griffiths F4EXB | GPL 3 | details of the digital voice frames |
+| [multimon-ng](https://github.com/EliasOenal/multimon-ng) | Elias Önal and contributors | GPL 2 or later | POCSAG format |
+| [RS](https://github.com/rs1729/RS) | Zilog80 | GPL | format of the RS41 weather balloons |
+| [gr-lora_sdr](https://github.com/tapparelj/gr-lora_sdr) | Joachim Tapparel, EPFL | GPL 3 | bit order, codes and whitening of LoRa |
 | [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT and contributors | GPL 3 | synchronisation patterns, codes and tables for WSPR, JT65, JT9, JT4, FST4, FST4W and Q65 |
 | [fldigi](https://github.com/w1hkj/fldigi) | Dave Freese W1HKJ and contributors | GPL 3 or later | MFSK, DominoEX and THOR alphabets; MT63 and Olivia (code by Pawel Jalocha SP9VRC); Throb, PSK with error correction, RSID, NAVTEX |
 | [dumphfdl](https://github.com/szpajder/dumphfdl) | Tomasz Lemiech | GPL 3 or later | HFDL frame format, known sequences, messages and station list |
@@ -18,11 +26,15 @@ The Swift code was written for this project, but several parts came from studyin
 | [JS8Core](https://github.com/JS8Call-improved/JS8Core) and [JS8Call](https://github.com/js8call/js8call) | Jordan Sherer and contributors | MIT; JS8Call GPL 3 | JS8 format, tables and vocabulary (from the MIT version) |
 | [hf](https://github.com/yarda/hf) | Thomas Sailer | GPL 2 or later | check of the PACTOR-1 Huffman table |
 
-Other sources and data consulted, without including their files: libacars (HFDL messages), Dire Wolf (Mic-E positions), slowrx and colaclanth/sstv (SSTV timings), openALE and gr-ale (ALE 2G), Rivet (HF Selcall), the KiwiSDR extensions by John Seamons ZL4VO/KF6VO (time codes, Selcall, frequencies), Sigidwiki, priyom.org, UDXF, HFLINK and Wikipedia.
+Other sources and data consulted, without including their files: libacars (HFDL messages), Dire Wolf (Mic-E positions), slowrx and colaclanth/sstv (SSTV timings), openALE and gr-ale (ALE 2G), Rivet (HF Selcall), the KiwiSDR extensions by John Seamons ZL4VO/KF6VO (time codes, Selcall, frequencies), Sigidwiki, priyom.org, UDXF, HFLINK and Wikipedia; mobilinkd's M17 demodulator and the M17 specification, acarsdec by Thierry Leconte (ACARS and its test recording), dump1090 by Salvatore Sanfilippo and *The 1090 MHz Riddle* by Junzi Sun (ADS-B), the Meshtastic documentation (packet format and the published key of its default channel). The tests use the public recordings of rtl_433_tests, which are not included.
 
-Known frequencies: broadcast, coast station and other schedules by [EiBi](http://www.eibispace.de/) (Eike Bierwirth, free to copy, distribute and use in other software); aeronautical beacons from [OurAirports](https://ourairports.com/data/) (public domain). Facts checked against ITU Radio Regulations Appendices 17 and 27, 47 CFR 87.263, BIPM, NOAA, DWD, IARU Region 1, William Hepburn's VOLMET and coast station lists, the Btown Monitoring Post list, dumphfdl and WSJT-X.
+Known frequencies: broadcast, coast station and other schedules by [EiBi](http://www.eibispace.de/) (Eike Bierwirth, free to copy, distribute and use in other software); aeronautical beacons from [OurAirports](https://ourairports.com/data/) (public domain). Facts checked against ITU Radio Regulations Appendices 17 and 27, 47 CFR 87.263, BIPM, NOAA, DWD, IARU Region 1, William Hepburn's VOLMET and coast station lists, the Btown Monitoring Post list, dumphfdl and WSJT-X, IARU Region 1 VHF and UHF band plans, and [SondeHub](https://sondehub.org) for the weather balloon sites.
 
 Internet receivers: the messages of OpenWebRX were learned from the source code of [OpenWebRX](https://github.com/jketterl/openwebrx) (Jakob Ketterl and contributors, AGPL 3) and [OpenWebRX+](https://github.com/luarvique/openwebrx) (Marat Fayzullin); none of it is included. The list of OpenWebRX and WebSDR receivers comes from [Receiverbook](https://www.receiverbook.de). [WebSDR](http://websdr.org) is by Pieter-Tjerk de Boer, PA3FWM: SDRosetta contains none of its code and shows the original page of each receiver.
+
+## RTL-SDR driver, libusb and rtl_433
+
+`Contents/Frameworks/librtlsdr.dylib` contains the RTL-SDR driver and libusb, `Contents/Helpers/rtl_433` is a program of its own that SDRosetta starts when needed. Both are built from the unmodified sources in `Libraries/` by `Libraries/radio.sh`, so you can replace them. rtl_433 also contains mongoose (Cesanta, GPL 2) and jsmn (Serge Zaitsev, MIT). The licences are in the app's `Contents/Resources` folder.
 
 ## codec2
 

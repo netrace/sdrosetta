@@ -3,7 +3,7 @@
 **The Rosetta Stone of radio signals.**
 
 A macOS app that listens to the radio, works out the transmission mode by itself and shows what is being sent.
-Audio comes from the sound card or from a receiver over the Internet: [KiwiSDR](http://kiwisdr.com), [OpenWebRX](https://www.openwebrx.de) (often VHF and UHF too) or [WebSDR](http://websdr.org). The interface is in Italian and English.
+The signal comes from the sound card, from an RTL-SDR stick, or from a receiver over the Internet: [KiwiSDR](http://kiwisdr.com), [OpenWebRX](https://www.openwebrx.de) (often VHF and UHF too) or [WebSDR](http://websdr.org). The interface is in Italian and English.
 
 ![The FT8 page: signals framed on the waterfall, messages in the middle, callsigns on the right](docs/messages.png)
 
@@ -43,9 +43,18 @@ UTC time    dB    Hz  Message
 ```
 
 ### Listen without a radio
-1. Choose **Internet radio (KiwiSDR, OpenWebRX, WebSDR)** as the input and pick a receiver.
+1. Choose **Internet radio or RTL-SDR stick** as the input and pick a receiver.
 2. Open **Known Frequencies…** and click an entry, for example a weather fax or an HFDL channel: frequency and mode are set for you.
 3. The contents appear on their own page: Messages, Texts, Voice, Aircraft or Images.
+
+### Use an RTL-SDR stick
+1. Plug it in, choose **Internet radio or RTL-SDR stick** as the input, open the receiver panel and pick **RTL-SDR**. A stick on another computer works too, through the address of its `rtl_tcp`.
+2. Type a frequency and choose NBFM. On 1090 MHz you see aircraft, around 433.92 and 868.3 MHz sensors and tyre pressure, on 869.525 MHz Meshtastic.
+
+The stick support was tested with a simulated stick on the network and with recordings made by real ones, not yet with a stick plugged into the Mac: if yours does not work, please open an issue.
+
+### Read digital voice from your own radio
+Use an output that gives the untouched FM signal (often called *discriminator* or *9600 baud data*) and an audio interface at 44.1 kHz or more. The normal loudspeaker output is not enough.
 
 ### Read a signal the program is not sure about
 1. Drag across the signal on the waterfall, or double-click it if it was already found.
@@ -68,6 +77,10 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 | Images | SSTV (Martin, Scottie, Robot, PD), weather fax |
 | Ships and aircraft | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
 | Utility and military | ALE 2G (calls and messages), HF Selcall, STANAG 4285 and MIL-STD-188-110A when not encrypted |
+| Digital voice (FM) | DMR, D-STAR, C4FM (System Fusion), NXDN, P25 and M17: callsigns or numbers, talk groups, repeater, text, position. The voice itself is not played: its codec is not included |
+| VHF and UHF data (FM or AM) | POCSAG pagers, AIS (ships), RS41 weather balloons, ACARS (aircraft messages), Packet and APRS |
+| Wide signals (stick only) | ADS-B (aircraft on 1090 MHz), LoRa: Meshtastic on its public channel, LoRa APRS, LoRaWAN |
+| Sensors, remote controls, tyre pressure | more than 200 models around 315, 433, 868 and 915 MHz, through rtl_433. Best with a stick; through OpenWebRX only the narrow ones |
 | Time and beacons | WWV and WWVH date and time (needs audio down to 100 Hz, or tuning 1 kHz lower), the IBP beacon chain, letter beacons, CHU (closed in June 2026: recordings only) |
 | Longwave | DCF77, MSF, TDF, WWVB, JJY, RBU and BPC time codes; EFR grid telecontrol (129.1, 135.6 and 139 kHz); NDB beacons; DGPS corrections; 85 Hz RTTY (DDH47) |
 | Voice | SSB transcription, with the callsigns heard; FreeDV 1600, 700D and 700E digital voice: listening, transcription and transmitted callsign. Transcription requires macOS 26 |
@@ -86,7 +99,7 @@ Other modes are only identified:
 - List of callsigns heard, useful for logging, with export.
 - Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through an Internet receiver is never reported.
 - **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). With one click it downloads the new version, checks the author's signature, installs it and restarts.
-- Nearly 11,000 known frequencies from longwave to 30 MHz, searchable by name, country or number: air routes, VOLMET, HFDL and airlines, coast stations and ship channels, weather fax, time signals, amateur and CB channels, military, number stations, broadcasters with their hours, and aeronautical beacons all over the world.
+- More than 11,000 known frequencies from longwave to 1.7 GHz, searchable by name, country or number: air routes, VOLMET, HFDL and airlines, coast stations and ship channels, weather fax, time signals, amateur and CB channels, military, number stations, broadcasters with their hours, aeronautical beacons all over the world, amateur repeaters, PMR446, marine VHF, weather balloons, sensors and aircraft.
 - Recording of an unrecognised signal, including the previous 30 seconds.
 
 ## Installing
@@ -122,7 +135,7 @@ The result is `SDRosetta.app` in this folder.
 - **OpenWebRX**: the owner prepares some bands and one at a time is on the air for each radio. Changing it changes it for everybody listening to that radio, so SDRosetta does it only when you ask, and tells how many others are connected.
 - **WebSDR**: SDRosetta opens the receiver's original page in a window and listens to the sound it plays, like a virtual audio cable. Leave that window open. You can tune from SDRosetta or on the page.
 - The list comes from [Receiverbook](https://www.receiverbook.de); with your locator in the settings the nearest come first.
-- On VHF and UHF, APRS (1200 baud) is read and DMR is recognised but not decoded. The other modes are the same as on HF.
+- On VHF and UHF in FM, SDRosetta asks for the raw signal and decodes it by itself: about half of the receivers offer it. With the others only the audio arrives, and digital voice cannot be read.
 
 ## KiwiSDR
 
@@ -132,4 +145,4 @@ The receivers belong to volunteers who make them available to everyone: one conn
 
 SDRosetta is by **IU2VTP**, © 2026.
 
-It is free software under the [GNU GPL version 3 or later](LICENSE), with no warranty. It uses the codec2 library (LGPL 2.1) and owes a lot to other projects, including WSJT-X, fldigi and dumphfdl: authors and licences are in [CREDITS.md](CREDITS.md).
+It is free software under the [GNU GPL version 3 or later](LICENSE), with no warranty. It includes the codec2 and libusb libraries (LGPL 2.1), the RTL-SDR driver and rtl_433 (GPL 2 or later), and owes a lot to other projects, including WSJT-X, fldigi and dumphfdl: authors and licences are in [CREDITS.md](CREDITS.md).
