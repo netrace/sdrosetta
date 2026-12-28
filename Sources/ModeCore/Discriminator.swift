@@ -53,10 +53,10 @@ final class SyncFinder {
     struct Hit { let word: Int, at: Int, score: Float, gain: Float, shift: Float }                // `at`: absolute sample of the first symbol
     let sps: Double, words: [Word]
     private(set) var wave: [Float] = [], base = 0
-    private var next = 0, best: [Hit?], waiting: [Hit] = []
+    private var next: [Int], best: [Hit?], waiting: [Hit] = []
     private let flat: [(t: [Float], norm: Float, sum: Float)], off: [[Int]]
     init(sps: Double, words: [Word]) {
-        self.sps = sps; self.words = words; best = words.map { _ in nil }
+        self.sps = sps; self.words = words; best = words.map { _ in nil }; next = words.map { _ in 0 }
         flat = words.map { w in let m = w.levels.reduce(0, +) / Float(w.levels.count), t = w.levels.map { $0 - m }; return (t, t.map { $0 * $0 }.reduce(0, +).squareRoot(), m) }
         off = words.map { w in w.levels.indices.map { Int((Double($0) * sps).rounded()) } }
     }
@@ -73,7 +73,7 @@ final class SyncFinder {
         wave.withUnsafeBufferPointer { w in
             for k in words.indices {
                 let (t, norm, mean) = flat[k], o = off[k], n = t.count, stop = end - o[n - 1] - 1
-                var p = next; let hold = Int(sps)
+                var p = next[k]; let hold = Int(sps)
                 while p < stop {
                     var s: Float = 0, ss: Float = 0, c: Float = 0; let z = p - base
                     for j in 0..<n { let v = w[z + o[j]]; s += v; ss += v * v; c += v * t[j] }
@@ -84,12 +84,12 @@ final class SyncFinder {
                     } else if let b = best[k], p - b.at > hold { waiting.append(b); best[k] = nil }
                     p += 1
                 }
+                next[k] = p
             }
         }
-        next = max(next, end - (off.map { $0.last! }.max() ?? 0) - 1)
         waiting.sort { $0.at < $1.at }
         while let i = waiting.firstIndex(where: { $0.at + Int(Double(words[$0.word].after) * sps) + 4 < end }) { let h = waiting.remove(at: i); if h.at - before >= base || base == 0 { found(h) } }
-        let oldest = min(next, waiting.map(\.at).min() ?? next, best.compactMap { $0?.at }.min() ?? next) - before
+        let first = next.min() ?? end, oldest = min(first, waiting.map(\.at).min() ?? first, best.compactMap { $0?.at }.min() ?? first) - before
         if oldest - base > 48000 { wave.removeFirst(oldest - base); base = oldest }
     }
 }

@@ -131,6 +131,7 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
     q.sync { k.stop() }; Thread.sleep(forTimeInterval: 0.5); exit(0)
 }
 if let n = opt("--iqnoise").flatMap(Double.init) { iqNoise(n); exit(0) }      // false alarms of the readers of raw signals, in seconds of noise
+if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals
 if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
 if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency
     let q = DispatchQueue(label: "open"), k = OpenWebSource(queue: q); var t = KiwiTune(), d: ModeDetector?, all: [Float] = [], last = OpenBand(); let t0 = Date()

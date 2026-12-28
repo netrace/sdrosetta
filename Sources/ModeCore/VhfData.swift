@@ -50,10 +50,11 @@ final class Pocsag {
     }
     private func close(_ baud: Int) {
         guard let p = open.removeValue(forKey: baud), p.bad * 40 <= max(20, p.bits.count) else { return }
-        let a = Self.letters(p.bits), d = Self.digits(p.bits), odd = a.filter { $0 == "\u{FFFD}" }.count
+        var a = Self.letters(p.bits); let d = Self.digits(p.bits), odd = a.filter { $0 == "\u{FFFD}" }.count
+        if p.address == 4520, p.kind == 3, a.count > 2 { a = String(decoding: a.utf8.dropFirst(2).map { $0 > 32 && $0 < 127 ? $0 - 1 : 32 }, as: UTF8.self) }      // Skyper news: a number, then letters moved by one
         let numeric = d.allSatisfy { $0.isNumber || " -".contains($0) } && (p.kind == 0 || odd > 0), text = p.bits.isEmpty ? "" : numeric || odd * 8 > a.count ? d : a
         serial += 1
-        out.emit?(DigitalCall(mode: "POCSAG", key: "pocsag\(serial)", to: "\(p.address)", text: "\(p.address)\(["A", "B", "C", "D"][p.kind])" + (text.isEmpty ? " · solo avviso" : " · " + text), detail: "\(baud) bit/s" + (p.bad > 0 ? " · incompleto" : ""), done: true))
+        out.emit?(DigitalCall(mode: "POCSAG", key: "pocsag\(serial)", to: "\(p.address)", text: "\(p.address)\(["A", "B", "C", "D"][p.kind])" + (text.isEmpty ? " · solo avviso" : " · " + text.split(separator: " ").joined(separator: " ")), detail: "\(baud) bit/s" + (p.bad > 0 ? " · incompleto" : ""), done: true))
     }
 }
 
