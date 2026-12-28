@@ -8,12 +8,15 @@ public enum KiwiMode: String, CaseIterable, Codable, Sendable, Identifiable {
 /// Where and how to listen.
 public struct KiwiTune: Codable, Equatable, Sendable {
     /// The program running on the receiver. KiwiSDR stops at 32 MHz, the others do not.
-    public enum Kind: String, CaseIterable, Codable, Sendable, Identifiable { case kiwi = "KiwiSDR", open = "OpenWebRX", web = "WebSDR"; public var id: String { rawValue } }
+    public enum Kind: String, CaseIterable, Codable, Sendable, Identifiable { case kiwi = "KiwiSDR", open = "OpenWebRX", web = "WebSDR", stick = "RTL-SDR"; public var id: String { rawValue } }
     /// Missing in choices saved before version 2.7.
     private var sort: Kind?
     public var kind: Kind { get { sort ?? .kiwi } set { sort = newValue == .kiwi ? nil : newValue } }
-    public var base: URL? { kind == .kiwi ? KiwiSource.base(url) : OpenWebSource.base(url) }
-    public var limits: ClosedRange<Double> { kind == .kiwi ? 10...32000 : 5...12_000_000 }
+    public var base: URL? { kind == .kiwi ? KiwiSource.base(url) : kind == .stick ? URL(string: url == "usb" ? "usb:" : "rtl_tcp://" + url.replacingOccurrences(of: "rtl_tcp://", with: "")) : OpenWebSource.base(url) }
+    public var limits: ClosedRange<Double> { kind == .kiwi ? 10...32000 : kind == .stick ? 500...1_766_000 : 5...12_000_000 }
+    /// Sticks only: gain in dB (nil: automatic) and error of the crystal in parts per million.
+    public var gain: Double?, error: Int?
+    public var ppm: Int { get { error ?? 0 } set { error = newValue == 0 ? nil : newValue } }
     public var url = "", name = "", kHz = 14074.0, mode = KiwiMode.usb, lo = 200.0, hi = 3200.0
     public init() {}
     /// Tone produced in CW by a signal exactly on the chosen frequency.

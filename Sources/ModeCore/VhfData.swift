@@ -157,6 +157,7 @@ public final class ChannelReader {
         for o in [pager.out, ais.out, sonde.out] { o.emit = { [weak self] in self?.got($0) }; o.beat = { [weak self] in self?.beats.insert($0) } }
     }
     private func got(_ c: DigitalCall) { onCall?(c); calls.append(c); if calls.count > 500 { calls.removeFirst(100) } }
+    func note(_ c: DigitalCall) { beats.insert(c.mode); got(c) }
     /// Modes heard and messages read since the last time. A call that goes on keeps its `id`.
     func take(now: Double) -> (modes: Set<String>, reads: [Reading]) {
         defer { calls = []; beats = [] }

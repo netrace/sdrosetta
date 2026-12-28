@@ -88,6 +88,8 @@ public final class ModeDetector {
     /// Digital voice, pagers, ships and balloons: they need the raw signal, or audio at 44 kHz or more straight from an FM discriminator.
     private let channel = ChannelReader(); private var raw = false, stretch: Stretch?
     public init(sampleRate: Double) { resampler = Resampler(inRate: sampleRate); if sampleRate >= 44000 { stretch = Stretch(from: sampleRate) } }
+    /// Read elsewhere on the whole band (aircraft, sensors): listed with the rest.
+    public func note(_ c: [DigitalCall]) { c.forEach(channel.note) }
     /// Raw signal at 48 kHz of the same channel whose audio goes to `process`.
     public func processRaw(_ i: [Float], _ q: [Float]) { raw = true; channel.push(i, q) }
 

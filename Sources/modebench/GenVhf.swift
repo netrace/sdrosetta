@@ -11,7 +11,8 @@ func loadIq(_ p: String) -> ([Float], [Float]) {
 }
 func iqFiles() {
     for f in args.dropFirst().filter({ $0.contains(".s16") || $0.contains(".adpcm") }) {
-        let (i, q) = loadIq(f), t0 = Date(), dv = ChannelReader(); var at = 0
+        let (i, q) = loadIq(f), t0 = Date(), dv = ChannelReader(), ism = args.contains("--sensors") ? SensorReader(rate: 48000, wide: true) : nil; var at = 0
+        ism?.onCall = { print("   ", $0.mode, $0.text) }; ism?.push(i, q); ism?.finish()
         print("==", (f as NSString).lastPathComponent, i.count / 48000, "s")
         dv.onCall = { c in print(String(format: "%6.2f  ", Double(at) / 48000), c.mode, c.done ? "■" : "▶", c.text, c.detail) }
         while at < i.count { let e = min(i.count, at + 4800); dv.push(Array(i[at..<e]), Array(q[at..<e])); at = e }

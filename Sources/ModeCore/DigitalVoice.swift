@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a digital voice system says about a call. The same `key` returns with more details until `done`.
-struct DigitalCall: Equatable {
+public struct DigitalCall: Equatable, Sendable {
     var mode: String, key: String, from: String? = nil, to: String? = nil, text: String, detail = "", done = false
     var name: String? = nil           // what the station says of itself, beside the number
     /// Callsign, only if it looks like one: DMR, NXDN and P25 transmit numbers.

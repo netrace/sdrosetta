@@ -1,0 +1,197 @@
+import Foundation
+import Accelerate
+import Network
+
+/// From the fast stream of a stick (8 bit pairs) to one channel at 48 kHz. The channel sits a quarter of the rate above the tuned centre, away from the spike in the middle.
+struct Tuner {
+    let factor: Int; private let taps: [Float]; private var i: [Float] = [], q: [Float] = [], turn = 0
+    init(rate: Double) { factor = Int((rate / 48000).rounded()); taps = Fir.low(20000, rate: rate, taps: factor * 8 + 1) }
+    mutating func push(_ d: [UInt8]) -> ([Float], [Float]) {
+        let n = d.count / 2, a = i.count; i += [Float](repeating: 0, count: n); q += [Float](repeating: 0, count: n)
+        d.withUnsafeBufferPointer { s in i.withUnsafeMutableBufferPointer { x in q.withUnsafeMutableBufferPointer { y in
+            for k in 0..<n {
+                let u = Float(s[2 * k]) - 127.4, v = Float(s[2 * k + 1]) - 127.4
+                switch (turn + k) & 3 { case 0: x[a + k] = u; y[a + k] = v; case 1: x[a + k] = v; y[a + k] = -u; case 2: x[a + k] = -u; y[a + k] = -v; default: x[a + k] = -v; y[a + k] = u }
+            }
+        } } }
+        turn = (turn + n) & 3
+        let m = (i.count - taps.count) / factor + 1; guard i.count >= taps.count else { return ([], []) }
+        var oi = [Float](repeating: 0, count: m), oq = oi
+        vDSP_desamp(i, factor, taps, &oi, vDSP_Length(m), vDSP_Length(taps.count)); vDSP_desamp(q, factor, taps, &oq, vDSP_Length(m), vDSP_Length(taps.count))
+        i.removeFirst(m * factor); q.removeFirst(m * factor); return (oi, oq)
+    }
+}
+
+/// Audio of a channel at 48 kHz in the modes that are not FM.
+final class RawEar {
+    private let mode: KiwiMode, cos1: [Float], sin1: [Float], a: Fir, b: Fir; private var at = 0, level: Float = 0, dc: Float = 0
+    init(_ t: KiwiTune) {
+        mode = t.mode
+        let (lo, hi) = t.mode == .cw ? (KiwiTune.cwTone - 400, KiwiTune.cwTone + 400) : t.mode == .am ? (-t.hi, t.hi) : t.mode == .lsb ? (-t.hi, -t.lo) : (t.lo, t.hi)
+        let c = (lo + hi) / 2, f = Fir.low((hi - lo) / 2, rate: 48000, taps: 401); a = Fir(f); b = Fir(f)
+        cos1 = (0..<48000).map { Float(cos(2 * .pi * c.rounded() * Double($0) / 48000)) }; sin1 = (0..<48000).map { Float(sin(2 * .pi * c.rounded() * Double($0) / 48000)) }
+    }
+    func push(_ i: [Float], _ q: [Float]) -> [Float] {
+        let n = i.count; var x = i, y = q
+        for k in 0..<n { let p = (at + k) % 48000; x[k] = i[k] * cos1[p] + q[k] * sin1[p]; y[k] = q[k] * cos1[p] - i[k] * sin1[p] }
+        x = a.push(x); y = b.push(y)
+        for k in 0..<n {
+            let p = (at + k) % 48000; var v = mode == .am ? (x[k] * x[k] + y[k] * y[k]).squareRoot() : x[k] * cos1[p] - y[k] * sin1[p]
+            if mode == .am { dc += (v - dc) * 0.0005; v -= dc }
+            let m = abs(v); level += (m - level) * (m > level ? 0.01 : 0.00002); x[k] = max(-1, min(1, v / max(level, 1e-3) * 0.2))
+        }
+        at = (at + n) % 48000; return x
+    }
+}
+
+/// What has to be done with the whole band around some frequencies.
+public enum WideUse: Equatable, Sendable {
+    case none, aircraft, sensors
+    public static func of(_ kHz: Double) -> WideUse {
+        switch kHz { case 1_088_900...1_091_100: .aircraft; case 314_000...316_000, 433_050...434_790, 863_000...870_000, 902_000...928_000: .sensors; default: .none }
+    }
+    public var rate: Double { self == .aircraft ? 2_400_000 : 960_000 }
+}
+
+/// An RTL-SDR stick: plugged into the Mac, or on the network through the program `rtl_tcp`.
+public final class StickSource: NetRadio {
+    public var onSamples: (([Float], Double) -> Void)?, onState: ((KiwiSource.State) -> Void)?, onRaw: (([Float], [Float]) -> Void)?
+    /// Aircraft and sensors, read from the whole band.
+    public var onCalls: (([DigitalCall]) -> Void)?
+    public private(set) var smeter = -127.0
+    private let queue: DispatchQueue
+    private var tune = KiwiTune(), use = WideUse.none, tuner = Tuner(rate: 960_000), ear = FmEar(), raw: RawEar?, gen = 0
+    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, odd: UInt8?
+    private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
+    public init(queue: DispatchQueue) { self.queue = queue }
+
+    /// Names of the sticks plugged in now.
+    public static func attached() -> [String] { UsbStick.list() }
+    public func start(_ t: KiwiTune) {
+        stop(); tune = t; state = .connecting; gen += 1; let g = gen
+        let data = { [weak self] (d: [UInt8]) in guard let self, g == self.gen else { return }; self.got(d) }
+        if t.url == "usb" || t.url.isEmpty {
+            // opening the stick takes up to a second: not on the audio queue
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { return }
+                let r = UsbStick.open(queue: queue, data: data) { [weak self] in guard let self, g == self.gen else { return }; self.stop(); self.state = .failed("La chiavetta non risponde più: staccala e riattaccala") }
+                queue.async {
+                    guard g == self.gen else { if case .success(let u) = r { u.close() }; return }
+                    switch r { case .success(let u): self.usb = u; self.apply(); case .failure(let e): self.stop(); self.state = .failed(e.text) }
+                }
+            }
+            return
+        }
+        let p = t.url.replacingOccurrences(of: "rtl_tcp://", with: "").split(separator: ":"); guard let h = p.first, let port = NWEndpoint.Port(p.count > 1 ? String(p[1]) : "1234") else { state = .failed("Indirizzo del ricevitore non valido"); return }
+        let c = NWConnection(host: .init(String(h)), port: port, using: .tcp); net = c; head = false; odd = nil
+        c.stateUpdateHandler = { [weak self] s in
+            guard let self, g == gen else { return }
+            switch s { case .ready: apply(); read(c, g, data); case .failed, .waiting: stop(); state = .failed("rtl_tcp non raggiungibile a questo indirizzo"); default: break }
+        }
+        c.start(queue: queue)
+        let k = DispatchSource.makeTimerSource(queue: queue); k.schedule(deadline: .now() + 5, repeating: 5); last = .now()
+        k.setEventHandler { [weak self] in guard let self else { return }; if DispatchTime.now().uptimeNanoseconds - last.uptimeNanoseconds > 8_000_000_000 { stop(); state = .failed("rtl_tcp non manda più dati") } }
+        k.resume(); timer = k
+    }
+    private func read(_ c: NWConnection, _ g: Int, _ data: @escaping ([UInt8]) -> Void) {
+        c.receive(minimumIncompleteLength: head ? 16384 : 12, maximumLength: head ? 262_144 : 12) { [weak self] d, _, end, e in
+            guard let self, g == gen else { return }
+            if let d {
+                if head { var b = [UInt8](d); if let o = odd { b.insert(o, at: 0); odd = nil }; if b.count & 1 == 1 { odd = b.removeLast() }; data(b) }
+                else if d.prefix(4) == Data("RTL0".utf8) { head = true } else { stop(); state = .failed("A questo indirizzo non risponde rtl_tcp"); return }
+            }
+            if end || e != nil { stop(); state = .failed("rtl_tcp ha chiuso il collegamento"); return }
+            read(c, g, data)
+        }
+    }
+    public func stop() {
+        gen += 1; let u = usb; usb = nil; if let u { DispatchQueue.global().async { u.close() } }
+        net?.cancel(); net = nil; timer?.cancel(); timer = nil; planes = nil; sensors?.close(); sensors = nil; use = .none; smeter = -127; state = .off
+    }
+    public func retune(_ t: KiwiTune) { tune = t; if usb != nil || net != nil { apply() } }
+
+    private func apply() {
+        let u = WideUse.of(tune.kHz), rate = u.rate, hz = tune.kHz * 1000 - (tune.mode == .cw ? KiwiTune.cwTone : 0), centre = max(0, hz - rate / 4)
+        if u != use || state != .on {
+            use = u; tuner = Tuner(rate: rate); planes = u == .aircraft ? ModeS() : nil; sensors?.close(); sensors = nil
+            if u == .sensors { sensors = SensorReader(rate: rate); let g = gen; sensors?.onCall = { [weak self] c in guard let self else { return }; queue.async { if g == self.gen { self.onCalls?([c]) } } } }
+        }
+        raw = tune.mode == .fm ? nil : RawEar(tune); ear = FmEar()
+        usb?.set(rate: rate, centre: centre, gain: tune.gain, ppm: tune.ppm)
+        if net != nil {
+            command(2, UInt32(rate)); command(5, UInt32(bitPattern: Int32(tune.ppm))); command(9, centre < 24e6 ? 2 : 0); command(1, UInt32(centre))
+            command(3, tune.gain == nil ? 0 : 1); if let g = tune.gain { command(4, UInt32(g * 10)) }
+        }
+    }
+    private func command(_ c: UInt8, _ v: UInt32) { net?.send(content: Data([c, UInt8(v >> 24), UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)]), completion: .idempotent) }
+    private func got(_ d: [UInt8]) {
+        last = .now(); state = .on
+        if let c = planes?.push(d), !c.isEmpty { onCalls?(c) }
+        sensors?.push(d, turned: true)
+        let (i, q) = tuner.push(d); guard !i.isEmpty else { return }
+        var p: Float = 0, r: Float = 0; vDSP_measqv(i, 1, &p, vDSP_Length(i.count)); vDSP_measqv(q, 1, &r, vDSP_Length(q.count))
+        smeter = 10 * log10(Double(p + r) / 32768 + 1e-9)
+        let x = i.map { $0 / 128 }, y = q.map { $0 / 128 }
+        if let raw { onSamples?(raw.push(x, y), 48000) } else { onRaw?(x, y); onSamples?(ear.push(x, y), 48000) }
+    }
+}
+
+/// The driver library, opened only when a stick is asked for.
+final class UsbStick {
+    struct Trouble: Error { let text: String }
+    typealias P = OpaquePointer
+    private static let lib: UnsafeMutableRawPointer? = Helper.path("librtlsdr.dylib", framework: true).flatMap { dlopen($0, RTLD_NOW) }
+    private static func f<T>(_ n: String, _ t: T.Type) -> T? { lib.flatMap { dlsym($0, "rtlsdr_" + n) }.map { unsafeBitCast($0, to: t) } }
+    private typealias Set1 = @convention(c) (P, Int32) -> Int32; private typealias SetU = @convention(c) (P, UInt32) -> Int32
+    private typealias Got = @convention(c) (UnsafeMutablePointer<UInt8>?, UInt32, UnsafeMutableRawPointer?) -> Void
+    static func list() -> [String] {
+        guard let n = f("get_device_count", (@convention(c) () -> UInt32).self), let name = f("get_device_name", (@convention(c) (UInt32) -> UnsafePointer<CChar>?).self) else { return [] }
+        return (0..<n()).compactMap { name($0).map { String(cString: $0) } }
+    }
+    private let dev: P, queue: DispatchQueue, data: ([UInt8]) -> Void, lost: () -> Void; private var closing = false, direct = false; private let done = DispatchSemaphore(value: 0)
+    private init(_ d: P, _ q: DispatchQueue, _ g: @escaping ([UInt8]) -> Void, _ l: @escaping () -> Void) { dev = d; queue = q; data = g; lost = l }
+    static func open(queue: DispatchQueue, data: @escaping ([UInt8]) -> Void, lost: @escaping () -> Void) -> Result<UsbStick, Trouble> {
+        guard lib != nil, let o = f("open", (@convention(c) (UnsafeMutablePointer<P?>, UInt32) -> Int32).self) else { return .failure(Trouble(text: "Manca il componente per le chiavette RTL-SDR")) }
+        guard !list().isEmpty else { return .failure(Trouble(text: "Nessuna chiavetta RTL-SDR collegata")) }
+        var d: P?; guard o(&d, 0) == 0, let d else { return .failure(Trouble(text: "La chiavetta è occupata da un altro programma")) }
+        // the Blog V4 converts short waves by itself, the others receive them only straight into the converter
+        let u = UsbStick(d, queue, data, lost)
+        let model = f("check_dongle_model", (@convention(c) (UnsafeMutableRawPointer, UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32).self)
+        u.direct = (model?(UnsafeMutableRawPointer(d), "RTLSDRBlog", "Blog V4") ?? 0) == 0
+        return .success(u)
+    }
+    private var running = false
+    func set(rate: Double, centre: Double, gain: Double?, ppm: Int) {
+        let i = { (n: String, v: Int32) in _ = Self.f(n, Set1.self)?(self.dev, v) }, u = { (n: String, v: Double) in _ = Self.f(n, SetU.self)?(self.dev, UInt32(v)) }
+        u("set_sample_rate", rate); if ppm != 0 { i("set_freq_correction", Int32(ppm)) }
+        if direct { i("set_direct_sampling", centre < 24e6 ? 2 : 0) }
+        i("set_tuner_gain_mode", gain == nil ? 0 : 1); if let gain { i("set_tuner_gain", Int32(gain * 10)) }
+        u("set_center_freq", centre)
+        guard !running else { return }; running = true
+        _ = Self.f("reset_buffer", (@convention(c) (P) -> Int32).self)?(dev)
+        let me = Unmanaged.passRetained(self)
+        Thread { [self] in
+            let cb: Got = { p, n, c in
+                guard let p, let c, n > 1 else { return }
+                let s = Unmanaged<UsbStick>.fromOpaque(c).takeUnretainedValue(), b = Array(UnsafeBufferPointer(start: p, count: Int(n) & ~1)); if !s.closing { s.queue.async { s.data(b) } }
+            }
+            _ = Self.f("read_async", (@convention(c) (P, Got, UnsafeMutableRawPointer?, UInt32, UInt32) -> Int32).self)?(dev, cb, me.toOpaque(), 12, 65536)
+            done.signal(); if !closing { queue.async { self.lost() } }; me.release()
+        }.start()
+    }
+    /// Waits for the reading to end: closing earlier would crash the driver.
+    func close() {
+        guard !closing else { return }; closing = true
+        if running { _ = Self.f("cancel_async", (@convention(c) (P) -> Int32).self)?(dev); _ = done.wait(timeout: .now() + 3) }
+        _ = Self.f("close", (@convention(c) (P) -> Int32).self)?(dev)
+    }
+}
+
+/// Files shipped beside the app: in the bench they are in the build folder.
+enum Helper {
+    static func path(_ n: String, framework: Bool) -> String? {
+        let app = Bundle.main.bundlePath.hasSuffix(".app"), root = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
+        let all = app ? [framework ? Bundle.main.privateFrameworksPath.map { $0 + "/" + n } : Bundle.main.bundlePath + "/Contents/Helpers/" + n] : [root + "/../../" + n, root + "/../" + n, FileManager.default.currentDirectoryPath + "/.build/" + n]
+        return all.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0) }
+    }
+}
