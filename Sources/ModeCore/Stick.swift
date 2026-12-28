@@ -61,7 +61,7 @@ public final class StickSource: NetRadio {
     public private(set) var smeter = -127.0
     private let queue: DispatchQueue
     private var tune = KiwiTune(), use = WideUse.none, tuner = Tuner(rate: 960_000), ear = FmEar(), raw: RawEar?, gen = 0
-    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, odd: UInt8?
+    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, chirps: LoraReader?, odd: UInt8?
     private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
     public init(queue: DispatchQueue) { self.queue = queue }
 
@@ -106,16 +106,17 @@ public final class StickSource: NetRadio {
     }
     public func stop() {
         gen += 1; let u = usb; usb = nil; if let u { DispatchQueue.global().async { u.close() } }
-        net?.cancel(); net = nil; timer?.cancel(); timer = nil; planes = nil; sensors?.close(); sensors = nil; use = .none; smeter = -127; state = .off
+        net?.cancel(); net = nil; timer?.cancel(); timer = nil; planes = nil; sensors?.close(); sensors = nil; chirps = nil; use = .none; smeter = -127; state = .off
     }
     public func retune(_ t: KiwiTune) { tune = t; if usb != nil || net != nil { apply() } }
 
     private func apply() {
         let u = WideUse.of(tune.kHz), rate = u.rate, hz = tune.kHz * 1000 - (tune.mode == .cw ? KiwiTune.cwTone : 0), centre = max(0, hz - rate / 4)
         if u != use || state != .on {
-            use = u; tuner = Tuner(rate: rate); planes = u == .aircraft ? ModeS() : nil; sensors?.close(); sensors = nil
+            use = u; tuner = Tuner(rate: rate); planes = u == .aircraft ? ModeS() : nil; sensors?.close(); sensors = nil; chirps = nil
             if u == .sensors { sensors = SensorReader(rate: rate); let g = gen; sensors?.onCall = { [weak self] c in guard let self else { return }; queue.async { if g == self.gen { self.onCalls?([c]) } } } }
         }
+        if u == .sensors { let l = LoraReader(rate: rate, kHz: tune.kHz), g = gen; l.onCall = { [weak self] c in guard let self else { return }; queue.async { if g == self.gen { self.onCalls?([c]) } } }; chirps = l }
         raw = tune.mode == .fm ? nil : RawEar(tune); ear = FmEar()
         usb?.set(rate: rate, centre: centre, gain: tune.gain, ppm: tune.ppm)
         if net != nil {
@@ -127,7 +128,7 @@ public final class StickSource: NetRadio {
     private func got(_ d: [UInt8]) {
         last = .now(); state = .on
         if let c = planes?.push(d), !c.isEmpty { onCalls?(c) }
-        sensors?.push(d, turned: true)
+        sensors?.push(d, turned: true); chirps?.push(d, turned: true)
         let (i, q) = tuner.push(d); guard !i.isEmpty else { return }
         var p: Float = 0, r: Float = 0; vDSP_measqv(i, 1, &p, vDSP_Length(i.count)); vDSP_measqv(q, 1, &r, vDSP_Length(q.count))
         smeter = 10 * log10(Double(p + r) / 32768 + 1e-9)

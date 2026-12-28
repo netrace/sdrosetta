@@ -8,7 +8,9 @@ struct FtRow: Identifiable {
     var power: Int?, dt = 0.0            // WSPR only: declared power, early or late relative to the slot
     var cq: Bool { text.hasPrefix("CQ") || (mode.hasPrefix("JS8") && text.contains(": CQ")) }
     /// Modes in which the text is a sentence from the engine, to be translated.
-    static let written: Set<String> = ["Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41"]
+    static let written: Set<String> = ["Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"]
+    /// Sentence of the engine: these modes join several pieces, each translated by itself.
+    var said: String { !Self.written.contains(mode) ? text : ["Selcall HF", "IBP"].contains(mode) ? core(text) : text.components(separatedBy: " · ").map(core).joined(separator: " · ") }
     /// The text contains the user's callsign.
     func calls(_ me: String?) -> Bool { me.map { m in text.split(whereSeparator: { $0 == " " || $0 == "<" || $0 == ">" }).contains { $0 == m } } ?? false }
 }
@@ -34,7 +36,7 @@ final class FtBook: ObservableObject {
         let w = find.uppercased().split(separator: " ")
         return rows.filter { r in (!onlyCQ || r.cq) && w.allSatisfy { r.text.uppercased().contains($0) } }
     }
-    var modes: String { var m: [String] = []; for r in rows.suffix(200) where !m.contains(r.mode) { m.append(r.mode) }; return m.sorted().joined(separator: ", ") }
+    var modes: String { var m: [String] = []; for r in rows.suffix(200) where !m.contains(r.mode) { m.append(r.mode) }; return m.map(core).sorted().joined(separator: ", ") }
     static func line(_ r: FtRow) -> String { "\(r.when)  \(r.snr.map { String(format: "%+3d", $0) } ?? "   ")  \(r.freq == 0 ? "    " : String(format: "%4.0f", r.freq))  \(r.text)" }
     var text: String { shown.map(Self.line).joined(separator: "\n") }
 }
@@ -70,7 +72,7 @@ struct FtPanel: View {
         let me = r.calls(prefs.goodCall), land = r.from.flatMap(SpokenCalls.country).map(core)
         return HStack(spacing: 0) {
             Group { cells(r.when, r.snr.map { String(format: "%+d", $0) } ?? "", r.freq == 0 ? "" : String(format: "%.0f", r.freq)) }.foregroundStyle(.secondary)
-            Text(FtRow.written.contains(r.mode) ? core(r.text) : r.text).foregroundStyle(r.cq ? Color.good : r.checked ? .primary : .secondary).fontWeight(r.cq || me ? .semibold : .regular).lineLimit(1).textSelection(.enabled)
+            Text(r.said).foregroundStyle(r.cq ? Color.good : r.checked ? .primary : .secondary).fontWeight(r.cq || me ? .semibold : .regular).lineLimit(1).textSelection(.enabled)
             if !r.checked { Text(tr(.uncertain)).font(.caption).foregroundStyle(Color.warn).padding(.leading, 8) }
             Spacer(minLength: 8)
             if let l = land { Text(l).font(.caption).foregroundStyle(.secondary).lineLimit(1) }

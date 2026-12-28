@@ -44,6 +44,7 @@ final class KiwiModel: ObservableObject {
     @Published var kind: KiwiTune.Kind { didSet { if kind != oldValue { listError = nil; load() } } }      // list on show
     @Published private(set) var web: [WebServer] = []
     @Published var band: OpenBand?                          // what the connected OpenWebRX is receiving
+    @Published private(set) var sticks: [String] = []       // RTL-SDR sticks plugged in now
     var fresh = false                                       // receiver just chosen: it may start on its own frequency
     var changed: ((KiwiTune, KiwiTune) -> Void)?, pickBand: ((String) -> Void)?
     private var pending: DispatchWorkItem?, sent: KiwiTune
@@ -82,6 +83,7 @@ final class KiwiModel: ObservableObject {
     }
     /// An address typed by hand in the search box.
     var typed: String? {
+        if kind == .stick { let w = search.trimmingCharacters(in: .whitespaces); return w.contains(".") || w.contains(":") ? w : nil }
         guard search.contains("."), !search.contains(" "), search.contains(":") || search.contains("/") || (kind == .kiwi ? found.isEmpty : foundWeb.isEmpty) else { return nil }
         var t = KiwiTune(); t.kind = kind; t.url = search; return t.base?.absoluteString
     }
@@ -93,6 +95,7 @@ final class KiwiModel: ObservableObject {
 
     func load(force: Bool = false) {
         check()
+        if kind == .stick { DispatchQueue.global().async { let l = StickSource.attached(); DispatchQueue.main.async { self.sticks = l } }; return }
         guard !loading, force || (kind == .kiwi ? servers.isEmpty : web.isEmpty) else { return }
         if kind != .kiwi { loadWeb(); return }
         loading = true; listError = nil
@@ -101,7 +104,7 @@ final class KiwiModel: ObservableObject {
             DispatchQueue.main.async {
                 self.loading = false
                 if l.isEmpty { self.listError = tr(.listFailed, e?.localizedDescription ?? tr(.badAnswer)) } else { self.servers = l }
-                if self.kind != .kiwi { self.load() }
+                if self.kind != .kiwi, self.kind != .stick { self.load() }
             }
         }.resume()
     }
@@ -178,6 +181,30 @@ struct KiwiPanel: View {
                 Slider(value: $model.volume, in: 0...1).frame(width: 90).disabled(!model.monitorOn).accessibilityLabel(tr(.volume))
             }
             if kiwi.tune.kind == .open { bands }
+            if kiwi.tune.kind == .stick { stickSetup }
+        }
+    }
+    private var stickSetup: some View {
+        HStack(spacing: 8) {
+            Text(tr(.gain))
+            Picker(tr(.gain), selection: $kiwi.tune.gain) { Text(tr(.gainAuto)).tag(Double?.none); ForEach([0.9, 7.7, 14.4, 19.7, 25.4, 29.7, 33.8, 38.6, 42.1, 49.6], id: \.self) { Text(verbatim: "\(num($0, 1)) dB").tag(Double?.some($0)) } }.labelsHidden().frame(width: 110).help(tr(.gainHelp))
+            Stepper(value: $kiwi.tune.ppm, in: -200...200) { Text(tr(.crystal, kiwi.tune.ppm)).monospacedDigit() }.help(tr(.crystalHelp))
+            Spacer()
+        }
+    }
+    private var stickList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if kiwi.sticks.isEmpty { Text(tr(.noStick)).foregroundStyle(.secondary) }
+            ForEach(Array(kiwi.sticks.prefix(1).enumerated()), id: \.offset) { _, n in
+                Button { kiwi.choose("usb", n) } label: { Label(n, systemImage: kiwi.tune.kind == .stick && kiwi.tune.url == "usb" ? "checkmark.circle.fill" : "circle") }.buttonStyle(.plain)
+            }
+            Divider()
+            HStack {
+                TextField(tr(.tcpAddress), text: $kiwi.search, prompt: Text(verbatim: "192.168.1.20:1234")).textFieldStyle(.roundedBorder).onSubmit { if let u = kiwi.typed { kiwi.choose(u, u) } }
+                Button(tr(.dialUse)) { if let u = kiwi.typed { kiwi.choose(u, u) } }.disabled(kiwi.typed == nil)
+            }
+            Text(tr(.stickNote)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer()
         }
     }
     /// Bands prepared by the owner of an OpenWebRX.
@@ -206,6 +233,7 @@ struct KiwiPanel: View {
                 Spacer()
             }
             if let n = kiwi.now, kiwi.closed { Label(n.prefix(1).uppercased() + n.dropFirst(), systemImage: "exclamationmark.triangle").foregroundStyle(Color.warn).fixedSize(horizontal: false, vertical: true) }
+            if kiwi.kind == .stick { HStack { Spacer(); Button { kiwi.load(force: true) } label: { Image(systemName: "arrow.clockwise") }.help(tr(.refreshList)).accessibilityLabel(tr(.refreshList)) }; stickList } else {
             HStack {
                 TextField(tr(.searchReceiver), text: $kiwi.search).textFieldStyle(.roundedBorder)
                     .onSubmit { if let u = kiwi.typed { kiwi.choose(u, URL(string: u)?.host ?? u) } }
@@ -233,6 +261,7 @@ struct KiwiPanel: View {
                     }.buttonStyle(.plain).help(s.name)
                 }.listStyle(.inset)
                 Text((kiwi.found.count == 1 ? tr(.oneReceiver) : tr(.manyReceivers, kiwi.found.count)) + " " + tr(.receiversNote)).font(.caption).foregroundStyle(.secondary)
+            }
             }
         }
     }

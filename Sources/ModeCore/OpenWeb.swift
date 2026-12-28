@@ -30,6 +30,18 @@ public final class OpenWebSource: NetRadio {
     public var onBand: ((OpenBand) -> Void)?
     /// In FM, when the receiver allows it: the raw signal at 48 kHz, before the audio made from it goes to `onSamples`.
     public var onRaw: (([Float], [Float]) -> Void)?
+    /// Sensors heard through the 48 kHz channel, when the frequency is one of theirs.
+    public var onCalls: (([DigitalCall]) -> Void)?
+    private var sensors: SensorReader?, listened = 0.0
+    private func sense(_ i: [Float], _ q: [Float]) {
+        let yes = WideUse.of(tune.kHz) == .sensors
+        if !yes || listened != tune.kHz { sensors?.close(); sensors = nil }; guard yes else { return }
+        if listened != tune.kHz || sensors == nil {
+            guard listened != tune.kHz else { return }; listened = tune.kHz; sensors = SensorReader(rate: 48000, wide: true); let k = tune.kHz
+            sensors?.onCall = { [weak self] c in guard let self else { return }; queue.async { if self.listened == k { self.onCalls?([c]) } } }
+        }
+        sensors?.push(i, q)
+    }
     /// The receiver's own starting frequency has been taken in place of the one asked for.
     public var onTune: ((KiwiTune) -> Void)?
     public private(set) var smeter = -127.0
@@ -48,7 +60,7 @@ public final class OpenWebSource: NetRadio {
     public func start(_ t: KiwiTune) { start(t, adopt: false) }
     /// `adopt`: receiver just chosen, start from its own frequency if ours is not in its band.
     public func start(_ t: KiwiTune, adopt a: Bool) { stop(); tune = t; tries = 0; adopt = a; wish = nil; declared = []; ask() }
-    public func stop() { close(); band = OpenBand(); state = .off }
+    public func stop() { close(); sensors?.close(); sensors = nil; listened = 0; band = OpenBand(); state = .off }
     public func retune(_ t: KiwiTune) {
         if t.url != tune.url { if state != .off { start(t, adopt: true) }; return }
         tune = t; if band.hi > 0 { apply() }
@@ -198,7 +210,7 @@ public final class OpenWebSource: NetRadio {
             guard !i.isEmpty else { return }
             lastSound = .now(); state = .on; tries = 0
             if skip > 0 { skip -= Double(i.count) / 48000; return }
-            onRaw?(i, q); onSamples?(ear.push(i, q), 48000); return
+            sense(i, q); onRaw?(i, q); onSamples?(ear.push(i, q), 48000); return
         }
         guard d.count > 2, d[0] == 2, band.holds(tune.kHz) else { return }                       // 1 waterfall, 2 audio, 4 broadcast FM, 6 raw
         let x = packed ? codec.decode(d[1...]) : stride(from: 1, to: d.count - 1, by: 2).map { Float(Int16(bitPattern: UInt16(d[$0 + 1]) << 8 | UInt16(d[$0]))) / 32768 }

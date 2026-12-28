@@ -132,6 +132,8 @@ if let h = opt("--kiwi") {   // live test: --kiwi host:port --khz 14074 [--mode 
 }
 if let n = opt("--iqnoise").flatMap(Double.init) { iqNoise(n); exit(0) }      // false alarms of the readers of raw signals, in seconds of noise
 if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals
+setvbuf(stdout, nil, _IOLBF, 0)
+if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app
 if let k = opt("--wide") { GenWide.run(k, args.dropFirst().filter { $0.hasSuffix(".cu8") || $0.hasSuffix(".bin") }); exit(0) }      // aircraft and sensors from recordings of a stick
 if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
 if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency

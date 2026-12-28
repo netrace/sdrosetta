@@ -83,6 +83,7 @@ enum T: CaseIterable {
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed
     case oneReceiver, manyReceivers, receiversNote, listFailed, badAnswer, nowSilent, nowFull, browserOnly, nowFree, maxApps
     case band, bandSwitch, bandShared, bandAlone, bandLater, webFilter, openNote, webNote
+    case gain, gainAuto, gainHelp, crystal, crystalHelp, noStick, tcpAddress, stickNote
     // known frequencies
     case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, usually, usuallyHelp
     // error messages

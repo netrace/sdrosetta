@@ -47,10 +47,11 @@ enum GenWide {
         DispatchQueue.concurrentPerform(iterations: files.count) { k in
             gate.wait(); defer { gate.signal() }
             let b = file(files[k], to: 960_000, usual: 250_000, shift: 240_000); var l: [String] = []
-            guard let r = SensorReader(rate: 960_000) else { print("rtl_433 is missing"); return }
+            let narrow = kind == "narrow"; var tuner = Tuner(rate: 960_000)      // narrow: what a 48 kHz channel lets through
+            guard let r = narrow ? SensorReader(rate: 48_000, wide: true) : SensorReader(rate: 960_000) else { print("rtl_433 is missing"); return }
             r.onCall = { c in let t = c.mode + "  " + c.text; if !l.contains(t) { l.append(t) } }
-            for a in stride(from: 0, to: b.count, by: 65536) { r.wait(); r.push(Array(b[a..<min(b.count, a + 65536)]), turned: true) }
-            for _ in 0..<4 { r.wait(); r.push([UInt8](repeating: 127, count: 65536), turned: true) }
+            for a in stride(from: 0, to: b.count, by: 65536) { r.wait(); let c = Array(b[a..<min(b.count, a + 65536)]); if narrow { let (i, q) = tuner.push(c); r.push(i.map { $0 / 128 }, q.map { $0 / 128 }) } else { r.push(c, turned: true) } }
+            if narrow { for _ in 0..<4 { r.wait(); r.push([Float](repeating: 0, count: 12000), [Float](repeating: 0, count: 12000)) } } else { for _ in 0..<4 { r.wait(); r.push([UInt8](repeating: 127, count: 65536), turned: true) } }
             r.finish()
             lock.lock(); if !l.isEmpty { good += 1 }; print((files[k] as NSString).lastPathComponent.prefix(44), "→", l.isEmpty ? "-" : l.prefix(3).joined(separator: " | ")); lock.unlock()
         }
@@ -123,5 +124,36 @@ enum GenLora {
         // noise only
         let r = LoraReader(rate: 960_000, kHz: 868_000); var bad = 0; r.onCall = { print("false:", $0.text); bad += 1 }; let t = Date()
         for _ in 0..<440 { r.push((0..<65536).map { _ in UInt8.random(in: 100...155) }, turned: true); r.finish() }; print(String(format: "noise 15 s: %d false, %.1f s", bad, Date().timeIntervalSince(t)))
+    }
+}
+
+/// Pretends to be `rtl_tcp` with a stick: --rtltcp PORT [--air FILE.bin] [--fm FILE.s16|.adpcm…] [sensor FILE.cu8…]. What it sends depends on the frequency asked for.
+import Network
+enum FakeStick {
+    static func fm(_ f: String) -> [UInt8] {      // a 48 kHz channel → 960 kHz, a quarter of the rate above the centre
+        let (i, q) = loadIq(f), k = 20; var top: Float = 1e-6; for v in i { top = max(top, abs(v)) }
+        var a = [Float](repeating: 0, count: i.count * k), b = a; for n in i.indices { a[n * k] = i[n] / top * Float(k) * 90; b[n * k] = q[n] / top * Float(k) * 90 }
+        let t = Fir.low(18000, rate: 960_000, taps: 201); a = Fir(t).push(a); b = Fir(t).push(b); var o = [UInt8](); o.reserveCapacity(a.count * 2)
+        for n in a.indices { let (x, y): (Float, Float); switch n & 3 { case 0: (x, y) = (a[n], b[n]); case 1: (x, y) = (-b[n], a[n]); case 2: (x, y) = (-a[n], -b[n]); default: (x, y) = (b[n], -a[n]) }; for v in [x, y] { o.append(UInt8(max(0, min(255, v + 127 + Float.random(in: 0...1))))) } }
+        return o
+    }
+    static func serve(_ port: UInt16) {
+        let rest = { (d: [UInt8], sec: Double, rate: Double) in d + (0..<Int(sec * rate) * 2).map { _ in UInt8.random(in: 126...129) } }
+        let air = opt("--air").map { rest(GenWide.file($0, to: 2_400_000, usual: 2_000_000, shift: 0), 0.5, 2.4e6) } ?? [], voice = opt("--fm").map { fm($0) } ?? []
+        var ism: [UInt8] = []; for f in args.dropFirst() where f.hasSuffix(".cu8") { ism += rest(GenWide.file(f, to: 960_000, usual: 250_000, shift: 240_000), 0.5, 960_000) }
+        ism += GenLora.signal(GenLora.mesh("Ciao dalla rete Meshtastic"), sf: 11, width: 250_000, cr: 1, sync: 0x2B, rate: 960_000, shift: 240_000, ppm: 3, snr: 5)
+        let q = DispatchQueue(label: "stick"), l = try! NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: port)!)
+        l.newConnectionHandler = { c in
+            var kHz = 0.0, rate = 960_000.0, at = 0, sent = 0.0; let t0 = Date(); c.start(queue: q); c.send(content: Data("RTL0".utf8) + Data([0, 0, 0, 5, 0, 0, 0, 29]), completion: .idempotent); print("client")
+            func hear() { c.receive(minimumIncompleteLength: 5, maximumLength: 5) { d, _, end, e in guard let d, d.count == 5, !end, e == nil else { c.cancel(); return }; let v = d.dropFirst().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }; print("command", d.first!, v); if d.first == 1 { kHz = Double(v) / 1000; at = 0 }; if d.first == 2 { rate = Double(v); sent = Date().timeIntervalSince(t0) }; hear() } }
+            func give() {
+                let s = kHz > 1_000_000 ? air : (300_000...930_000).contains(kHz) && !(435_000...440_000).contains(kHz) ? ism : voice
+                if c.state != .ready && c.state != .preparing && c.state != .setup { return }
+                while sent < Date().timeIntervalSince(t0) { var b = [UInt8](repeating: 127, count: 16384); if !s.isEmpty { for k in b.indices { b[k] = s[at]; at = (at + 1) % s.count } }; c.send(content: Data(b), completion: .idempotent); sent += 8192 / rate }
+                q.asyncAfter(deadline: .now() + 0.02) { give() }
+            }
+            hear(); give()
+        }
+        l.start(queue: q); print("ready on \(port)"); dispatchMain()
     }
 }

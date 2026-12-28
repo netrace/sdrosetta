@@ -12,7 +12,7 @@ public struct KiwiTune: Codable, Equatable, Sendable {
     /// Missing in choices saved before version 2.7.
     private var sort: Kind?
     public var kind: Kind { get { sort ?? .kiwi } set { sort = newValue == .kiwi ? nil : newValue } }
-    public var base: URL? { kind == .kiwi ? KiwiSource.base(url) : kind == .stick ? URL(string: url == "usb" ? "usb:" : "rtl_tcp://" + url.replacingOccurrences(of: "rtl_tcp://", with: "")) : OpenWebSource.base(url) }
+    public var base: URL? { kind == .kiwi ? KiwiSource.base(url) : kind == .stick ? (url.isEmpty ? nil : URL(string: url == "usb" ? "usb:" : "tcp://" + url.replacingOccurrences(of: "rtl_tcp://", with: ""))) : OpenWebSource.base(url) }
     public var limits: ClosedRange<Double> { kind == .kiwi ? 10...32000 : kind == .stick ? 500...1_766_000 : 5...12_000_000 }
     /// Sticks only: gain in dB (nil: automatic) and error of the crystal in parts per million.
     public var gain: Double?, error: Int?

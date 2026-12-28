@@ -106,7 +106,7 @@ final class Model: ObservableObject {
         saveClips = d.object(forKey: "saveClips") as? Bool ?? true
         monitorOn = d.bool(forKey: "monitor"); playOn = d.bool(forKey: "playInput"); volume = d.object(forKey: "volume") as? Double ?? 0.5
         speech = d.string(forKey: "speech") ?? "auto"
-        source = AudioSource(queue: intake); let o = OpenWebSource(queue: intake), page = PageRadio(queue: intake); open = o; radios = [.kiwi: KiwiSource(queue: intake), .open: o, .web: page]
+        source = AudioSource(queue: intake); let o = OpenWebSource(queue: intake), page = PageRadio(queue: intake), stick = StickSource(queue: intake); open = o; radios = [.kiwi: KiwiSource(queue: intake), .open: o, .web: page, .stick: stick]
         digitalOn = d.bool(forKey: "digitalVoice")
         monitoring = monitorOn; playing = playOn; digital = digitalOn; monitor.volume = Float(volume); voice.volume = Float(volume)
         clipsOn = saveClips
@@ -126,6 +126,7 @@ final class Model: ObservableObject {
         page.onTune = { [weak self] t in self?.follow(t) }
         page.onClosed = { [weak self] in self?.stop() }
         o.onRaw = { [weak self] i, q in guard let self else { return }; self.queue.async { self.detector?.processRaw(i, q) } }
+        stick.onRaw = o.onRaw; stick.onCalls = { [weak self] c in guard let self else { return }; self.queue.async { self.detector?.note(c) } }; o.onCalls = stick.onCalls
         kiwi.pickBand = { [weak self] id in self?.intake.async { self?.open.choose(id) } }
         // from the reconstructed voice the text is taken but not the callsigns: the good one arrives in writing, with its own check
         digitalWriter.onLine = { [weak self] l in

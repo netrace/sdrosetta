@@ -236,6 +236,14 @@ func inglese(_ k: T) -> String {
     case .webFilter: "set on the WebSDR page"
     case .openNote: "Receiverbook's list. They usually reach VHF and UHF too; the bands are chosen by the owner."
     case .webNote: "Receiverbook's list. The receiver's original page opens and SDRosetta listens to its sound. Leave it open."
+    case .gain: "Gain"
+    case .gainAuto: "automatic"
+    case .gainHelp: "If you see signals that do not exist, lower it"
+    case .crystal: "Correction %@ ppm"
+    case .crystalHelp: "Error of the stick's crystal: adjust it until a known station falls on its frequency"
+    case .noStick: "No RTL-SDR stick plugged into this Mac"
+    case .tcpAddress: "Or the address of an rtl_tcp on the network"
+    case .stickNote: "A stick receives from about 24 to 1766 MHz; below that it depends on the model. On 1090 MHz it reads aircraft, around 433 and 868 MHz sensors, tyre pressure and LoRa. Only one program at a time can use it."
     // known frequencies
     case .known: "Known Frequencies"
     case .knownOpen: "Known Frequencies…"
@@ -340,6 +348,12 @@ func inglese(_ k: T) -> String {
 
 /// Texts that the engine writes in Italian. Whoever adds one in ModeCore adds its line here: without it, it stays in Italian.
 let ingleseMotore = CoreWords([
+    // VHF, UHF and sensors: texts made of pieces joined by " · "
+    "Sensore": "Sensor", "ripetitore senza traffico": "repeater, no traffic", "dati": "data", "voce": "voice", "voce e dati": "voice and data", "voce a banda intera": "full-band voice", "cifrato": "encrypted", "solo avviso": "alert only", "incompleto": "incomplete",
+    "nave": "ship", "stazione costiera": "shore station", "boa o faro": "buoy or lighthouse", "aereo di soccorso": "rescue aircraft", "radiosonda": "weather balloon", "senza posizione": "no position", "letto dal segnale FM, controllo degli errori corretto": "read from the FM signal, error check passed",
+    "messaggio di un aereo, controllo degli errori corretto": "message from an aircraft, error check passed", "batteria scarica": "low battery", "richiesta di accesso": "join request", "dal dispositivo": "from the device", "dalla rete": "from the network", "posizione": "position", "telemetria": "telemetry",
+    "La chiavetta non risponde più: staccala e riattaccala": "The stick no longer answers: unplug it and plug it in again", "rtl_tcp non raggiungibile a questo indirizzo": "rtl_tcp cannot be reached at this address", "rtl_tcp non manda più dati": "rtl_tcp has stopped sending data", "rtl_tcp ha chiuso il collegamento": "rtl_tcp closed the connection",
+    "A questo indirizzo non risponde rtl_tcp": "The program at this address is not rtl_tcp", "Manca il componente per le chiavette RTL-SDR": "The component for RTL-SDR sticks is missing", "Nessuna chiavetta RTL-SDR collegata": "No RTL-SDR stick plugged in", "La chiavetta è occupata da un altro programma": "The stick is being used by another program",
     // modes
     "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",
@@ -442,6 +456,7 @@ let ingleseMotore = CoreWords([
     ("(\\d+) bit/s senza correzione, (.+)", "$1 bit/s, uncorrected, $2"),
     ("(\\d+) bit/s, intercalatore lungo, (.+)", "$1 bit/s, long interleaving, $2"),
     ("(\\d+) bit/s, intercalatore corto, (.+)", "$1 bit/s, short interleaving, $2"),
+    ("tipo (\\d+)", "type $1"), ("canale (.+)", "channel $1"), ("umidità (.+)", "humidity $1"), ("pioggia (.+)", "rain $1"), ("vento da (.+)", "wind from $1"), ("vento (.+)", "wind $1"), ("dispositivo ([0-9A-F]+)", "device $1"), ("(!.+) → tutti", "$1 → everyone"),
     ("ASCII a (\\d) bit", "$1-bit ASCII"),
     // longwave
     ("telegramma, indirizzo (.+)", "telegram, address $1"), ("radiofaro di navigazione, nota a (.+) Hz, ogni (.+) s", "navigation beacon, $1 Hz tone, every $2 s"), ("radiofaro ([A-Z0-9]+)", "beacon $1"),

@@ -157,7 +157,7 @@ struct MeterView: View {
     var body: some View {
         let hot = model.active && meter.level > -1
         HStack(spacing: 10) {
-            if model.onKiwi, model.linked, model.tuned?.kind != .web { Text(num(meter.smeter) + " dBm").help(tr(.smeterHelp)) }
+            if model.onKiwi, model.linked, model.tuned?.kind != .web { Text(num(meter.smeter) + (model.tuned?.kind == .stick ? " dBFS" : " dBm")).help(tr(.smeterHelp)) }
             Text(model.active ? num(meter.level) + " dB" : "– dB").foregroundStyle(hot ? Color.red : .secondary).help(hot ? tr(.tooLoud) : tr(.levelHelp))
         }.font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize().padding(.horizontal, 8)
     }
