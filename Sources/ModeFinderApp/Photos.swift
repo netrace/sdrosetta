@@ -63,6 +63,14 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
             return
         }
+        // `--ear HZ`: one click there with the sound on (volume zero), then the band `--span` read as `--as`: what is heard and what is read
+        if let at = arg("--ear").flatMap(Double.init) {
+            func tell(_ n: String) { shot(n); print("   ear:", model.ear.map { "\(Int($0.lo))–\(Int($0.hi)) \($0.kind)" } ?? "all", "page:", desk.sel, "voice lines:", model.spoken.count, "callsigns:", model.book.list.count); fflush(stdout) }
+            model.volume = 0; model.playOn = true
+            for (t, f) in [(18.0, { drag(at, at) }), (20, { tell("e1-click"); drag(3290, 3290) }), (22, { tell("e2-nothing"); drag(band[0], band[1]) }), (24, { model.band.mode = mode; model.band.go() }), (26, { tell("e3-band") }),
+                           (48, { tell("e4-read"); drag(at, at) }), (50, { tell("e5-click"); model.hearAll() }), (51, { tell("e6-all"); NSApp.terminate(nil) })] as [(Double, () -> Void)] { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            return
+        }
         // `--digital`: with a FreeDV file, signal page and voice transcription
         if a.contains("--digital") {
             for (t, f) in [(20.0, { if let s = model.signals.first(where: { $0.hit.mode.hasPrefix("FreeDV") }) { desk.sel = .signal(s.id); print(s.hit.mode, s.hit.detail) } else { print("nessun FreeDV") } }), (22, { shot("9-freedv") }),

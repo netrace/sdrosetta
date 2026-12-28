@@ -5,30 +5,44 @@ import Foundation
 /// Thresholds are loose here, because whoever is looking has already decided that something is there: what comes out is always marked as unverified.
 public final class ForcedReader {
     public enum State: Equatable, Sendable { case searching, reading(String), noReader(String) }
-    /// Modes that can be imposed, in groups. Slotted ones or those with a preamble (FT8, WSPR, ALE, HFDL…) are already searched by themselves across the whole band.
-    public static let modes: [(group: String, names: [String])] = [
+    /// Modes that can be imposed, in groups: everything the program can read.
+    public static let modes: [(group: String, names: [String])] = [("Voce", ["Voce", "Voce LSB", "Voce AM"])] + streams + [("Militari", ["STANAG 4285", MilReader.mode])] + SelfReader.groups
+        + (Codec2.api == nil ? [] : [("Voce digitale", FreeDvReader.codes.keys.sorted())])
+    /// Those that follow one signal without an error check: the ones worth proposing for a signal of the same width.
+    static let streams: [(group: String, names: [String])] = [
         ("Telegrafia", ["CW", "Feld Hell"]),
-        ("Telescrivente", ["RTTY 45", "RTTY 50", "RTTY 75", "SITOR-B / NAVTEX"]),
-        ("PSK", ["PSK31", "PSK63", "PSK125", "PSK250"]),
-        ("MFSK", ["MFSK8", "MFSK16", "MFSK32", "MFSK64"] + Mfsk.speeds.map { "DominoEX / THOR " + $0.2 }),
-        ("Olivia", ["Olivia 4/125", "Olivia 4/250", "Olivia 8/250", "Olivia 8/500", "Olivia 16/500", "Olivia 16/1000", "Olivia 32/1000"]),
-        ("Contestia", ["Contestia 4/125", "Contestia 4/250", "Contestia 8/250", "Contestia 8/500", "Contestia 16/500", "Contestia 32/1000"]),
+        ("Telescrivente", ["RTTY 45", "RTTY 50", "RTTY 75", "RTTY 100", "SITOR-B / NAVTEX"]),
+        ("PSK", ["PSK31", "PSK63", "PSK125", "PSK250", "PSK500", "QPSK31", "QPSK63", "QPSK125", "QPSK250"]),
+        ("MFSK", ["MFSK8", "MFSK16", "MFSK31", "MFSK32", "MFSK64", "MFSK128"] + Mfsk.speeds.map { "DominoEX / THOR " + $0.2 }),
+        ("Olivia", walsh.map { "Olivia " + $0 }),
+        ("Contestia", walsh.map { "Contestia " + $0 }),
         ("MT63 e Throb", ["MT63-500", "MT63-1000", "MT63-2000"] + Throb.plans.map(\.name)),
         ("PSK con correzione", PskR.plans.map(\.0)),
         ("Immagini", ["Meteofax 120", "Meteofax 60", "Meteofax 90", "Meteofax 240"] + SstvDecoder.modes.map { "SSTV " + $0.name }),
-        ("Militari", ["STANAG 4285"]),
     ]
+    private static let walsh = ["4/125", "4/250", "4/500", "8/250", "8/500", "8/1000", "16/500", "16/1000", "16/2000", "32/1000", "32/2000", "64/2000"]
+    /// Voice as it is, turned over (LSB heard in USB: the right edge is the carrier) or on its carrier.
+    public static func voice(_ m: String?) -> BandLens.Kind? { m == "Voce" ? .plain : m == "Voce LSB" ? .lower : m == "Voce AM" ? .am : nil }
+    /// Modes that give one message per row.
+    public static func rows(_ m: String?) -> Bool { m.map(SelfReader.handles) ?? false }
+    /// Seconds already gone by that are worth reading again.
+    static func past(_ m: String?) -> Double {
+        guard let m else { return 60 }
+        if voice(m) != nil || m.hasPrefix("FreeDV") { return 5 }          // the voice of before has already been transcribed
+        return m.hasPrefix("SSTV") || m.hasPrefix("Meteofax") || SelfReader.handles(m) ? 150 : 60
+    }
     /// The mode to propose for an already recognised signal, if it can be imposed here.
     public static func offer(_ m: String) -> String? {
         if let n = modes.lazy.flatMap(\.names).first(where: { $0 == m }) { return n }
         if m.hasPrefix("MT63-") { return "MT63-" + m.dropFirst(5).prefix { $0.isNumber } }
         if m.hasPrefix("DominoEX ") || m.hasPrefix("THOR ") { return "DominoEX / THOR " + m.split(separator: " ")[1] }
-        return m == "Meteofax" ? "Meteofax 120" : nil
+        return ["Meteofax": "Meteofax 120", "Radio AM": "Voce AM", "Voce o altro non digitale": "Voce", "WWVH": "WWV", "MSK 200": "DGPS"][m]
     }
     /// Typical width (Hz): used to draw the band when only the mode is chosen.
     public static func width(_ m: String) -> Double {
+        if voice(m) != nil { return m == "Voce AM" ? 3000 : 2500 }; if let w = SelfReader.width(m) { return w }; if m.hasPrefix("FreeDV") { return 1200 }
         if m == "CW" { return 100 }; if m == "Feld Hell" { return 350 }; if m.hasPrefix("RTTY") || m.hasPrefix("SITOR") { return 270 }
-        if m.hasPrefix("PSK"), let r = Double(m.dropFirst(3).prefix { $0.isNumber }) { return 2 * r }
+        if m.hasPrefix("PSK") || m.hasPrefix("QPSK"), let r = Double(m.drop { !$0.isNumber }.prefix { $0.isNumber }) { return 2 * r }
         if m.hasPrefix("MT63-"), let w = Double(m.dropFirst(5)) { return w }
         if let p = Throb.plan(m) { return Double(p.n) * Double(p.gap) }
         if let p = ToneReader.plan(m) { return Double(p.tones) * p.spacing }
@@ -39,12 +53,15 @@ public final class ForcedReader {
     public let id: Int, asked: String?, lo: Double, hi: Double
     public private(set) var state = State.searching
     private var early: Reading?, name: String?, buf: [Float], end: Int, first: Double      // untouched audio up to `end` (absolute samples)
-    private var text: (([Float]) -> String?)?, live: LiveText?, stanag: StanagReader?, picture: (([Float], Int) -> [RadioImage])?, said = "", freq: Double, only: Shifter?
+    private var text: (([Float]) -> String?)?, live: LiveText?, stanag: StanagReader?, picture: (([Float], Int) -> [RadioImage])?, said = "", freq: Double, only: Shifter?, own: SelfReader?, lens: BandLens?, dv: FreeDvReader?, sound: [Float] = []
 
     init(id: Int, mode: String?, lo: Double, hi: Double, audio: [Float], now: Int) {
         self.id = id; asked = mode; name = mode; self.lo = lo; self.hi = hi; buf = audio; end = now; first = Double(now - audio.count) / FS; freq = (lo + hi) / 2
     }
 
+    /// Voice that came out since the last call, at 8 kHz: chosen by hand or FreeDV.
+    func takeVoice() -> [Float] { defer { sound = [] }; return sound }
+    var digital: Bool { dv != nil }
     /// `new` follows what was already given; the first time it may be empty.
     func push(_ new: [Float]) -> (Reading?, [RadioImage]) {
         buf += new; end += new.count; if buf.count > Int(150 * FS) { buf.removeFirst(buf.count - Int(150 * FS)) }
@@ -52,7 +69,13 @@ public final class ForcedReader {
         var fed = new
         if name == nil { guard search() else { return (nil, []) } }
         guard let m = name else { return (nil, []) }
-        if text == nil, live == nil, stanag == nil, picture == nil { guard open(m) else { return (nil, []) }; fed = [] }
+        if text == nil, live == nil, stanag == nil, picture == nil, own == nil, lens == nil, dv == nil { guard open(m) else { return (nil, []) }; fed = [] }
+        if let l = lens { sound += l.push(fed); state = .reading(m); return (nil, []) }
+        if let d = dv {
+            let r = d.push(fed); sound += d.takeVoice(); state = d.synced ? .reading(m) : .searching
+            return (r.flatMap { reading(m, $0.text, $0.detail) }, [])
+        }
+        if let o = own { let t = o.push(fed); if !t.isEmpty { state = .reading(m) }; return (reading(m, t, ""), []) }
         if let p = picture { let g = p(fed, end); if !g.isEmpty { state = .reading(m) }; return (nil, g) }
         if let s = stanag {
             if !fed.isEmpty { s.push(fed) }
@@ -85,23 +108,33 @@ public final class ForcedReader {
         if hi - lo > 1500 { h += Serial.find(x, p) }
         if hi - lo < 500 { let f = Self.peak(p, lo, hi); if let k = Morse.test(x, f, p) { h.append(k) } }
         h = h.filter { $0.center > lo - 20 && $0.center < hi + 20 }
-        guard let b = h.filter({ $0.certainty >= .probable }).max(by: { ($0.certainty, $0.score) < ($1.certainty, $1.score) }) else { return false }
+        guard let b = h.filter({ $0.certainty >= .probable }).max(by: { ($0.certainty, $0.score) < ($1.certainty, $1.score) }) else {
+            if hi - lo > 1200, Voice.present(x) { name = "Voce"; return true }
+            return false
+        }
         guard let n = Self.offer(b.mode) else { state = .noReader(b.mode); return false }
         name = n; freq = b.center; return true
     }
 
     private func open(_ m: String) -> Bool {
+        if let k = Self.voice(m) { lens = BandLens(lo: lo, hi: hi, rate: FS, kind: k); sound += lens!.push(buf); return true }
+        if SelfReader.handles(m) { own = SelfReader(m, lo: lo, hi: hi, audio: buf, now: end); return true }
         let tail = Array(buf.suffix(Int(10 * FS))), psd = Psd(tail, Spec(Psd.n))
         // text readers receive only the chosen band: that is why it is drawn
         let whole = m.hasPrefix("STANAG") || m.hasPrefix("SSTV") || m.hasPrefix("Meteofax"), room = m == "CW" ? 60.0 : 35
+        if FreeDvReader.handles(m) {
+            // the hand is not precise enough for the lock: the recogniser, if it sees it, gives the centre
+            let c = Nomi.find(tail, psd).first { $0.mode.hasPrefix("FreeDV") && $0.center > lo && $0.center < hi }?.center ?? (lo + hi) / 2; freq = c
+            dv = FreeDvReader(Hit(mode: m, lo: c - 600, hi: c + 600, certainty: .verified, score: 1), id: id, audio: buf, now: end); return dv != nil
+        }
         only = whole ? nil : Shifter(lo - room, hi + room, 0); let x = only?.push(buf) ?? buf
         if m == "CW" {
             freq = Self.peak(psd, lo, hi); let r = CwReader(id: id, tone: freq, audio: x, trust: true)
             text = { if !$0.isEmpty { r.push($0) }; return r.text.trimmingCharacters(in: .whitespaces) }
-        } else if m.hasPrefix("PSK"), let n = Double(m.dropFirst(3)) {
+        } else if m.hasPrefix("PSK") || m.hasPrefix("QPSK"), let n = Double(m.drop { !$0.isNumber }) {
             let R = n == 63 ? 62.5 : n == 31 ? 31.25 : n
             freq = stride(from: lo + R / 2, through: max(lo + R / 2, hi - R / 2), by: 2).max { psd.avg($0 - R / 2, $0 + R / 2) < psd.avg($1 - R / 2, $1 + R / 2) } ?? freq
-            let r = PskStream(freq, R); text = { r.push($0) }; _ = r.push(x)
+            let r = PskStream(freq, R, quad: m.hasPrefix("Q")); text = { r.push($0) }; _ = r.push(x)
         } else if m.hasPrefix("RTTY"), let b = Double(m.dropFirst(5)) {
             let (f, s) = Self.pair(psd, lo, hi); freq = f; let r = RttyStream(f, s, b == 45 ? 45.45 : b); text = { r.push($0) }; _ = r.push(x)
         } else if m.hasPrefix("SITOR") {
@@ -163,7 +196,7 @@ public final class ForcedReader {
     /// The two tones of a teleprinter inside the band: centre and shift.
     static func pair(_ p: Psd, _ lo: Double, _ hi: Double) -> (Double, Double) {
         var top = (-1.0, (lo + hi) / 2, 170.0); let w = hi - lo
-        for s in [170.0, 200, 425, 450, 850] where s < w + 60 { for f in stride(from: lo - 20 + s / 2, through: hi + 20 - s / 2, by: 3) {
+        for s in [85.0, 170, 200, 425, 450, 850] where s < w + 60 { for f in stride(from: lo - 20 + s / 2, through: hi + 20 - s / 2, by: 3) {
             let a = p.avg(f - s / 2 - 14, f - s / 2 + 14), b = p.avg(f + s / 2 - 14, f + s / 2 + 14), v = min(a, b) + 0.02 * max(a, b)
             if v > top.0 { top = (v, f, s) }
         } }
@@ -203,8 +236,8 @@ final class Shifter {
 final class PskStream {
     private let T: Int, step: Int, f: Double, win: [Float]
     private var buf: [Float] = [], n = 0, energy = [Float](repeating: 0, count: 16), k = 0, held: [C] = [], last = C(), m2 = C(), all: Float = 1e-9, top: Float = 0, turn: Float = 0
-    private var code = [UInt32](repeating: 1, count: 2), synced = [false, false], out = ["", ""], worth = [0.0, 0.0]
-    init(_ f: Double, _ R: Double) { self.f = f; T = Int(FS / R); step = T / 16; var w = hann(T), g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, vDSP_Length(T)); win = w }
+    private var codes: [QpskCode], code = [UInt32](repeating: 1, count: 2), synced = [false, false], out = ["", ""], worth = [0.0, 0.0]
+    init(_ f: Double, _ R: Double, quad: Bool = false) { codes = quad ? (0..<8).map { QpskCode($0 & 3, $0 > 3) } : []; self.f = f; T = Int(FS / R); step = T / 16; var w = hann(T), g = 1 / w.reduce(0, +); vDSP_vsmul(w, 1, &g, &w, 1, vDSP_Length(T)); win = w }
     func push(_ x: [Float]) -> String {
         buf += x; let use = (buf.count - T) / T * T; guard use > 0 else { return text }
         let z = baseband(Array(buf[0..<(use + T)]), f, win, step: step), a = -2 * Double.pi * (f / FS * Double(n)).truncatingRemainder(dividingBy: 1), r = C(re: Float(cos(a)), im: Float(sin(a)))
@@ -221,7 +254,14 @@ final class PskStream {
     private func take(_ s: C) {
         defer { last = s }
         guard last.mag2 > 0 else { return }
-        let v = s * last.conj, u = v.unit, g = v.mag; let q = u * u
+        let v = s * last.conj, u = v.unit, g = v.mag; var q = u * u
+        if !codes.isEmpty {
+            q = q * q; m2 = C(re: m2.re * 0.98 + q.re * g, im: m2.im * 0.98 + q.im * g); all = all * 0.98 + g; top = max(top * 0.9995, all)
+            var th = atan2(m2.im, m2.re) / 4; while th - turn > .pi / 4 { th -= .pi / 2 }; while th - turn < -.pi / 4 { th += .pi / 2 }; turn = th
+            // four rotations and two senses are possible: the code says which is right
+            if m2.mag / all > 0.25, all > 0.04 * top { let w = u * C(re: cos(turn), im: -sin(turn)); for i in codes.indices { codes[i].push(w) } }
+            return
+        }
         m2 = C(re: m2.re * 0.98 + q.re * g, im: m2.im * 0.98 + q.im * g); all = all * 0.98 + g
         var th = atan2(m2.im, m2.re) / 2; while th - turn > .pi / 2 { th -= .pi }; while th - turn < -.pi / 2 { th += .pi }; turn = th
         // coherence: 0.14 on noise alone; and when the signal stops only what leaks from the neighbours remains
@@ -241,7 +281,12 @@ final class PskStream {
             } else if code[i] > 1 << 20 { code[i] = 1; synced[i] = false }
         }
     }
-    private var text: String { out[worth[0] >= worth[1] ? 0 : 1] }
+    private var text: String {
+        if !codes.isEmpty { let top = codes.map(\.fit).max()!; guard top > 0.75 else { return "" }
+            // some wrong rotations are valid code too, but what they spell is not
+            return codes.filter { $0.fit > 0.95 * top }.max { $0.sense < $1.sense }!.text }
+        return out[worth[0] >= worth[1] ? 0 : 1]
+    }
 }
 
 /// 5-bit teleprinter read continuously, in both senses: the one in which the framing matches counts.

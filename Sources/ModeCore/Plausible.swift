@@ -13,11 +13,11 @@ public enum Plausibili {
     /// Space the signal occupies on the waterfall, narrower than the band worth giving to the reader.
     static func span(_ m: String) -> Double {
         if m == "CW" { return 30 }; if m == "Feld Hell" { return 245 }
-        if m.hasPrefix("PSK"), let r = Double(m.dropFirst(3)) { return r }
+        if m.hasPrefix("PSK") || m.hasPrefix("QPSK"), let r = Double(m.drop { !$0.isNumber }) { return r }
         if m.hasPrefix("RTTY"), let b = Double(m.dropFirst(5)) { return 170 + b }
         return ForcedReader.width(m)
     }
-    private static let all: [(group: String, name: String, span: Double)] = ForcedReader.modes.flatMap { g in g.names.map { (g.group, $0, span($0)) } }
+    private static let all: [(group: String, name: String, span: Double)] = ForcedReader.streams.flatMap { g in g.names.map { (g.group, $0, span($0)) } }
 
     /// The modes to propose: first those heard by the recognisers, then those of equal width, with the same family in front.
     public static func list(mode: String?, width w: Double, heard: [String], limit: Int = 6) -> [Likely] {

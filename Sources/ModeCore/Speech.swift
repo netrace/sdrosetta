@@ -22,6 +22,8 @@ public final class SpeechWriter {
     private let lock = NSLock()
     private var liveGeneration = 0
 
+    /// Seconds after which a voice without pauses is transcribed anyway: less is quicker, more reads better.
+    public var most = 20.0
     public init() {}
     public static var supported: Bool { if #available(macOS 26, iOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
     /// Languages already downloaded by macOS, the only ones used.
@@ -42,7 +44,7 @@ public final class SpeechWriter {
         buf += x
         if voice {
             talking = true
-            if buf.count >= Int(20 * r) { cut(at: pause()) }
+            if buf.count >= Int(most * r) { cut(at: pause()) }
         } else if talking { finish() }
         else if buf.count > Int(19 * r) { drop(buf.count - Int(18 * r)) }   // recognition arrives after 10-15 seconds: the beginning is kept
     }

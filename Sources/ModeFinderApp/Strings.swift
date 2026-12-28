@@ -94,7 +94,8 @@ enum T: CaseIterable {
     case wsprNote, spotState, spotKiwi, spotNoDial, spotCount
     // hand-picked band
     case bandLabel, bandNone, bandHint, bandIdle, bandPicture, bandLooking, bandTrying, bandNoText, bandFound, bandNoReader, bandFrom
-    case bandTo, bandMode, bandAuto, bandStart, bandStop, bandOpen, bandClose, bandFrom1, bandFromHelp
+    case bandTo, bandMode, bandAuto, bandStart, bandStop, bandOpen, bandClose, bandFrom1, bandFromHelp, bandVoice
+    case earOnly, earAll, earPlay
     case digitalVoice, digitalVoiceHelp
     case likelyTitle, likelyGroup, likelyMenu, likelyHeard, likelyWidth, likelyNote
     // radio frequency

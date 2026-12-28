@@ -16,6 +16,8 @@ final class Desk: ObservableObject {
     @Published var seen: [Page: Int] = [:]
     @Published var tab = Tab.general         // Settings tab
     init() { sel = .page(Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .messages) }
+    /// From a signal to the page seen before.
+    func back() { sel = .page(Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .messages) }
     var page: Page? { if case .page(let p) = sel { return p }; return nil }
 }
 
@@ -31,7 +33,7 @@ struct MainView: View {
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
             VStack(spacing: 0) {
                 SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260)))
-                BandBar(pick: model.band, active: model.active, signals: model.visible) { desk.sel = .page(model.band.picture ? .images : .texts) }
+                BandBar(pick: model.band, active: model.active, signals: model.visible) { desk.sel = .page(model.band.picture ? .images : model.band.voiced ? .voice : .texts) }
                 Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))
                 HStack(spacing: 0) {
                     Sidebar(model: model, desk: desk, ft: model.ft, texts: model.texts, air: model.air, images: model.images).frame(width: side)
@@ -47,6 +49,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 520)
+        .onChange(of: desk.sel) { if case .signal(let id) = desk.sel { if model.watched != id { model.choose(id) } } else if model.watched != nil { model.choose(nil) } }
         .toolbar { tools }
         .alert(tr(.whichMode), isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
             TextField(tr(.whichModeHint), text: $model.newName)
@@ -79,6 +82,10 @@ struct MainView: View {
         }
         ToolbarItem { Spacer() }
         ToolbarItem { MeterView(meter: model.meter, model: model) }
+        ToolbarItem {
+            Button { model.soundOn.toggle() } label: { Image(systemName: model.soundOn ? "speaker.wave.2.fill" : "speaker.slash") }
+                .help(tr(.monitorHelp)).accessibilityLabel(tr(.monitor)).accessibilityValue(model.soundOn ? "1" : "0")
+        }
         ToolbarItem {
             Button { model.record() } label: {
                 if let t = model.recording { HStack(spacing: 4) { Image(systemName: "record.circle.fill").foregroundStyle(.red); Text(t, style: .timer).monospacedDigit().frame(minWidth: 34, alignment: .leading) } }
@@ -245,14 +252,17 @@ struct SpectrumView: View {
                     Text(verbatim: "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).position(x: x(Double(f)), y: g.size.height - 9).accessibilityHidden(true)
                 }
                 // below the labels, which must stay clickable
-                BandLayer(pick: model.band, signals: live, size: g.size)
+                BandLayer(pick: model.band, signals: live, size: g.size) { s, spot in
+                    model.choose(s?.id, spot: spot)
+                    if let s { desk.sel = .signal(s.id) } else if desk.page == nil { desk.back() }
+                }
                 ForEach(lanes(live, x), id: \.0.id) { s, k in
                     let c = s.hit.certainty.onDark, spots = s.others.isEmpty ? [s.hit.lo] : s.others, name = core(s.hit.mode), picked = desk.sel == .signal(s.id)
                     ForEach(spots, id: \.self) { f in
-                        Rectangle().fill(c.opacity(picked ? 0.3 : 0.14)).overlay(Rectangle().stroke(c, lineWidth: 1))
+                        Rectangle().fill(c.opacity(picked && model.hears(f) ? 0.3 : 0.14)).overlay(Rectangle().stroke(c, lineWidth: 1))
                             .frame(width: max(3, x(f + s.hit.hi - s.hit.lo) - x(f)), height: max(0, g.size.height - 22)).offset(x: x(f)).allowsHitTesting(false)
                     }
-                    Button { desk.sel = .signal(s.id) } label: {
+                    Button { model.choose(s.id); desk.sel = .signal(s.id) } label: {
                         Text(name).font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2)
                             .background(Color.black.opacity(0.8)).overlay(Rectangle().fill(c).frame(height: 2), alignment: .top)
                     }.buttonStyle(.plain).fixedSize().help(tr(.showSignal)).contextMenu { LikelyMenu(pick: model.band, signal: s, active: model.active); Button(tr(.bandFrom1)) { model.band.pick(s) } }.offset(x: max(0, min(x(spots[0]), w - Double(name.count) * 7 - 14)), y: 4 + Double(k) * 21)
@@ -280,6 +290,11 @@ struct StatusBar: View {
         HStack(spacing: 12) {
             Label(n.0, systemImage: n.1).foregroundStyle(n.2 ? Color.warn : .secondary).lineLimit(1).truncationMode(.tail).help(n.0)
             Spacer(minLength: 0)
+            if let e = model.ear, model.active {
+                let span = "\(num(e.lo))–\(num(e.hi)) Hz"
+                if model.soundOn { Button { model.hearAll() } label: { Label(tr(.earOnly, span), systemImage: "speaker.wave.2.fill") }.buttonStyle(.link).fixedSize().help(tr(.earAll)) }
+                else { Button { model.soundOn = true } label: { Label(tr(.earPlay, span), systemImage: "speaker.slash") }.buttonStyle(.link).fixedSize().help(tr(.monitorHelp)) }
+            }
             if model.recorded != nil { Button { model.showRecordings() } label: { Label(tr(.recordDone), systemImage: "checkmark.circle") }.buttonStyle(.link).fixedSize() }
             Button { model.openClips() } label: { Text(model.saveClips ? (model.clipInfo.isEmpty ? tr(.noClips) : tr(.clipsKept, model.clipInfo)) : tr(.clipsOff)) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).help(tr(.openClips)).fixedSize()

@@ -24,7 +24,7 @@ func inglese(_ k: T) -> String {
     case .bandTrying: "%@: no lock yet"
     case .bandNoText: "%@: no text yet"
     case .bandFound: "Recognised: %@"
-    case .bandNoReader: "Looks like %@, which is already read automatically or has no text"
+    case .bandNoReader: "Looks like %@, which has no text to read"
     case .bandFrom: "From (Hz)"
     case .bandTo: "To (Hz)"
     case .bandMode: "Mode"
@@ -41,6 +41,10 @@ func inglese(_ k: T) -> String {
     case .likelyHeard: "A detector found it right here: try reading it this way"
     case .likelyWidth: "It has the right width: try reading it this way"
     case .likelyNote: "One click tries to read the signal in that mode. Filled star: found here by the program; empty star: it only has the right width."
+    case .bandVoice: "Listening to the voice: text arrives after about ten seconds"
+    case .earOnly: "Playing only %@"
+    case .earAll: "Back to the whole audio"
+    case .earPlay: "Play %@"
     case .bandFrom1: "Adjust band and mode…"
     case .bandFromHelp: "Starts from the band the program found: you can move its edges and force the mode"
     case .gripFall: "Waterfall height"
@@ -201,7 +205,7 @@ func inglese(_ k: T) -> String {
     case .lowCut: "Low cut"
     case .highCut: "High cut"
     case .monitor: "Play the Audio"
-    case .monitorHelp: "Sends the KiwiSDR audio to the speakers"
+    case .monitorHelp: "Sends what you are receiving to the speakers. Pick a signal or a band on the waterfall to hear only that. With a microphone as input it can cause feedback."
     case .volume: "Volume"
     case .receiver: "Receiver"
     case .noneChosen: "none chosen"
@@ -303,6 +307,8 @@ func inglese(_ k: T) -> String {
 /// Texts that the engine writes in Italian. Whoever adds one in ModeCore adds its line here: without it, it stays in Italian.
 let ingleseMotore = CoreWords([
     // modes
+    "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
+    "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",
     "Voce": "Voice", "Radiofaro": "Letter beacon", "Radio AM": "AM radio", "Portante fissa": "Steady carrier", "Tono intermittente": "Intermittent tone", "Segnale sconosciuto": "Unknown signal", "Voce o altro non digitale": "Voice or other non-digital",
     // details
     "identificativo RSID ricevuto": "RSID identifier received", "codice VIS ricevuto": "VIS code received", "sincronismo debole": "weak sync", "sincronismo riscontrato": "sync confirmed",

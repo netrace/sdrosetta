@@ -10,6 +10,7 @@ final class BandModel: ObservableObject {
     @Published private(set) var state = ForcedReader.State.searching
     @Published private(set) var text = ""
     @Published private(set) var picture = false
+    @Published var mute = false                     // no language to transcribe a voice with
     private(set) var id = 5_000_001
     /// Starts or stops the reader in the engine.
     var start: ((Int, String?, Double, Double) -> Void)?, stop: (() -> Void)?
@@ -39,6 +40,10 @@ final class BandModel: ObservableObject {
     func changed() { if on { go() } }
     func heard(_ s: ForcedReader.State) { if on, s != state { state = s } }
     func heard(_ t: String) { if on, t != text { text = t } }
+    /// A stretch of voice transcribed from the band.
+    func said(_ t: String) { if on, voiced { text += (text.isEmpty ? "" : " ") + t } }
+    /// The band is being read as voice, by choice or because one was found there.
+    var voiced: Bool { if ForcedReader.voice(mode) != nil { return true }; if mode == nil, case .reading(let m) = state { return ForcedReader.voice(m) != nil }; return false }
     func seen() { if on, !picture { picture = true } }
     /// Listening has started over: the band stays drawn, the reading does not.
     func forget() { on = false; text = ""; picture = false }
@@ -49,6 +54,12 @@ struct BandLayer: View {
     @ObservedObject var pick: BandModel
     var signals: [Signal]
     var size: CGSize
+    /// One click: the signal there and the exact spot, or nothing.
+    var chosen: (Signal?, Double?) -> Void
+    private func under(_ q: Double) -> (Signal, Double)? {
+        let all = signals.flatMap { s in (s.others.isEmpty ? [s.hit.lo] : s.others).map { (s, $0) } }
+        return all.filter { s, f in q > f - 15 && q < f + s.hit.hi - s.hit.lo + 15 }.min { $0.0.hit.hi - $0.0.hit.lo < $1.0.hit.hi - $1.0.hit.lo }
+    }
     private enum Part { case new, lo, hi, body }
     private final class Drag { var part = Part.new, from = BandModel.Band(lo: 0, hi: 0), at = 0.0, live = false }
     @StateObject private var hold = Holder()
@@ -88,7 +99,11 @@ struct BandLayer: View {
                 }
                 // double click on a signal: the band starts from the one found by the program
                 .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { t in
-                    let q = f(t.location.x); if let s = signals.filter({ q > $0.hit.lo - 15 && q < $0.hit.hi + 15 }).min(by: { $0.hit.hi - $0.hit.lo < $1.hit.hi - $1.hit.lo }) { pick.pick(s) }
+                    if let s = under(f(t.location.x)) { pick.pick(s.0) }
+                })
+                // one click chooses what to look at and to hear
+                .simultaneousGesture(SpatialTapGesture().onEnded { t in
+                    if part(t.location.x) != .lo, part(t.location.x) != .hi { let s = under(f(t.location.x)); chosen(s?.0, s?.1) }
                 })
             if let b = pick.band {
                 let a = x(b.lo), w = max(2, x(b.hi) - a)
@@ -114,6 +129,7 @@ struct BandBar: View {
     private var note: String {
         guard pick.on else { return active ? tr(.bandHint) : tr(.bandIdle) }
         if pick.picture { return tr(.bandPicture) }
+        if pick.voiced { return pick.mute ? tr(.speechOff) : pick.text.isEmpty ? tr(.bandVoice) : "" }
         switch pick.state {
         case .searching: return pick.mode == nil ? tr(.bandLooking) : tr(.bandTrying, core(pick.mode!))
         case .reading(let m): return pick.text.isEmpty ? tr(.bandNoText, core(m)) : pick.mode == nil ? tr(.bandFound, core(m)) : ""
@@ -131,12 +147,7 @@ struct BandBar: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     edge(\.lo, tr(.bandFrom)); Text(verbatim: "–"); edge(\.hi, tr(.bandTo)); Text(verbatim: "Hz (\(num(b.width)))").foregroundStyle(.secondary).monospacedDigit().fixedSize()
-                    Picker(tr(.bandMode), selection: Binding(get: { pick.mode ?? "" }, set: { pick.mode = $0.isEmpty ? nil : $0; pick.changed() })) {
-                        Text(tr(.bandAuto)).tag("")
-                        let l = pick.likely(signals)
-                        if !l.isEmpty { Section(tr(.likelyGroup)) { ForEach(l) { Label(core($0.mode), systemImage: $0.heard ? "star.fill" : "star").tag($0.mode) } } }
-                        ForEach(ForcedReader.modes, id: \.group) { g in Section(core(g.group)) { ForEach(g.names.filter { n in !l.contains { $0.mode == n } }, id: \.self) { Text(core($0)).tag($0) } } }
-                    }.labelsHidden().frame(maxWidth: 210)
+                    ModeMenu(pick: pick, likely: pick.likely(signals))
                     if pick.on { Button(tr(.bandStop), systemImage: "stop.fill") { pick.halt() } }
                     else { Button(tr(.bandStart), systemImage: "play.fill") { pick.go() }.disabled(!active).keyboardShortcut(.return, modifiers: .command) }
                     Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(note)
@@ -144,11 +155,29 @@ struct BandBar: View {
                     if pick.on, !pick.text.isEmpty || pick.picture { Button(tr(.bandOpen)) { open() }.buttonStyle(.link).fixedSize() }
                     Button { pick.close() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help(tr(.bandClose)).accessibilityLabel(tr(.bandClose)).keyboardShortcut(.cancelAction)
                 }
-                if pick.on, !pick.text.isEmpty {
+                if pick.on, !pick.text.isEmpty, ForcedReader.rows(pick.mode) {
+                    Text(pick.text.split(separator: "\n").suffix(4).joined(separator: "\n")).font(.system(.body, design: .monospaced)).lineLimit(4).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                } else if pick.on, !pick.text.isEmpty {
                     Text(String(pick.text.suffix(400)).replacingOccurrences(of: "\n", with: " ")).font(.system(.body, design: .monospaced)).lineLimit(2).truncationMode(.head).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.controlSize(.small).padding(.horizontal, 12).padding(.vertical, 7).background(Color(nsColor: .windowBackgroundColor))
         }
+    }
+}
+
+/// Every mode that can be imposed: the plausible ones at hand, the others one step further, by family.
+struct ModeMenu: View {
+    @ObservedObject var pick: BandModel
+    var likely: [Likely]
+    private func on(_ m: String?) -> Binding<Bool> { Binding(get: { pick.mode == m }, set: { _ in if pick.mode != m { pick.mode = m; pick.changed() } }) }
+    var body: some View {
+        Menu {
+            Toggle(tr(.bandAuto), isOn: on(nil))
+            if !likely.isEmpty { Section(tr(.likelyGroup)) { ForEach(likely) { m in Toggle(isOn: on(m.mode)) { Label(core(m.mode), systemImage: m.heard ? "star.fill" : "star") } } } }
+            Divider()
+            ForEach(ForcedReader.modes, id: \.group) { g in Menu(core(g.group)) { ForEach(g.names, id: \.self) { n in Toggle(core(n), isOn: on(n)) } } }
+        } label: { Text(pick.mode.map(core) ?? tr(.bandAuto)) }
+        .frame(maxWidth: 210).fixedSize(horizontal: true, vertical: false).help(tr(.bandMode)).accessibilityLabel(tr(.bandMode)).accessibilityValue(pick.mode.map(core) ?? tr(.bandAuto))
     }
 }
 

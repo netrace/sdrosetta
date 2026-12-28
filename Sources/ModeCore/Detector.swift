@@ -32,6 +32,8 @@ public final class ModeDetector {
     public var onRead: ((Reading) -> Void)?             // WSPR, JS8, DSC, JT65, JT9: same id = row to replace
     public var onImage: ((RadioImage) -> Void)?         // SSTV and weather fax: same id = same image, more rows
     public private(set) var forced: ForcedReader?       // hand-picked band
+    /// Voice from the hand-picked band, at 8 kHz. `digital`: FreeDV, already decoded.
+    public var onBandVoice: ((_ voice: [Float], _ digital: Bool) -> Void)?
     public var onForced: ((ForcedReader.State) -> Void)?
     private let sstv = SstvDecoder(), fax = FaxDecoder()
     private var cw: [CwReader] = []
@@ -96,13 +98,13 @@ public final class ModeDetector {
     /// Reads a hand-picked band, from now on and also in the last minute already gone. `mode` nil: it is searched in there.
     /// With the same `id` the new text takes the place of the old one.
     public func force(id: Int, mode: String?, lo: Double, hi: Double) {
-        forced = ForcedReader(id: id, mode: mode, lo: max(100, min(lo, hi)), hi: min(3700, max(lo, hi)), audio: recent(seconds: mode?.hasPrefix("SSTV") == true || mode?.hasPrefix("Meteofax") == true ? 150 : 60).dropLast(since), now: Int((time * FS).rounded()) - since)          // the rest arrives with the next analysis
+        forced = ForcedReader(id: id, mode: mode, lo: max(100, min(lo, hi)), hi: min(3700, max(lo, hi)), audio: recent(seconds: ForcedReader.past(mode)).dropLast(since), now: Int((time * FS).rounded()) - since)          // the rest arrives with the next analysis
         readForced([])
     }
     public func unforce() { forced = nil }
     private func readForced(_ new: [Float]) {
         guard let f = forced else { return }
-        let (r, g) = f.push(new); if let r { onRead?(r) }; for i in g { onImage?(i) }; onForced?(f.state)
+        let (r, g) = f.push(new); if let r { onRead?(r) }; for i in g { onImage?(i) }; let v = f.takeVoice(); if !v.isEmpty { onBandVoice?(v, f.digital) }; onForced?(f.state)
     }
 
     private func block(_ c: [Float]) {
@@ -240,7 +242,7 @@ public final class ModeDetector {
             Multi.settle(&hits, live)
             let dv = live.compactMap { $0 as? FreeDvReader }
             for i in hits.indices { if dv.contains(where: { $0.synced && $0.mode == hits[i].mode }) { hits[i].certainty = .verified; hits[i].detail = "voce decodificata" } }
-            if let onVoice, let r = dv.first(where: { $0.synced }) ?? dv.first { let v = r.takeVoice(); if !v.isEmpty { onVoice(v) } }
+            if let onVoice, let r = dv.first(where: { $0.synced }) ?? dv.first { let v = r.takeVoice(); if !v.isEmpty, forced?.digital != true { onVoice(v) } }
             // the slow tones of DominoEX, THOR and Throb fool JT9 and JT65, which have no error check
             let slow = live.compactMap { $0 as? ToneReader }.map { ($0.band.0, $0.band.1, $0.end) } + ended + live.filter { Throb.plan($0.mode) != nil }.map { ($0.band.0, $0.band.1, Int.max) }
             reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && slow.contains { $0.0 < r.freq + 20 && $0.1 > r.freq - 20 && Double($0.2) / FS > r.start + 8 } }

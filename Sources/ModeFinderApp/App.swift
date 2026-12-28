@@ -38,7 +38,7 @@ import ModeCore
                     KnownButton().keyboardShortcut("f", modifiers: [.command, .shift])
                     Button(tr(.stepUp)) { model.kiwi.move(model.kiwi.step) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
                     Button(tr(.stepDown)) { model.kiwi.move(-model.kiwi.step) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
-                    Toggle(tr(.monitor), isOn: $model.monitorOn).keyboardShortcut("m", modifiers: [.command, .shift])
+                    Toggle(tr(.monitor), isOn: $model.soundOn).keyboardShortcut("m", modifiers: [.command, .shift])
                 }
             }
         Window(tr(.known), id: KnownWindow.id) { KnownWindow(known: known, model: model, kiwi: model.kiwi).id(prefs.language) }

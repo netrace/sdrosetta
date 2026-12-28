@@ -27,6 +27,14 @@ final class Model: ObservableObject {
     @Published private(set) var tuned: KiwiTune?          // tuning in use: that of the KiwiSDR, or of the radio if the user typed it
     @Published private(set) var linked = false
     @Published var monitorOn: Bool { didSet { save(monitorOn, "monitor"); let v = monitorOn; intake.async { self.monitoring = v; if !v { self.monitor.stop() } } } }
+    /// The same for the sound card and for files. Apart, because there the sound is often already in the room.
+    @Published var playOn: Bool { didSet { save(playOn, "playInput"); let v = playOn; intake.async { self.playing = v; if !v { self.monitor.stop() } } } }
+    /// The switch for what is being listened to now.
+    var soundOn: Bool { get { onKiwi && fileName == nil ? monitorOn : playOn } set { if onKiwi && fileName == nil { monitorOn = newValue } else { playOn = newValue } } }
+    /// Stretch of band sent to the speakers; nil: everything.
+    struct Ear: Equatable { var lo: Double, hi: Double, kind = BandLens.Kind.plain }
+    @Published private(set) var ear: Ear?
+    private var chosen: (id: Int, spot: Double?)?, bandFirst = false, earAll = false      // the last thing touched is what is heard
     /// FreeDV voice from the speakers. Off by default: with the sound card it could feed back into the input.
     @Published var digitalOn: Bool { didSet { save(digitalOn, "digitalVoice"); let v = digitalOn; intake.async { self.digital = v; if !v { self.voice.stop(); self.voiceUntil = .distantPast } } } }
     @Published var volume: Double { didSet { save(volume, "volume"); let v = Float(volume); intake.async { self.monitor.volume = v; self.voice.volume = v } } }
@@ -69,7 +77,8 @@ final class Model: ObservableObject {
     private var heardAt = Date()               // when the audio under examination arrived
     private let source: AudioSource
     private let radio: KiwiSource, monitor = Monitor()
-    private var monitoring = false
+    private var monitoring = false, playing = false, aimed: Ear?, lens: BandLens?       // on `intake`
+    private let bandWriter = SpeechWriter(); private var bandFed = 0, bandShift = 0.0    // voice of the hand-picked band
     private let voice = Monitor(), digitalWriter = SpeechWriter()     // digital voice: listening and transcription
     private var digital = false, voiceUntil = Date.distantPast, spokenNow: [Float]? = nil, fed = 0, quiet = 0.0, digitalShift = 0.0
     private var filter = 0.0                     // width chosen on the KiwiSDR; 0 = not known
@@ -86,7 +95,7 @@ final class Model: ObservableObject {
     private let clips = ClipStore(folder: Model.clipFolder)
     static let clipFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent((Bundle.main.bundleIdentifier == "local.modefinder" ? "Mode Finder" : "Mode Finder Prova/" + (Bundle.main.bundleIdentifier ?? "senza nome")) + "/Spezzoni")
     private var waiting = false              // only on the main thread
-    private var timer: Timer?, activity: NSObjectProtocol?, watch: AnyCancellable?
+    private var timer: Timer?, activity: NSObjectProtocol?, watch: AnyCancellable?, bandWatch: AnyCancellable?
 
     init() {
         let d = UserDefaults.standard
@@ -94,24 +103,30 @@ final class Model: ObservableObject {
         channel = ChannelChoice(rawValue: d.string(forKey: "channel") ?? "") ?? .mix
         showUnknown = d.object(forKey: "showUnknown") as? Bool ?? true
         saveClips = d.object(forKey: "saveClips") as? Bool ?? true
-        monitorOn = d.bool(forKey: "monitor"); volume = d.object(forKey: "volume") as? Double ?? 0.5
+        monitorOn = d.bool(forKey: "monitor"); playOn = d.bool(forKey: "playInput"); volume = d.object(forKey: "volume") as? Double ?? 0.5
         speech = d.string(forKey: "speech") ?? "auto"
         source = AudioSource(queue: intake); radio = KiwiSource(queue: intake)
         digitalOn = d.bool(forKey: "digitalVoice")
-        monitoring = monitorOn; digital = digitalOn; monitor.volume = Float(volume); voice.volume = Float(volume)
+        monitoring = monitorOn; playing = playOn; digital = digitalOn; monitor.volume = Float(volume); voice.volume = Float(volume)
         clipsOn = saveClips
         watch = Prefs.shared.$clipsMax.sink { [weak self] v in self?.queue.async { self?.clips.maxBytes = v * 1_000_000 } }
         source.channel = channel
-        source.onSamples = { [weak self] x, r in self?.arrived(x, r) }
+        source.onSamples = { [weak self] x, r in self?.arrived(x, r); self?.sound(x, r, kiwi: false) }
         radio.onSamples = { [weak self] x, r in
             guard let self else { return }
-            self.arrived(x, r); if self.monitoring, self.voiceUntil < Date() { self.monitor.play(x, r) }
+            self.arrived(x, r); self.sound(x, r, kiwi: true)
         }
         radio.onState = { [weak self] s in DispatchQueue.main.async { self?.radioState(s) } }
         // from the reconstructed voice the text is taken but not the callsigns: the good one arrives in writing, with its own check
         digitalWriter.onLine = { [weak self] l in
             guard let self else { return }
             self.queue.async { let t = self.stamp(l.start + self.digitalShift); DispatchQueue.main.async { self.note(t, l, l.text) } }
+        }
+        // the band was imposed by hand: what is said there is shown, never logged
+        bandWriter.most = 10
+        bandWriter.onLine = { [weak self] l in
+            guard let self else { return }
+            self.queue.async { let t = self.stamp(l.start + self.bandShift); DispatchQueue.main.async { self.band.said(l.text); if !self.hearingVoice { self.note(t, l, l.text) } } }
         }
         writer.onLine = { [weak self] l in
             guard let self else { return }
@@ -127,8 +142,9 @@ final class Model: ObservableObject {
         }
         Task { [weak self] in let l = await SpeechWriter.installed(); await MainActor.run { self?.speechLanguages = l; self?.setSpeech() } }
         queue.async { let c = self.clipText; DispatchQueue.main.async { self.clipInfo = c } }
-        band.start = { [weak self] id, m, lo, hi in self?.queue.async { self?.detector?.force(id: id, mode: m, lo: lo, hi: hi) } }
-        band.stop = { [weak self] in self?.queue.async { self?.detector?.unforce() } }
+        band.start = { [weak self] id, m, lo, hi in self?.queue.async { self?.bandWriter.finish(); self?.detector?.force(id: id, mode: m, lo: lo, hi: hi) } }
+        band.stop = { [weak self] in self?.queue.async { self?.bandWriter.finish(); self?.detector?.unforce() } }
+        bandWatch = band.$band.combineLatest(band.$mode).sink { [weak self] b, m in self?.bandMoved(b, m) }
         kiwi.changed = { [weak self] t, old in self?.retune(t, old) }
         dial.changed = { [weak self] t in
             guard let self, self.listening, !self.onKiwi else { return }
@@ -173,7 +189,8 @@ final class Model: ObservableObject {
     private func setSpeech() {
         let auto = speechLanguages.filter { $0 == "it_IT" || $0 == "en_GB" }
         let l = speech == "off" ? [] : speech != "auto" && speechLanguages.contains(speech) ? [speech] : auto
-        queue.async { self.writer.locales = l; self.digitalWriter.locales = l }
+        band.mute = l.isEmpty
+        queue.async { self.writer.locales = l; self.bandWriter.locales = l; self.digitalWriter.locales = l }
     }
     var hearingVoice: Bool { signals.contains { $0.hit.mode == "Voce" && isActive($0) } }
     var spokenText: String { spoken.map { "\($0.when) \($0.text)" }.joined(separator: "\n") }
@@ -258,10 +275,10 @@ final class Model: ObservableObject {
     private func stopRadio() { radio.stop(); monitor.stop(); voice.stop() }
     func stop() {
         endRecording()
-        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
+        source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish(); self.bandWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
-    func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.spokenNow = nil; self.clips.newSession() } }
+    func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.bandWriter.reset(); self.bandFed = 0; self.spokenNow = nil; self.clips.newSession() } }
 
     /// Name given by hand: it stays in the clip's sheet.
     func rename(_ s: Signal, _ name: String) {
@@ -339,17 +356,49 @@ final class Model: ObservableObject {
                     guard g == self.generation else { return }
                     guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: n),
                           (try? f.read(into: b, frameCount: n)) != nil, b.frameLength > 0, let c = b.floatChannelData else {
-                        self.queue.async { self.writer.finish(); self.digitalWriter.finish(); DispatchQueue.main.async { if self.fileName == url.lastPathComponent { self.fileName = nil } } }; return
+                        self.queue.async { self.writer.finish(); self.digitalWriter.finish(); self.bandWriter.finish(); DispatchQueue.main.async { if self.fileName == url.lastPathComponent { self.fileName = nil } } }; return
                     }
                     let ch = Int(f.processingFormat.channelCount), m = Int(b.frameLength)
                     var x = [Float](repeating: 0, count: m * ch)
                     for i in 0..<m { for j in 0..<ch { x[i * ch + j] = c[j][i] } }
-                    self.arrived(AudioSource.mono(x, channels: ch, pick: self.source.channel), r)
+                    let y = AudioSource.mono(x, channels: ch, pick: self.source.channel); self.arrived(y, r); self.sound(y, r, kiwi: false)
                     self.intake.asyncAfter(deadline: t0 + .milliseconds(50 * (k + 1))) { chunk(k + 1) }
                 }
                 chunk(0)
             }
         } catch { message = tr(.fileUnreadable, error.localizedDescription) }
+    }
+
+    // MARK: what is heard
+    /// The user looks at a signal (`spot`: that one station among many), or at none.
+    func choose(_ id: Int?, spot: Double? = nil) { chosen = id.map { ($0, spot) }; bandFirst = id == nil && band.band != nil; earAll = false; aim() }
+    var watched: Int? { chosen?.id }
+    /// The station at `f` is the one chosen, or no single one was.
+    func hears(_ f: Double) -> Bool { chosen?.spot.map { abs($0 - f) < 20 } ?? true }
+    private var bandMode: String?, bandAt: BandModel.Band?
+    private func bandMoved(_ b: BandModel.Band?, _ m: String?) { bandAt = b; bandMode = m; bandFirst = b != nil; if b != nil { earAll = false }; aim() }
+    /// Back to the whole audio, until something else is touched.
+    func hearAll() { earAll = true; aim() }
+    private func aim() {
+        var e: Ear?
+        if earAll { e = nil }
+        else if bandFirst, let b = bandAt { e = Ear(lo: b.lo, hi: b.hi, kind: ForcedReader.voice(bandMode) ?? .plain) }
+        else if let c = chosen, let s = signals.first(where: { $0.id == c.id }) {
+            let w = s.hit.hi - s.hit.lo, all = s.others.isEmpty ? [s.hit.lo] : s.others
+            let lo = c.spot ?? all.min()!, hi = (c.spot ?? all.max()!) + w, m = max(25, 0.06 * w)
+            e = Ear(lo: max(20, lo - m), hi: hi + m, kind: s.hit.mode == "Radio AM" ? .am : .plain)
+            // the recogniser refines the edges all the time: small steps must not be heard
+            if let o = ear, o.kind == e!.kind, abs(o.lo - e!.lo) < 20, abs(o.hi - e!.hi) < 20 { e = o }
+        }
+        guard e != ear else { return }
+        ear = e; intake.async { self.aimed = e }
+    }
+    /// To the speakers, on `intake`.
+    private func sound(_ x: [Float], _ r: Double, kiwi: Bool) {
+        guard kiwi ? monitoring : playing, voiceUntil < Date() else { return }
+        guard let a = aimed, a.hi < r / 2 else { lens = nil; monitor.play(x, r); return }
+        if lens == nil || lens!.lo != a.lo || lens!.hi != a.hi || lens!.kind != a.kind || lens!.rate != r { lens = BandLens(lo: a.lo, hi: a.hi, rate: r, kind: a.kind, level: true) }
+        monitor.play(lens!.push(x), r)
     }
 
     /// Audio just arrived, on `intake`.
@@ -394,6 +443,16 @@ final class Model: ObservableObject {
                 guard self.live else { return }
                 self.intake.async {
                     guard self.digital else { return }
+                    self.monitor.stop(); self.voiceUntil = Date().addingTimeInterval(6); self.voice.play(Array(v.suffix(24000)), 8000, spare: 2, most: 25)
+                }
+            }
+            d.onBandVoice = { [weak self] v, digital in
+                guard let self else { return }
+                self.bandWriter.add(v, 8000, voice: true); self.bandFed += v.count; self.bandShift = (self.detector?.time ?? 0) - Double(self.bandFed) / 8000
+                // FreeDV as it arrives is only noise: the rebuilt voice takes its place
+                guard digital else { return }
+                self.intake.async {
+                    guard self.digital || self.monitoring || self.playing else { return }
                     self.monitor.stop(); self.voiceUntil = Date().addingTimeInterval(6); self.voice.play(Array(v.suffix(24000)), 8000, spare: 2, most: 25)
                 }
             }
@@ -486,6 +545,7 @@ final class Model: ObservableObject {
                 if mark != self.signalMark { self.signalMark = mark; self.signals = s; self.texts.update(s, kHz: { self.tuned?.radio($0) }, stamp: { Self.stamp($0, live, began) }) }
                 if floor(t) != self.time { self.time = floor(t) }
                 if self.passband != w { self.passband = w }
+                self.aim()
             }
         }
     }

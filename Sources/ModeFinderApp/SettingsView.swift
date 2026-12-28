@@ -77,6 +77,7 @@ struct SettingsView: View {
             Section(tr(.soundCard)) {
                 InputPicker(model: model)
                 ChannelPicker(model: model).disabled(model.onKiwi)
+                Toggle(tr(.monitor), isOn: $model.playOn).help(tr(.monitorHelp))
             }
             Section("KiwiSDR") {
                 LabeledContent(tr(.receiver)) {
@@ -85,7 +86,7 @@ struct SettingsView: View {
                 }
                 Toggle(tr(.monitor), isOn: $model.monitorOn).help(tr(.monitorHelp))
                 Toggle(tr(.digitalVoice), isOn: $model.digitalOn).help(tr(.digitalVoiceHelp))
-                Slider(value: $model.volume, in: 0...1) { Text(tr(.volume)) }.disabled(!model.monitorOn && !model.digitalOn)
+                Slider(value: $model.volume, in: 0...1) { Text(tr(.volume)) }
             }
             Section { SpeechPicker(model: model) } footer: { note(!SpeechWriter.supported || model.speechLanguages.isEmpty ? tr(.noSpeechText) : tr(.speechHelp)) }
         }
