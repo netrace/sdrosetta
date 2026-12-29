@@ -4,7 +4,7 @@ import PackageDescription
 let fast: [SwiftSetting] = [.unsafeFlags(["-Ounchecked"], .when(configuration: .release))]
 let package = Package(
     name: "ModeFinder",
-    platforms: [.macOS(.v14), .iOS(.v17)],
+    platforms: [.macOS(.v12), .iOS(.v17)],
     // used by the iPhone app, which lives in its own repository
     products: [.library(name: "ModeCore", targets: ["ModeCore"]), .library(name: "SpotCore", targets: ["SpotCore"])],
     targets: [

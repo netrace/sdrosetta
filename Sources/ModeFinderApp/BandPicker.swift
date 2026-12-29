@@ -65,6 +65,7 @@ struct BandLayer: View {
         let all = signals.flatMap { s in (s.others.isEmpty ? [s.hit.lo] : s.others).map { (s, $0) } }
         return all.filter { s, f in q > f - 15 && q < f + s.hit.hi - s.hit.lo + 15 }.min { $0.0.hit.hi - $0.0.hit.lo < $1.0.hit.hi - $1.0.hit.lo }
     }
+    private func last() -> CGPoint? { pointer.x.map { CGPoint(x: $0, y: 0) } }
     private enum Part { case new, lo, hi, body }
     private final class Drag { var part = Part.new, from = BandModel.Band(lo: 0, hi: 0), at = 0.0, live = false }
     @StateObject private var hold = Holder()
@@ -99,17 +100,13 @@ struct BandLayer: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).gesture(gesture)
-                .onContinuousHover { p in
-                    if case .active(let q) = p { pointer.x = q.x; switch part(q.x) { case .lo, .hi: NSCursor.resizeLeftRight.set(); case .body: NSCursor.openHand.set(); case .new: NSCursor.crosshair.set() } } else { pointer.x = nil; NSCursor.arrow.set() }
+                .pointing { p in
+                    if let q = p { pointer.x = q.x; switch part(q.x) { case .lo, .hi: NSCursor.resizeLeftRight.set(); case .body: NSCursor.openHand.set(); case .new: NSCursor.crosshair.set() } } else { pointer.x = nil; NSCursor.arrow.set() }
                 }
                 // double click on a signal: the band starts from the one found by the program
-                .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { t in
-                    if let s = under(f(t.location.x)) { pick.pick(s.0) }
-                })
+                .clicked(2, last: last) { p in if let s = under(f(p.x)) { pick.pick(s.0) } }
                 // one click chooses what to look at and to hear
-                .simultaneousGesture(SpatialTapGesture().onEnded { t in
-                    if part(t.location.x) != .lo, part(t.location.x) != .hi { let s = under(f(t.location.x)); chosen(s?.0, s?.1) }
-                })
+                .clicked(1, last: last) { p in if part(p.x) != .lo, part(p.x) != .hi { let s = under(f(p.x)); chosen(s?.0, s?.1) } }
             if let b = pick.band {
                 let a = x(b.lo), w = max(2, x(b.hi) - a)
                 Rectangle().fill(.black.opacity(0.45)).frame(width: max(0, a)).allowsHitTesting(false)

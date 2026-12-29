@@ -151,7 +151,7 @@ final class Updater: ObservableObject {
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), app.path]
         try? p.run(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
     }
-    private static func say(_ t: String, _ s: String) { let a = NSAlert(); a.messageText = t; a.informativeText = s; NSApp.activate(); a.runModal() }
+    private static func say(_ t: String, _ s: String) { let a = NSAlert(); a.messageText = t; a.informativeText = s; Old.activate(); a.runModal() }
 }
 
 /// The strip at the top of the window when there is a new version.

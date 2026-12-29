@@ -66,7 +66,7 @@ private func label(_ f: KnownFrequency) -> String { f.country.isEmpty ? core(f.l
 private func knownNumber(_ k: Double) -> String { k == k.rounded() ? String(Int(k)) : "\(k)" }
 
 /// Lines up its contents and wraps when the line is full.
-struct Flow: Layout {
+@available(macOS 13, *) struct Flow: Layout {
     var gap: CGFloat = 5
     private func place(_ width: CGFloat, _ views: Subviews) -> (CGSize, [CGPoint]) {
         var x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0, wide: CGFloat = 0, at: [CGPoint] = []
@@ -122,7 +122,7 @@ struct KnownWindow: View {
                 Spacer(minLength: 8)
                 Text(r.mode.rawValue).font(.caption).foregroundStyle(.secondary)
             }
-            Flow {
+            Flowing {
                 ForEach(l) { chip($0) }
                 if !all { Button(tr(.knownMore, r.list.count - l.count)) { known.open.insert(r.id) }.buttonStyle(.link).font(.callout).padding(.vertical, 2) }
             }
@@ -157,6 +157,13 @@ struct KnownWindow: View {
 }
 /// Opens the window: from the tuning panel and the Radio menu.
 struct KnownButton: View {
-    @Environment(\.openWindow) private var openWindow
-    var body: some View { Button(tr(.knownOpen)) { openWindow(id: KnownWindow.id) } }
+    /// macOS 12 and 13: the window is made by hand.
+    static var show: (() -> Void)?
+    var body: some View {
+        if #available(macOS 14, *), !Old.pretend { Opener() } else { Button(tr(.knownOpen)) { Self.show?() } }
+    }
+    @available(macOS 13, *) private struct Opener: View {
+        @Environment(\.openWindow) private var openWindow
+        var body: some View { Button(tr(.knownOpen)) { openWindow(id: KnownWindow.id) } }
+    }
 }

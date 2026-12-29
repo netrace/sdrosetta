@@ -18,8 +18,12 @@ struct SettingsView: View {
             spots.tabItem { Label(tr(.tabSpots), systemImage: "paperplane") }.tag(Desk.Tab.spots)
         }.frame(width: 540)
     }
-    private func form<C: View>(@ViewBuilder _ c: () -> C) -> some View { Form { c() }.formStyle(.grouped).fixedSize(horizontal: false, vertical: true) }
+    private func form<C: View>(@ViewBuilder _ c: () -> C) -> some View { Form { c() }.groupedForm().fixedSize(horizontal: false, vertical: true) }
     private func note(_ s: String) -> some View { Text(s).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
+
+    @ViewBuilder private func two(_ a: String, _ b: String) -> some View {
+        if #available(macOS 14, *), !Old.pretend { Text(a); Text(b) } else { VStack(alignment: .leading, spacing: 2) { Text(a); Text(b).font(.callout).foregroundStyle(.secondary) } }
+    }
 
     private var general: some View {
         form {
@@ -30,10 +34,10 @@ struct SettingsView: View {
             Section { Toggle(tr(.showUnknown), isOn: $model.showUnknown) }
             Section {
                 Toggle(tr(.updAuto), isOn: $updater.auto)
-                LabeledContent(tr(.updHave, About.version)) { Button(tr(.updLook)) { updater.look(asked: true) }.disabled(updater.state == .checking) }
+                Line(tr(.updHave, About.version)) { Button(tr(.updLook)) { updater.look(asked: true) }.disabled(updater.state == .checking) }
             } footer: { note(tr(.updNote)) }
             Section {
-                LabeledContent("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Credits") }; Button(tr(.licenseButton)) { About.open("License") } } }
+                Line("SDRosetta \(About.version), \(tr(.madeBy))") { HStack { Button(tr(.creditsButton)) { About.open("Credits") }; Button(tr(.licenseButton)) { About.open("License") } } }
             } footer: { note(tr(.freeSoftware)) }
         }
     }
@@ -42,9 +46,9 @@ struct SettingsView: View {
         form {
             Section {
                 checked(tr(.callsign), "IK1ABC", $prefs.call, prefs.callCheck, callText)
-                    .onChange(of: prefs.call) { let t = Check.tidyCall(prefs.call); if t != prefs.call { prefs.call = t } }
+                    .changed(of: prefs.call) { let t = Check.tidyCall(prefs.call); if t != prefs.call { prefs.call = t } }
                 checked(tr(.locator), "JN45ab", $prefs.grid, prefs.gridCheck, gridText)
-                    .onChange(of: prefs.grid) { let t = Check.tidyGrid(prefs.grid); if t != prefs.grid { prefs.grid = t } }
+                    .changed(of: prefs.grid) { let t = Check.tidyGrid(prefs.grid); if t != prefs.grid { prefs.grid = t } }
             } footer: { note(tr(.stationNote)) }
             Section {
                 TextField(tr(.rig), text: $prefs.rig, prompt: Text("IC-7300"))
@@ -86,7 +90,7 @@ struct SettingsView: View {
                 Toggle(tr(.monitor), isOn: $model.playOn).help(tr(.monitorHelp))
             }
             Section(tr(.kiwiInput)) {
-                LabeledContent(tr(.receiver)) {
+                Line(tr(.receiver)) {
                     HStack { Text(kiwi.tune.url.isEmpty ? tr(.noneChosen) : "\(kiwi.tune.name) · \(kiwi.tune.label)").lineLimit(1).truncationMode(.middle)
                         Button(tr(.chooseReceiver)) { model.showKiwi() } }
                 }
@@ -107,7 +111,7 @@ struct SettingsView: View {
                 }.disabled(!model.saveClips)
             } footer: { note(tr(.clipsNote)) }
             Section {
-                LabeledContent(tr(.clipsNow)) { HStack { Text(model.clipInfo.isEmpty ? tr(.none) : model.clipInfo); Button(tr(.openFolder)) { model.openClips() } } }
+                Line(tr(.clipsNow)) { HStack { Text(model.clipInfo.isEmpty ? tr(.none) : model.clipInfo); Button(tr(.openFolder)) { model.openClips() } } }
             }
         }
     }
@@ -123,8 +127,8 @@ struct SettingsView: View {
                 }
             } footer: { note(tr(.spotNote)) }
             Section(tr(.sites)) {
-                Toggle(isOn: $prefs.spotPsk) { Text("PSK Reporter"); Text(tr(.pskNote)) }
-                Toggle(isOn: $prefs.spotWspr) { Text("WSPRnet"); Text(tr(.wsprNote)) }
+                Toggle(isOn: $prefs.spotPsk) { two("PSK Reporter", tr(.pskNote)) }
+                Toggle(isOn: $prefs.spotWspr) { two("WSPRnet", tr(.wsprNote)) }
             }.disabled(!prefs.spotOn)
             SpotState(link: model.spots, dial: model.dial, model: model)
         }

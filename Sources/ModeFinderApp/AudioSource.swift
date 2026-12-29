@@ -15,7 +15,9 @@ final class AudioSource: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate 
     init(queue: DispatchQueue) { self.queue = queue }
 
     static func devices() -> [AVCaptureDevice] {
-        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices
+        var kinds: [AVCaptureDevice.DeviceType] = [.builtInMicrophone, .externalUnknown]      // the names before macOS 14
+        if #available(macOS 14, *) { kinds = [.microphone, .external] }
+        return AVCaptureDevice.DiscoverySession(deviceTypes: kinds, mediaType: .audio, position: .unspecified).devices
             .filter { !$0.localizedName.hasPrefix("CADefaultDeviceAggregate") }     // service device created by macOS for the app itself
     }
 

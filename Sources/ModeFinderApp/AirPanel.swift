@@ -65,17 +65,18 @@ struct AirPanel: View {
             Rectangle().fill(Ink.dim.opacity(0.5)).frame(height: 1)
             // side by side, or one above the other in a narrow window
             GeometryReader { g in
-                let side = g.size.width >= 720, l = side ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                l {
-                    printer.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Rectangle().fill(Ink.dim.opacity(0.5)).frame(width: side ? 1 : nil, height: side ? nil : 1)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 14) { ForEach(AirBook.Page.allCases, id: \.self) { p in key(p.rawValue, air.page == p ? Ink.white : Ink.dim) { air.page = p } } }
-                        if air.page == .traffic { traffic } else { stations }
-                    }.padding(.leading, side ? 10 : 12).padding(.vertical, 6).frame(maxWidth: side ? 380 : .infinity, maxHeight: side ? .infinity : g.size.height * 0.42, alignment: .topLeading)
-                }
+                let side = g.size.width >= 720
+                if side { HStack(spacing: 0) { halves(side, g.size.height) } } else { VStack(spacing: 0) { halves(side, g.size.height) } }
             }
         }.font(Self.font).background(Ink.back).environment(\.colorScheme, .dark)
+    }
+    @ViewBuilder private func halves(_ side: Bool, _ tall: CGFloat) -> some View {
+        printer.frame(maxWidth: .infinity, maxHeight: .infinity)
+        Rectangle().fill(Ink.dim.opacity(0.5)).frame(width: side ? 1 : nil, height: side ? nil : 1)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 14) { ForEach(AirBook.Page.allCases, id: \.self) { p in key(p.rawValue, air.page == p ? Ink.white : Ink.dim) { air.page = p } } }
+            if air.page == .traffic { traffic } else { stations }
+        }.padding(.leading, side ? 10 : 12).padding(.vertical, 6).frame(maxWidth: side ? 380 : .infinity, maxHeight: side ? .infinity : tall * 0.42, alignment: .topLeading)
     }
     private func key(_ t: String, _ c: Color = Ink.cyan, _ f: @escaping () -> Void) -> some View {
         Button(action: f) { Text(t).font(Self.bold).foregroundStyle(c).contentShape(Rectangle()) }.buttonStyle(.plain)
@@ -91,7 +92,7 @@ struct AirPanel: View {
         } else { paper }
     }
     private var paper: some View {
-        ScrollView {
+        Tail {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(air.shown) { e in
                     VStack(alignment: .leading, spacing: 1) {
@@ -102,7 +103,7 @@ struct AirPanel: View {
                     }.textSelection(.enabled)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-        }.defaultScrollAnchor(.bottom)
+        }
     }
     /// The first word is the label, set apart from the data by two spaces.
     private func line(_ s: String) -> some View {

@@ -57,7 +57,7 @@ final class PageRadio: NSObject, NetRadio, WKNavigationDelegate, WKScriptMessage
         close(); tune = t
         guard let u = Self.address(t) else { set(.failed("Indirizzo del ricevitore non valido")); return }
         let c = WKWebViewConfiguration(); c.mediaTypesRequiringUserActionForPlayback = []; c.websiteDataStore = .nonPersistent()
-        c.preferences.inactiveSchedulingPolicy = .none                                         // behind other windows it must keep playing
+        if #available(macOS 14, *) { c.preferences.inactiveSchedulingPolicy = .none }                                        // behind other windows it must keep playing
         c.userContentController.addUserScript(WKUserScript(source: Self.tap, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         c.userContentController.add(Weak(self), name: "sound")
         let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 1060, height: 700), configuration: c); v.navigationDelegate = self; v.uiDelegate = self

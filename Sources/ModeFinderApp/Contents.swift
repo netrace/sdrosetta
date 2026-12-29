@@ -118,8 +118,8 @@ struct HellView: View {
     }
     var body: some View {
         if let c = cg {
-            ScrollView(.horizontal) { Image(decorative: c, scale: 1).resizable().interpolation(.medium).frame(width: CGFloat(g.width) * 2, height: CGFloat(g.height) * 1.1) }
-                .defaultScrollAnchor(.trailing).frame(maxWidth: CGFloat(g.width) * 2).background(.white).clipShape(RoundedRectangle(cornerRadius: 4))
+            Tail(.trailing) { Image(decorative: c, scale: 1).resizable().interpolation(.medium).frame(width: CGFloat(g.width) * 2, height: CGFloat(g.height) * 1.1) }
+                .frame(maxWidth: CGFloat(g.width) * 2).background(.white).clipShape(RoundedRectangle(cornerRadius: 4))
                 .accessibilityLabel(tr(.hellLabel)).help(tr(.hellHelp))
                 .contextMenu { Button(tr(.copyImage)) { NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([NSImage(cgImage: c, size: NSSize(width: g.width * 2, height: g.height * 2))]) } }
         }
@@ -142,7 +142,7 @@ struct VoicePage: View {
                       text: !SpeechWriter.supported ? tr(.noSpeechMac) : none ? tr(.noSpeechText) : model.speech == "off" ? tr(.speechOffText) : tr(.noVoiceText))
             } else {
                 Divider()
-                ScrollView {
+                Tail {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         ForEach(model.spoken) { s in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -151,7 +151,7 @@ struct VoicePage: View {
                             }.accessibilityElement(children: .combine)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10)
-                }.defaultScrollAnchor(.bottom)
+                }
             }
         }
     }
@@ -269,20 +269,23 @@ struct SignalPage: View {
                 Divider()
                 ScrollView { facts(s).padding(14).frame(maxWidth: .infinity, alignment: .leading) }
             }
-        } else { Empty(icon: "waveform.slash", title: tr(.signalGone), text: tr(.signalGoneText)) }
+        } else { Empty(icon: Old.icon("waveform.slash", "waveform"), title: tr(.signalGone), text: tr(.signalGoneText)) }
+    }
+    @ViewBuilder private func rows(_ s: Signal) -> some View {
+        let h = s.hit
+        fact(tr(.center), num(h.center) + " Hz")
+        if let r = model.tuned?.radio(h.center) { fact(tr(.onAir), num(r, 2) + " kHz") }
+        fact(tr(.width), num(max(1, h.hi - h.lo)) + " Hz")
+        if h.snr.isFinite { fact("SNR", String(format: "%+.0f dB", h.snr) + " " + tr(.in25k)) }
+        if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
+        fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
     }
     private func facts(_ s: Signal) -> some View {
         let h = s.hit
         return VStack(alignment: .leading, spacing: 14) {
             Label { Text([h.certainty.label, core(h.detail)].filter { !$0.isEmpty }.joined(separator: " · ")) } icon: { Image(systemName: h.certainty.icon).foregroundStyle(h.certainty.color) }
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
-                fact(tr(.center), num(h.center) + " Hz")
-                if let r = model.tuned?.radio(h.center) { fact(tr(.onAir), num(r, 2) + " kHz") }
-                fact(tr(.width), num(max(1, h.hi - h.lo)) + " Hz")
-                if h.snr.isFinite { fact("SNR", String(format: "%+.0f dB", h.snr) + " " + tr(.in25k)) }
-                if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
-                fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
-            }
+            if #available(macOS 13, *), !Old.pretend { Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) { rows(s) } }
+            else { VStack(alignment: .leading, spacing: 6) { rows(s) } }
             if h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "dPMR"].contains(h.mode) { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
             if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)
@@ -304,5 +307,8 @@ struct SignalPage: View {
         let l = KnownFrequency.near(t.radio(h.center) ?? t.kHz)
         return l.isEmpty ? nil : l.map { core($0.name) }.joined(separator: " · ")
     }
-    private func fact(_ k: String, _ v: String) -> some View { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
+    @ViewBuilder private func fact(_ k: String, _ v: String) -> some View {
+        if #available(macOS 13, *), !Old.pretend { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }
+        else { HStack(spacing: 8) { Text(k).foregroundStyle(.secondary).frame(width: 118, alignment: .leading); Text(v).monospacedDigit().textSelection(.enabled) } }
+    }
 }

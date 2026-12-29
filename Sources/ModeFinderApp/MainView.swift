@@ -51,7 +51,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 820, minHeight: 520)
-        .onChange(of: desk.sel) { if case .signal(let id) = desk.sel { if model.watched != id { model.choose(id) } } else if model.watched != nil { model.choose(nil) } }
+        .changed(of: desk.sel) { if case .signal(let id) = desk.sel { if model.watched != id { model.choose(id) } } else if model.watched != nil { model.choose(nil) } }
         .toolbar { tools }
         .alert(tr(.whichMode), isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
             TextField(tr(.whichModeHint), text: $model.newName)
@@ -190,8 +190,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .onChange(of: desk.page.map(count)) { mark() }
-        .onChange(of: desk.sel, initial: true) { mark() }
+        .changed(of: desk.page.map(count)) { mark() }
+        .changed(of: desk.sel, initial: true) { mark() }
     }
     private func mark() { if let p = desk.page, desk.seen[p] != count(p) { desk.seen[p] = count(p) } }
     private var hint: String {
@@ -309,7 +309,7 @@ struct StatusBar: View {
     private var note: (String, String, Bool) {
         if let m = model.message { return (core(m), "exclamationmark.triangle", true) }
         if model.active, model.passband > 0, model.passband < 1200, !(model.onKiwi && model.tuned?.mode == .cw) { return (tr(.narrow, Int(model.passband / 10) * 10), "line.3.horizontal.decrease.circle", true) }
-        if let p = model.clipProblem { return (core(p), "externaldrive.badge.exclamationmark", true) }
+        if let p = model.clipProblem { return (core(p), Old.icon("externaldrive.badge.exclamationmark", "externaldrive.badge.xmark"), true) }
         if let f = model.fileName { return (tr(.readingFile, f), "waveform", false) }
         if model.listening { return (model.onKiwi && !model.linked ? tr(.connecting) : tr(.listening), "ear", false) }
         return (tr(.stopped), "pause.circle", false)

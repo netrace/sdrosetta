@@ -66,7 +66,7 @@ struct SpotState: View {
         }
     }
     private func site(_ n: String, _ s: SpotStatus.Site) -> some View {
-        LabeledContent(n) {
+        Line(n) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(tr(.spotCount, s.sent, s.waiting)).monospacedDigit()
                 if let p = s.problem { Text(core(p)).font(.callout).foregroundStyle(Color.warn) }

@@ -77,7 +77,7 @@ struct CatSettings: View {
                         if !l.isEmpty { Section(k == "OmniRig" ? tr(.catFiles) : k) { ForEach(l) { Text(core($0.name)).tag($0.id) } } }
                     }
                 }
-                LabeledContent(tr(.catOther)) { Button(tr(.catAdd)) { cat.add() } }
+                Line(tr(.catOther)) { Button(tr(.catAdd)) { cat.add() } }
                 if let f = cat.fault { Label(f, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.warn) }
             } footer: { note(tr(.catNote)) }
             if let m = cat.model {
@@ -94,12 +94,12 @@ struct CatSettings: View {
                         Picker(tr(.catStops), selection: $cat.setup.twoStops) { Text(verbatim: "1").tag(false); Text(verbatim: "2").tag(true) }
                         Toggle(tr(.catLines), isOn: $cat.setup.lines)
                     }
-                    if cat.on { LabeledContent(tr(.catState)) { CatLight(cat: cat, words: true) } }
+                    if cat.on { Line(tr(.catState)) { CatLight(cat: cat, words: true) } }
                 } footer: { if case .net = m.family { note(tr(.catNet)) } else { note(tr(.catLinesNote)) } }
             }
-        }.formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
+        }.groupedForm().fixedSize(horizontal: false, vertical: true)
             .onAppear { cat.refresh() }
-            .onChange(of: cat.setup.model) { cat.setup.twoStops = cat.model?.twoStops ?? false; cat.setup.address = 0; cat.setup.baud = 0 }
+            .changed(of: cat.setup.model) { cat.setup.twoStops = cat.model?.twoStops ?? false; cat.setup.address = 0; cat.setup.baud = 0 }
             .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in cat.refresh() }
     }
     private func note(_ s: String) -> some View { Text(s).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }

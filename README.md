@@ -139,7 +139,7 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 
 ## Installing
 
-You need macOS 14 or later, on a Mac with Apple silicon or Intel: the same app runs on both.
+You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app runs on both.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".

@@ -110,8 +110,8 @@ struct StationPanel: View {
                 Empty(icon: "person.wave.2", title: tr(.noStations), text: tr(.noStationsText))
             } else {
                 List(selection: $book.picked) { ForEach(book.shown) { row($0) } }
-                    .listStyle(.inset).scrollContentBackground(.hidden)
-                    .onKeyPress(.space) { guard let s = current else { return .ignored }; book.setLogged(s, !s.logged); return .handled }
+                    .listStyle(.inset).clearList()
+                    .pressed(.space) { guard let s = current else { return false }; book.setLogged(s, !s.logged); return true }
                     .onDeleteCommand { book.removing = current }
                     .accessibilityLabel(tr(.stations))
             }

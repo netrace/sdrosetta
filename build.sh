@@ -5,7 +5,7 @@ set -e
 cd "${0:A:h}"
 SLICES=()
 for a in ${=ONLY:-arm64 x86_64}; do
-  F=(-c release --triple $a-apple-macosx14.0); [[ $a == x86_64 ]] && F+=(--scratch-path .build/intel)
+  F=(-c release --triple $a-apple-macosx12.0); [[ $a == x86_64 ]] && F+=(--scratch-path .build/intel)
   nice swift build -j 4 $F --product ModeFinderApp
   SLICES+=("$(swift build $F --show-bin-path)/ModeFinderApp")
 done
@@ -26,12 +26,12 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.6</string>
-<key>CFBundleVersion</key><string>30</string>
+<key>CFBundleShortVersionString</key><string>3.7</string>
+<key>CFBundleVersion</key><string>31</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>NSHumanReadableCopyright</key><string>© 2026 IU2VTP · GNU GPL 3 or later</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 <key>NSMicrophoneUsageDescription</key><string>Serve per ascoltare l'audio della radio e riconoscere i modi digitali.</string>
