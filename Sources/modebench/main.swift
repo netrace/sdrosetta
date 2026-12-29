@@ -134,6 +134,7 @@ if let n = opt("--iqnoise").flatMap(Double.init) { iqNoise(n); exit(0) }      //
 if args.contains("--voices") { GenVhf.voices(); exit(0) }      // pieces of digital voice, bit by bit
 if let n = opt("--airnoise").flatMap(Double.init) { GenAir.noise(n); exit(0) }      // false alarms and computing time of MPT1327, MSK144, ARDOP, UAT
 if let f = opt("--uat") { GenAir.frames(f); exit(0) }      // frames written by dump978, put back on the air
+if let k = args.firstIndex(of: "--airfile"), k + 2 < args.count { GenAir.file(args[k + 1], args[k + 2]); exit(0) }      // rds|uat OUT.cu8, for --rtltcp
 if args.contains("--air") { GenAir.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // UAT, ARDOP, Inmarsat-C, EDACS
 if args.contains("--trunk") { GenTrunk.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // FLEX, fast packet, dPMR, TETRA, MPT1327, RDS
 if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals

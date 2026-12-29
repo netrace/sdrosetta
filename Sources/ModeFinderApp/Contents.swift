@@ -251,7 +251,7 @@ struct SignalPage: View {
     var id: Int
     /// Modes that give one message per row, on the Messages page.
     static func asMessages(_ m: String) -> Bool {
-        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "ACARS", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
+        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "FLEX", "dPMR", "TETRA", "EDACS", "MPT1327", "RDS", "UAT", "Inmarsat-C", "ARDOP", "MSK144", "ACARS", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
@@ -277,7 +277,7 @@ struct SignalPage: View {
                 if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
                 fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
             }
-            if h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17"].contains(h.mode) { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
+            if h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "dPMR"].contains(h.mode) { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
             LikelyChips(pick: model.band, signal: s, active: model.active)
             if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)

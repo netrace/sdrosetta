@@ -17,13 +17,18 @@ The Swift code was written for this project, but several parts came from studyin
 | [rtl_433 25.02](https://github.com/merbanan/rtl_433) | Benjamin Larsson, Christian W. Zuckschwerdt and contributors | GPL 2 or later | sensors, remote controls and tyre pressure: bundled as a separate program |
 | [MMDVMHost](https://github.com/g4klx/MMDVMHost) | Jonathan Naylor G4KLX | GPL 2 or later | formats, codes and tables of DMR, D-STAR, System Fusion, NXDN and P25 |
 | [dsdcc](https://github.com/f4exb/dsdcc) | Edouard Griffiths F4EXB | GPL 3 | details of the digital voice frames |
-| [multimon-ng](https://github.com/EliasOenal/multimon-ng) | Elias Önal and contributors | GPL 2 or later | POCSAG format |
+| [multimon-ng](https://github.com/EliasOenal/multimon-ng) | Elias Önal and contributors | GPL 2 or later | formats of POCSAG, FLEX and MPT1327 |
+| [dsd-fme](https://github.com/lwvmobile/dsd-fme) | lwvmobile and contributors, from the DSD author (anonymous) | ISC; EDACS part from ledacs by SP5WWP | formats of dPMR and EDACS |
+| [osmo-tetra](https://github.com/sq5bpf/osmo-tetra-sq5bpf) | Harald Welte, Jacek Lipkowski SQ5BPF and contributors | AGPL 3 | format of the TETRA synchronisation burst, studied without including its code |
+| [dump978](https://github.com/mutability/dump978) | Oliver Jowett | GPL 2 or later | format of UAT |
+| [ardopcf](https://github.com/pflarue/ardop) | Rick Muething, John Wiseman, Peter LaRue | MIT | format of the ARDOP calls and identifications |
+| [inmarsatc](https://github.com/cropinghigh/inmarsatc) | cropinghigh, based on Scytale-C by microp11 | GPL 3 | format of Inmarsat-C |
 | [RS](https://github.com/rs1729/RS) | Zilog80 | GPL 3 | formats of the RS41, M10, M20, DFM and iMet weather balloons |
 | [dumpvdl2](https://github.com/szpajder/dumpvdl2) | Tomasz Lemiech | GPL 3 or later | VDL2 frame format, codes and parameters |
 | [meteor_decode](https://github.com/dbdexter-dev/meteor_decode) | dbdexter-dev | MIT | LRPT format of the Meteor-M satellites: frames, interleaving, packets, compression (licence below) |
 | [SatDump](https://github.com/SatDump/SatDump) | Aang23 and contributors | GPL 3 | LRPT of Meteor-M N2-3 and N2-4: modulation, rates, order of the lines |
 | [gr-lora_sdr](https://github.com/tapparelj/gr-lora_sdr) | Joachim Tapparel, EPFL | GPL 3 | bit order, codes and whitening of LoRa |
-| [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT and contributors | GPL 3 | synchronisation patterns, codes and tables for WSPR, JT65, JT9, JT4, FST4, FST4W and Q65 |
+| [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT and contributors | GPL 3 | synchronisation patterns, codes and tables for WSPR, JT65, JT9, JT4, FST4, FST4W, Q65 and MSK144 |
 | [OmniRig](https://github.com/VE3NEA/OmniRig) | Alex Shovkoplyas VE3NEA | MIT | format of the radio description files, studied from its sources; 19 files written by him, unchanged, in `Libraries/omnirig` with their licence |
 | [fldigi](https://github.com/w1hkj/fldigi) | Dave Freese W1HKJ and contributors | GPL 3 or later | MFSK, DominoEX and THOR alphabets; MT63 and Olivia (code by Pawel Jalocha SP9VRC); Throb, PSK with error correction, RSID, NAVTEX |
 | [dumphfdl](https://github.com/szpajder/dumphfdl) | Tomasz Lemiech | GPL 3 or later | HFDL frame format, known sequences, messages and station list |

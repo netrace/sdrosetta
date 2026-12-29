@@ -32,7 +32,7 @@ func italiano(_ k: T) -> String {
     case .bandOpen: "Vedi tutto"
     case .bandClose: "Togli la banda"
     case .digitalVoice: "Ascolta la voce digitale"
-    case .digitalVoiceHelp: "Fa sentire dalle casse del Mac la voce decodificata (FreeDV, DMR, D-STAR, C4FM, NXDN, P25, M17), anche se non stai ascoltando la radio. Arriva con qualche secondo di ritardo. Le chiamate cifrate restano mute."
+    case .digitalVoiceHelp: "Fa sentire dalle casse del Mac la voce decodificata (FreeDV, DMR, D-STAR, C4FM, NXDN, dPMR, P25, M17), anche se non stai ascoltando la radio. Arriva con qualche secondo di ritardo. Le chiamate cifrate restano mute."
     case .likelyTitle: "Potrebbe anche essere"
     case .likelyGroup: "Plausibili qui"
     case .likelyMenu: "Prova come"

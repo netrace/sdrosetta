@@ -139,6 +139,7 @@ enum FakeStick {
     }
     static func serve(_ port: UInt16) {
         let sky = opt("--sky").map { GenLrpt.stick($0) } ?? []
+        let same = opt("--raw").flatMap { FileManager.default.contents(atPath: $0) }.map { [UInt8]($0) }      // sent as it is, whatever the frequency
         let rest = { (d: [UInt8], sec: Double, rate: Double) in d + (0..<Int(sec * rate) * 2).map { _ in UInt8.random(in: 126...129) } }
         let air = opt("--air").map { rest(GenWide.file($0, to: 2_400_000, usual: 2_000_000, shift: 0), 0.5, 2.4e6) } ?? [], voice = opt("--fm").map { fm($0) } ?? []
         var ism: [UInt8] = []; for f in args.dropFirst() where f.hasSuffix(".cu8") { ism += rest(GenWide.file(f, to: 960_000, usual: 250_000, shift: 240_000), 0.5, 960_000) }
@@ -148,7 +149,7 @@ enum FakeStick {
             var kHz = 0.0, rate = 960_000.0, at = 0, sent = 0.0; let t0 = Date(); c.start(queue: q); c.send(content: Data("RTL0".utf8) + Data([0, 0, 0, 5, 0, 0, 0, 29]), completion: .idempotent); print("client")
             func hear() { c.receive(minimumIncompleteLength: 5, maximumLength: 5) { d, _, end, e in guard let d, d.count == 5, !end, e == nil else { c.cancel(); return }; let v = d.dropFirst().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }; print("command", d.first!, v); if d.first == 1 { kHz = Double(v) / 1000; at = 0 }; if d.first == 2 { rate = Double(v); sent = Date().timeIntervalSince(t0) }; hear() } }
             func give() {
-                let s = kHz > 1_000_000 ? air : (137_000...138_000).contains(kHz) && !sky.isEmpty ? sky : (300_000...930_000).contains(kHz) && !(435_000...440_000).contains(kHz) ? ism : voice
+                let s = same ?? (kHz > 1_000_000 ? air : (137_000...138_000).contains(kHz) && !sky.isEmpty ? sky : (300_000...930_000).contains(kHz) && !(435_000...440_000).contains(kHz) ? ism : voice)
                 if c.state != .ready && c.state != .preparing && c.state != .setup { return }
                 while sent < Date().timeIntervalSince(t0) { var b = [UInt8](repeating: 127, count: 16384); if !s.isEmpty { for k in b.indices { b[k] = s[at]; at = (at + 1) % s.count } }; c.send(content: Data(b), completion: .idempotent); sent += 8192 / rate }
                 q.asyncAfter(deadline: .now() + 0.02) { give() }

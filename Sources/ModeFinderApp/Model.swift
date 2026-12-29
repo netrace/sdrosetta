@@ -555,7 +555,7 @@ final class Model: ObservableObject {
             // ADIF: JS8, FST4, FST4W and Q65 are submodes of MFSK, and ALE is 8 tones; Packet is PKT
             let dv = ["DMR": "DMR", "C4FM": "C4FM", "D-STAR": "DSTAR", "M17": "M17"][m.mode]
             let sub = dv ?? ["JS8", "FST4W", "FST4", "Q65", "ALE 2G"].first { m.mode.hasPrefix($0) }, mode = dv != nil ? "DIGITALVOICE" : sub != nil ? "MFSK" : m.mode.hasPrefix("Packet") ? "PKT" : m.mode
-            let crc = m.checked && (dv != nil || sub != nil && sub != "ALE 2G" || mode == "PKT")
+            let crc = m.checked && (dv != nil || sub != nil && sub != "ALE 2G" || ["PKT", "MSK144", "ARDOP"].contains(mode))
             self.book.hear(c, mode: mode, submode: sub, kHz: self.heard(m), at: t, times: 1, checked: crc ? true : nil, grid: m.grid)
             let n = self.book.times(c, mode: mode, kHz: self.heard(m))
             self.spots.hear(row, tune: self.tuned, remote: self.onKiwi, times: n)

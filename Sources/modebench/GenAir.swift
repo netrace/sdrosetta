@@ -73,6 +73,14 @@ enum GenAir {
         let m = 0b111111010 << 19 | lcn << 12 | site, idle = 0x7123456, one = Edacs.word.map(Double.init) + (word(m) + word(idle)).map { $0 == 1 ? 1.0 : -1 }; return (0..<5).flatMap { _ in one }
     }
 
+    /// What a stick would give: "rds" at 960 kHz with the station a quarter of the rate above the middle, "uat" from the invented aircraft.
+    static func file(_ kind: String, _ path: String) {
+        if kind == "uat" { try? Data(uat((0..<200).map { _ in small }, snr: 20, off: 10000)).write(to: URL(fileURLWithPath: path)); return }
+        let (i, q) = GenTrunk.radio(snr: 30, seconds: 20, ppm: 30); var x = [Float](repeating: 0, count: 4 * i.count), y = x; for k in i.indices { x[4 * k] = 4 * i[k]; y[4 * k] = 4 * q[k] }
+        let l = Fir.low(110_000, rate: 960_000, taps: 65); x = Fir(l).push(x); y = Fir(l).push(y); var out = [UInt8](); out.reserveCapacity(2 * x.count)
+        for k in x.indices { let (u, v) = [(x[k], y[k]), (-y[k], x[k]), (-x[k], -y[k]), (y[k], -x[k])][k & 3]; for z in [u, v] { out.append(UInt8(max(0, min(255, 127.4 + 250 * z)))) } }
+        try? Data(out).write(to: URL(fileURLWithPath: path))
+    }
     static func bench(_ tries: Int) {
         if CommandLine.arguments.contains("-v") {
             print(feed(uat([small], snr: 30, off: 0)).1.map(\.text)); let d = Ardop(), x = ardop(0x32, "IU2VTP", "IK2ABC", snr: 30, off: 0); print(d.push(x, now: Double(x.count) / FS).map(\.text), Ardop.heads[2])

@@ -137,6 +137,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         LSB | Emergenza radioamatori | 3760 7110
         USB | Emergenza radioamatori | 14300 18160 21360
         NBFM | Chiamata in FM | 29600 51510 70450 145500 433500 1297500
+        USB | MSK144, tracce di meteore | 50380:Europa 50260:America 70230:Europa 144360:Europa 144150:America 432360
         USB | FT8, FT4 e simili, VHF e UHF | 50313:FT8 50318:FT4 70154:FT8 144170:FT4 144174:FT8 432174:FT8 1296174:FT8
         USB | WSPR, VHF e UHF | 50293 70091 144489 432300
         CW | Chiamata in telegrafia, VHF e UHF | 50090 144050 432050
@@ -254,6 +255,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         NBFM | VDL2, messaggi degli aerei | 136975:comune_a_tutto_il_mondo 136725:Europa 136775:Europa 136825:Europa 136875:Europa 136650:America 136700:America 136800:America
         AM | ACARS, messaggi degli aerei | 131525 131550 131725 131825 129125:America 130025:America 130425:America 130450:America 131125:America 131450:Giappone
         NBFM | ADS-B, posizione degli aerei | 1090000
+        NBFM | UAT, aerei leggeri e meteo (con chiavetta) | 978000:America
         """),
         (.sea, """
         USB -1 | NAVTEX internazionale | 518
@@ -264,6 +266,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB | Soccorso in mare, voce | 2182 4125 6215 8291 12290 16420
         USB -1.5 | Avvisi ai naviganti in SITOR | 4210 6314 8416.5 12579 16806.5 19680.5 22376
         NBFM | DSC in VHF, canale 70 | 156525
+        NBFM | Inmarsat-C, avvisi alle navi (con chiavetta e antenna adatta) | 1537700:Atlantico_ovest 1541450:Atlantico_est,_Pacifico 1537100:Indiano
         NBFM | AIS, posizione delle navi | 161975:AIS_1 162025:AIS_2
         NBFM | Soccorso e chiamata in VHF, voce | 156800:16
         NBFM | Meteomar, bollettino continuo in Italia | 156425:68
@@ -295,6 +298,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         """),
         (.data, """
         NBFM | Sensori, telecomandi e pressione delle gomme | 433920:Europa 868300:Europa 315000:America 915000:America
+        NBFM | dPMR446, canali | 446103.125:1 446109.375:2 446115.625:3 446121.875:4 446128.125:5 446134.375:6 446140.625:7 446146.875:8 446153.125:9 446159.375:10 446165.625:11 446171.875:12 446178.125:13 446184.375:14 446190.625:15 446196.875:16
         NBFM | Meshtastic | 869525:Europa 906875:America
         NBFM | LoRaWAN | 868100 868300 868500
         """),
