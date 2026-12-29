@@ -340,6 +340,28 @@ func inglese(_ k: T) -> String {
     case .spotKiwi: "You are listening to an Internet receiver or a stick: what you receive here is not sent"
     case .spotNoDial: "Enter the radio's frequency in the main window: without it nothing is sent"
     case .spotCount: "%@ sent, %@ waiting"
+    case .tabRig: "CAT"
+    case .catOn: "Connect the radio"
+    case .catModel: "Model"
+    case .catFiles: "OmniRig files"
+    case .catOther: "Other radios"
+    case .catAdd: "Add an OmniRig file…"
+    case .catPick: "Choose the OmniRig .ini files of your radio"
+    case .catNote: "With CAT the app reads frequency and mode from the radio by itself, and tunes it. It never transmits. If your radio is not listed, add its OmniRig file: on connecting, some of these files also change a few settings of the radio."
+    case .catHost: "Address"
+    case .catPort: "Port"
+    case .catSpeed: "Speed"
+    case .catCiv: "CI-V address"
+    case .catStops: "Stop bits"
+    case .catLines: "Power the interface from DTR and RTS"
+    case .catLinesNote: "The speed must match the one set in the radio. Turn DTR and RTS on only if the cable needs them: on some interfaces these lines key the transmitter."
+    case .catNet: "rigctld is a program from Hamlib: it knows hundreds of radios and lets several programs share one."
+    case .catState: "Status"
+    case .catOff: "Not connected"
+    case .catConnect: "Connect with CAT…"
+    case .catMode: "Mode shown by the radio"
+    case .catUsual: "Usual (%@)"
+    case .catFactory: "Factory (%@)"
     case .dialTitle: "Radio frequency"
     case .dialNote: "Enter the frequency shown on your radio and update it whenever you change it: the log and the callsign reports need it. It is cleared when the app closes."
     case .dialBad: "Invalid frequency: for example 14074"
@@ -357,7 +379,7 @@ let ingleseMotore = CoreWords([
     "nave": "ship", "stazione costiera": "shore station", "boa o faro": "buoy or lighthouse", "aereo di soccorso": "rescue aircraft", "radiosonda": "weather balloon", "senza posizione": "no position", "letto dal segnale FM, controllo degli errori corretto": "read from the FM signal, error check passed",
     "messaggio di un aereo, controllo degli errori corretto": "message from an aircraft, error check passed", "batteria scarica": "low battery", "richiesta di accesso": "join request", "dal dispositivo": "from the device", "dalla rete": "from the network", "posizione": "position", "telemetria": "telemetry",
     "La chiavetta non risponde più: staccala e riattaccala": "The stick no longer answers: unplug it and plug it in again", "rtl_tcp non raggiungibile a questo indirizzo": "rtl_tcp cannot be reached at this address", "rtl_tcp non manda più dati": "rtl_tcp has stopped sending data", "rtl_tcp ha chiuso il collegamento": "rtl_tcp closed the connection",
-    "A questo indirizzo non risponde rtl_tcp": "The program at this address is not rtl_tcp", "Manca il componente per le chiavette RTL-SDR": "The component for RTL-SDR sticks is missing", "La chiavetta scelta non è collegata: scegline un'altra": "The chosen stick is not plugged in: pick another one", "Nessuna chiavetta RTL-SDR collegata": "No RTL-SDR stick plugged in", "La chiavetta è occupata da un altro programma": "The stick is being used by another program",
+    "A questo indirizzo non risponde rtl_tcp": "The program at this address is not rtl_tcp", "Manca il componente per le chiavette RTL-SDR": "The component for RTL-SDR sticks is missing", "rigctld non risponde a questo indirizzo": "rigctld does not answer at this address", "La porta non si apre: il cavo è staccato o la usa un altro programma": "The port does not open: the cable is unplugged or another program is using it", "Collegamento perso": "Connection lost", "La radio non risponde: controlla che sia accesa, la velocità e il modello": "The radio does not answer: check that it is on, the speed and the model", "Kenwood (altri e compatibili)": "Kenwood (others and compatible)", "Il file della radio non si legge": "The radio file cannot be read", "Questo file di OmniRig non dice come leggere la frequenza": "This OmniRig file does not say how to read the frequency", "La chiavetta scelta non è collegata: scegline un'altra": "The chosen stick is not plugged in: pick another one", "Nessuna chiavetta RTL-SDR collegata": "No RTL-SDR stick plugged in", "La chiavetta è occupata da un altro programma": "The stick is being used by another program",
     // modes
     "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",

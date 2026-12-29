@@ -43,8 +43,8 @@ import ModeCore
                     Divider()
                     Button(tr(.menuTune)) { model.showKiwi() }.keyboardShortcut("k")
                     KnownButton().keyboardShortcut("f", modifiers: [.command, .shift])
-                    Button(tr(.stepUp)) { model.kiwi.move(model.kiwi.step) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
-                    Button(tr(.stepDown)) { model.kiwi.move(-model.kiwi.step) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!model.onKiwi)
+                    Button(tr(.stepUp)) { model.step(1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!model.onKiwi && !model.cat.on)
+                    Button(tr(.stepDown)) { model.step(-1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(!model.onKiwi && !model.cat.on)
                     Toggle(tr(.monitor), isOn: $model.soundOn).keyboardShortcut("m", modifiers: [.command, .shift])
                 }
             }

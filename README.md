@@ -101,8 +101,21 @@ Other modes are only identified:
 - **Readable in theory, decoder not written yet**: PACTOR-3, FreeDV 2020, STANAG 4539 and 4529 when not encrypted.
 - **Nothing to read**: radars, the UVB-76 buzzer, RWM pulses. AM stations can be listened to.
 
+## Connect your radio with CAT
+With CAT you no longer type the frequency: the app follows the dial of the radio, and the bar, the known frequencies and the FT8/WSPR menus tune the radio. The app never transmits.
+
+1. Click **Connect with CAT…** in the bar above the waterfall, or open Settings → CAT.
+2. Choose the model, the port of the cable and the speed set in the radio, then turn on **Connect the radio**.
+
+- **Icom** (CI-V), **Kenwood**, **Elecraft**, **Yaesu** and compatible radios are built in.
+- **OmniRig files**: OmniRig itself only runs on Windows, but the app reads its radio description files. Nineteen written by its author are included; get the others from the [OmniRig page](https://www.dxatlas.com/OmniRig/) ("Rig INI files") and add them with **Add an OmniRig file…**.
+- **`rigctld`** from [Hamlib](https://hamlib.github.io): hundreds more radios, and several programs can share one.
+
+Leave **Power the interface from DTR and RTS** off unless the cable needs it: on some interfaces those lines key the transmitter. So far CAT has been tried only with simulated radios.
+
 ## Other features
 
+- **CAT**: the app reads frequency and mode from your radio and tunes it. See [below](#connect-your-radio-with-cat).
 - **Tuning always at hand**: frequency, step, mode, filter and gain stay in a bar above the waterfall. Type the frequency, or move it with the mouse wheel, the ↑ and ↓ keys or the − and + buttons.
 - **Hand-picked band**: drag across the waterfall to mark a band and move its edges, or double-click a signal that was already found. Then set the mode, or let the program find it, and decoding restarts on that band alone. Every mode the program can read is in the list, voice included (as it is, LSB heard in USB, or AM), and the voice is transcribed.
 - **Hear one signal**: click a segment on the waterfall, or mark a band, and the speakers play only that stretch. Click an empty spot to hear everything again. The speaker button in the toolbar turns the sound on and off, for the sound card and files too.

@@ -21,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.1</string>
-<key>CFBundleVersion</key><string>25</string>
+<key>CFBundleShortVersionString</key><string>3.2</string>
+<key>CFBundleVersion</key><string>26</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>NSHumanReadableCopyright</key><string>© 2026 IU2VTP · GNU GPL 3 or later</string>
@@ -38,6 +38,7 @@ echo '"NSMicrophoneUsageDescription" = "Serve per ascoltare l'\''audio della rad
 echo '"NSMicrophoneUsageDescription" = "Needed to listen to the radio audio and recognise digital modes.";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 mkdir -p "$APP/Contents/Frameworks"; Libraries/codec2.sh; Libraries/radio.sh; mkdir -p "$APP/Contents/Helpers"; cp .build/librtlsdr.dylib .build/libmbe.dylib "$APP/Contents/Frameworks/"; cp Libraries/mbelib/COPYRIGHT "$APP/Contents/Resources/mbelib-ISC.txt"; cp .build/rtl_433 "$APP/Contents/Helpers/"; cp .build/libcodec2.dylib "$APP/Contents/Frameworks/"
 cp Libraries/codec2/COPYING "$APP/Contents/Resources/codec2-LGPL-2.1.txt"; cp Libraries/rtlsdr/COPYING "$APP/Contents/Resources/rtl-sdr-GPL-2.txt"; cp Libraries/libusb/COPYING "$APP/Contents/Resources/libusb-LGPL-2.1.txt"; cp Libraries/rtl_433/COPYING "$APP/Contents/Resources/rtl_433-GPL-2.txt"
+rm -rf "$APP/Contents/Resources/OmniRig"; cp -R Libraries/omnirig "$APP/Contents/Resources/OmniRig"      # descriptions of radios, with their licence
 for f in Frameworks/libcodec2.dylib Frameworks/librtlsdr.dylib Frameworks/libmbe.dylib Helpers/rtl_433; do codesign --force --sign - "$APP/Contents/$f"; done
 rm -f "$APP"/Contents/Resources/{Crediti,Licenza}.txt; cp CREDITS.md "$APP/Contents/Resources/Credits.txt"; cp LICENSE "$APP/Contents/Resources/License.txt"      # the licences go with every copy; .txt opens everywhere
 codesign --force --sign - "$APP"

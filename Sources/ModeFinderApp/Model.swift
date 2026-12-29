@@ -59,7 +59,7 @@ final class Model: ObservableObject {
     struct Spoken: Identifiable { var id: Int; var when: String; var line: SpokenLine; var text: String }
     let book = StationBook(folder: Model.clipFolder.deletingLastPathComponent())
     let air = AirBook()
-    let ft = FtBook(), dial = DialModel(), spots = SpotLink()
+    let ft = FtBook(), dial = DialModel(), cat = CatModel(), spots = SpotLink()
     private var counted: Set<Int> = []       // readings already counted in the callsign list
     let texts = TextBook(), images = ImageBook(), meter = Meter()
     let waterfall = Waterfall(), band = BandModel()
@@ -166,6 +166,12 @@ final class Model: ObservableObject {
             if self.tuned != nil { self.reset() }
             self.tuned = t
         }
+        cat.heard = { [weak self] r in
+            guard let self else { return }
+            dial.send = r == nil ? nil : { [weak self] k, m in self?.cat.tune(k, m) }
+            dial.follow(r)
+        }
+        cat.start()
         refreshDevices(); settle()
         for n in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.devicesChanged() }
@@ -332,7 +338,10 @@ final class Model: ObservableObject {
     /// A stick picked among the inputs.
     func use(_ s: StickSource.Attached) { kiwi.choose(s); if !onKiwi { kiwi.absorb(); deviceID = Self.kiwiID } }
     /// Takes the KiwiSDR to a known frequency and starts listening; if there is no receiver, asks for one.
+    /// One step up or down on whatever is being tuned.
+    func step(_ n: Double) { if onKiwi { kiwi.move(n * kiwi.step) } else { dial.move(n * dial.step) } }
     func go(_ f: KnownFrequency) {
+        if !onKiwi, cat.live { dial.pick(f.dial, f.mode); return }      // the user's own radio
         kiwi.apply(f.dial, f.mode)
         if !onKiwi { if listening { stop() }; deviceID = Self.kiwiID }
         if !kiwiReady { showKiwi() } else if !listening { listen() }

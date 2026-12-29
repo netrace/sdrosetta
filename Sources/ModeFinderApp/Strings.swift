@@ -105,5 +105,6 @@ enum T: CaseIterable {
     case digitalVoice, digitalVoiceHelp
     case likelyTitle, likelyGroup, likelyMenu, likelyHeard, likelyWidth, likelyNote
     // radio frequency
+    case tabRig, catOn, catModel, catFiles, catOther, catAdd, catPick, catNote, catPort, catHost, catSpeed, catCiv, catStops, catLines, catLinesNote, catNet, catState, catOff, catConnect, catMode, catUsual, catFactory
     case dialTitle, dialNote, dialBad, dialUse
 }

@@ -9,6 +9,9 @@ struct TuneBar: View {
     @ObservedObject var model: Model
     @ObservedObject var kiwi: KiwiModel
     @ObservedObject var dial: DialModel
+    @ObservedObject var cat: CatModel
+    let desk: Desk
+    init(model: Model, desk: Desk) { self.model = model; kiwi = model.kiwi; dial = model.dial; cat = model.cat; self.desk = desk }
     var body: some View {
         // the first arrangement that fits the window
         ViewThatFits(in: .horizontal) { row(wide: true, level: true); row(wide: true, level: false); row(wide: false, level: false) }
@@ -16,7 +19,7 @@ struct TuneBar: View {
             .onReceive(kiwi.$tune) { _ in DispatchQueue.main.async { kiwi.showFreq() } }
     }
     @ViewBuilder private func row(wide: Bool, level: Bool) -> some View {
-        HStack(spacing: 8) { if model.onKiwi { receiver(wide: wide, level: level) } else { card } }
+        HStack(spacing: 8) { if model.onKiwi { receiver(wide: wide, level: level) } else if cat.on { radio(wide: wide, level: level) } else { card } }
     }
     @ViewBuilder private func receiver(wide: Bool, level: Bool) -> some View {
         HStack(spacing: 4) {
@@ -47,6 +50,29 @@ struct TuneBar: View {
         ForEach(DialModel.presets, id: \.0) { n, l in Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize() }
         if dial.bad { Text(tr(.dialBad)).foregroundStyle(Color.warn).lineLimit(1) }
         Spacer(minLength: 0)
+        SettingsLink { Text(tr(.catConnect)) }.simultaneousGesture(TapGesture().onEnded { desk.tab = .rig }).help(tr(.catNote)).fixedSize()
+    }
+    /// The user's radio, connected by CAT.
+    @ViewBuilder private func radio(wide: Bool, level: Bool) -> some View {
+        SettingsLink { CatLight(cat: cat) }.simultaneousGesture(TapGesture().onEnded { desk.tab = .rig }).fixedSize()
+        HStack(spacing: 4) {
+            Button { dial.move(-dial.step) } label: { Image(systemName: "minus").frame(width: 12, height: 14) }.help(tr(.stepDown)).accessibilityLabel(tr(.stepDown))
+            TextField(tr(.dialTitle), text: $dial.text, prompt: Text(verbatim: "–")).labelsHidden().textFieldStyle(.roundedBorder).font(.title3.monospacedDigit().weight(.medium)).multilineTextAlignment(.trailing).frame(width: 124)
+                .onSubmit { dial.commit() }
+                .onKeyPress(.upArrow) { dial.move(dial.step); return .handled }.onKeyPress(.downArrow) { dial.move(-dial.step); return .handled }
+                .modifier(Wheel { dial.move(Double($0) * dial.step) }).help(tr(.freqHelp))
+            Button { dial.move(dial.step) } label: { Image(systemName: "plus").frame(width: 12, height: 14) }.help(tr(.stepUp)).accessibilityLabel(tr(.stepUp))
+            Text(verbatim: "kHz").foregroundStyle(.secondary)
+        }.fixedSize().disabled(!cat.live)
+        Picker(tr(.step), selection: $dial.step) { ForEach([0.01, 0.1, 0.5, 1, 5, 10, 12.5, 25, 100], id: \.self) { Text($0 < 1 ? "\(Int($0 * 1000)) Hz" : "\($0.formatted()) kHz").tag($0) } }.labelsHidden().frame(width: 92).help(tr(.stepHelp))
+        if wide { Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.all) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(!cat.live) }
+        else { Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.all) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize().disabled(!cat.live) }
+        if let r = cat.reading, r.name != dial.mode.rawValue, r.name != "FM" { Text(r.name).font(.callout).foregroundStyle(.secondary).fixedSize().help(tr(.catMode)) }
+        if level { ForEach(DialModel.presets, id: \.0) { n, l in Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize().disabled(!cat.live) } }
+        else if !cat.live, cat.state != .off { Text(cat.word).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+        if dial.bad { Text(tr(.dialBad)).foregroundStyle(Color.warn).lineLimit(1) }
+        Spacer(minLength: 0)
+        KnownButton().fixedSize()
     }
 }
 

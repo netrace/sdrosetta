@@ -129,7 +129,7 @@ struct KnownWindow: View {
         }.padding(.vertical, 3)
     }
     private func chip(_ f: KnownFrequency) -> some View {
-        let on = model.onKiwi && kiwi.tune.kHz == f.dial && kiwi.tune.mode == f.mode, silent = known.silent.contains(f.id), far = !kiwi.tune.limits.contains(f.dial)      // KiwiSDR stops at 32 MHz
+        let mine = !model.onKiwi && model.cat.live, now = mine ? model.dial.tune : model.onKiwi ? kiwi.tune : nil, on = now?.kHz == f.dial && now?.mode == f.mode, silent = known.silent.contains(f.id), far = !mine && !kiwi.tune.limits.contains(f.dial)      // KiwiSDR stops at 32 MHz
         let tip = [tr(.knownTune, num(f.dial, 2), f.mode.rawValue), hours(f), silent ? tr(.knownSilent) : "", far ? tr(.knownFar) : ""].filter { !$0.isEmpty }.joined(separator: "\n")
         return Button { model.go(f) } label: {
             HStack(spacing: 4) {

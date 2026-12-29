@@ -11,7 +11,7 @@ enum Page: String, CaseIterable, Identifiable {
 /// Selection and news. Only the user changes the page: news is flagged with a dot.
 final class Desk: ObservableObject {
     enum Sel: Hashable { case page(Page), signal(Int) }
-    enum Tab: Hashable { case general, station, listen, clips, spots }
+    enum Tab: Hashable { case general, station, rig, listen, clips, spots }
     @Published var sel: Sel { didSet { if case .page(let p) = sel { UserDefaults.standard.set(p.rawValue, forKey: "page") } } }
     @Published var seen: [Page: Int] = [:]
     @Published var tab = Tab.general         // Settings tab
@@ -33,7 +33,7 @@ struct MainView: View {
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
             VStack(spacing: 0) {
                 UpdateBar(up: Updater.shared, model: model)
-                TuneBar(model: model, kiwi: kiwi, dial: model.dial)
+                TuneBar(model: model, desk: desk)
                 SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260 - TuneBar.height)))
                 BandBar(pick: model.band, active: model.active, signals: model.visible) { desk.sel = .page(model.band.picture ? .images : model.band.voiced ? .voice : .texts) }
                 Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))

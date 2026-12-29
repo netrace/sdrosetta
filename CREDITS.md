@@ -24,6 +24,7 @@ The Swift code was written for this project, but several parts came from studyin
 | [SatDump](https://github.com/SatDump/SatDump) | Aang23 and contributors | GPL 3 | LRPT of Meteor-M N2-3 and N2-4: modulation, rates, order of the lines |
 | [gr-lora_sdr](https://github.com/tapparelj/gr-lora_sdr) | Joachim Tapparel, EPFL | GPL 3 | bit order, codes and whitening of LoRa |
 | [WSJT-X](https://github.com/WSJTX/wsjtx) | Joe Taylor K1JT and contributors | GPL 3 | synchronisation patterns, codes and tables for WSPR, JT65, JT9, JT4, FST4, FST4W and Q65 |
+| [OmniRig](https://github.com/VE3NEA/OmniRig) | Alex Shovkoplyas VE3NEA | MIT | format of the radio description files, studied from its sources; 19 files written by him, unchanged, in `Libraries/omnirig` with their licence |
 | [fldigi](https://github.com/w1hkj/fldigi) | Dave Freese W1HKJ and contributors | GPL 3 or later | MFSK, DominoEX and THOR alphabets; MT63 and Olivia (code by Pawel Jalocha SP9VRC); Throb, PSK with error correction, RSID, NAVTEX |
 | [dumphfdl](https://github.com/szpajder/dumphfdl) | Tomasz Lemiech | GPL 3 or later | HFDL frame format, known sequences, messages and station list |
 | [ft8_lib](https://github.com/kgoba/ft8_lib) | Kārlis Goba | MIT | FT8 and FT4 tables |

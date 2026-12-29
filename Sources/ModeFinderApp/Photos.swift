@@ -63,6 +63,22 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
             return
         }
+        // `--cat MODEL --port PORT`: a radio imitated by `modebench --fakerig` read, tuned, then lost
+        if let m = arg("--cat"), let p = arg("--port") {
+            func whole(_ n: String) { if let v = window()?.contentView?.superview, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/cat-" + n + ".png")) } }
+            func say(_ w: String) { print(w, model.cat.word, "| dial", model.dial.text, model.dial.tune.map { "\($0.kHz) \($0.mode.rawValue)" } ?? "none"); fflush(stdout) }
+            func at(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+            at(1) { window()?.setContentSize(NSSize(width: 1280, height: 620)); model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample" }; at(1.5) { whole("before") }
+            at(2) { var s = RigSetup(); s.model = m; s.port = p; s.host = p; model.cat.setup = s; model.cat.on = true }
+            at(5) { say("read"); whole("wide"); model.dial.pick(14095.6) }; at(7) { say("picked"); model.dial.mode = .cw }; at(9) { say("cw"); for _ in 0..<5 { model.step(1) } }; at(11) { say("five steps") }
+            at(18) { say("after somebody turned the dial"); if let f = KnownFrequency.navtex.first { model.go(f); print("go", f.dial, f.mode.rawValue) }; window()?.setContentSize(NSSize(width: 820, height: 620)) }
+            at(21) { say("known"); whole("narrow")
+                desk.tab = .rig; let h = NSHostingView(rootView: SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
+                at(2) { if let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) { h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/cat-settings.png")) } } }
+            at(38) { say("radio gone"); whole("lost"); NSApp.terminate(nil) }
+            return
+        }
         // `--bar`: the tuning bar with a sound card, a stick and a KiwiSDR, in a wide and in a narrow window, without connecting; then the wheel
         if a.contains("--bar") {
             func whole(_ n: String) { if let v = window()?.contentView?.superview, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/bar-" + n + ".png")) } }

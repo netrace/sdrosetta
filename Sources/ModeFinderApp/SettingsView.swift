@@ -12,6 +12,7 @@ struct SettingsView: View {
         TabView(selection: $desk.tab) {
             general.tabItem { Label(tr(.tabGeneral), systemImage: "gearshape") }.tag(Desk.Tab.general)
             station.tabItem { Label(tr(.tabStation), systemImage: "antenna.radiowaves.left.and.right") }.tag(Desk.Tab.station)
+            CatSettings(cat: model.cat).tabItem { Label(tr(.tabRig), systemImage: "cable.connector") }.tag(Desk.Tab.rig)
             listen.tabItem { Label(tr(.tabListen), systemImage: "waveform") }.tag(Desk.Tab.listen)
             clips.tabItem { Label(tr(.tabClips), systemImage: "recordingtape") }.tag(Desk.Tab.clips)
             spots.tabItem { Label(tr(.tabSpots), systemImage: "paperplane") }.tag(Desk.Tab.spots)
