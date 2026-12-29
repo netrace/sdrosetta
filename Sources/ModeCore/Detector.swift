@@ -44,7 +44,7 @@ public final class ModeDetector {
     private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
     private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // they look for synchronisation by themselves
     private let mil = MilReader(), arq = ArqReaders()
-    private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), acars = AcarsDecoder(), ticks = TickFinder()
+    private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), acars = AcarsDecoder(), dscVhf = DscVhf(), ticks = TickFinder()
     private let selcall = SelcallHf(), ibp = IbpReader()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // written by one job at a time
     private let ft: [FtDecoder] = { let t = FtText(), u = FtText(); return [FtDecoder("FT8", text: t), FtDecoder("FT4", text: u)] }()
@@ -90,6 +90,9 @@ public final class ModeDetector {
     public init(sampleRate: Double) { resampler = Resampler(inRate: sampleRate); if sampleRate >= 44000 { stretch = Stretch(from: sampleRate) } }
     /// Read elsewhere on the whole band (aircraft, sensors): listed with the rest.
     public func note(_ c: [DigitalCall]) { c.forEach(channel.note) }
+    /// Picture of a weather satellite: its clock is brought to the one of the listening.
+    public func note(_ m: RadioImage) { var m = m; let t = skies[m.id] ?? time; skies[m.id] = t; m.start = t; onImage?(m) }
+    private var skies: [Int: Double] = [:]
     /// Raw signal at 48 kHz of the same channel whose audio goes to `process`.
     public func processRaw(_ i: [Float], _ q: [Float]) { raw = true; channel.push(i, q); speak() }
     private func speak() { let v = channel.takeVoice(); if !v.isEmpty { onVoice?(v) } }
@@ -183,6 +186,7 @@ public final class ModeDetector {
             lock.lock(); reads += r; lock.unlock()
         }
         jobs.append { named(self.packet.push(new, now: self.time)) { r in let w = r.mode == "Packet 300" ? 250.0 : 700; return (r.mode, r.freq - w, r.freq + w, "CRC corretto") } }
+        jobs.append { named(self.dscVhf.push(new, now: self.time)) { r in ("DSC", 1200, 2200, "chiamata selettiva navale") } }
         jobs.append { named(self.acars.push(new, now: self.time)) { r in ("ACARS", 1200, 2400, "messaggio di un aereo, controllo degli errori corretto") } }
         jobs.append { named(self.selcal.push(new, now: self.time)) { r in ("SELCAL", 300, 1600, "chiamata selettiva aeronautica") } }
         jobs.append { named(self.chu.push(new, now: self.time)) { r in ("Segnale orario", r.freq - 150, r.freq + 150, "CHU, codice orario letto") } }

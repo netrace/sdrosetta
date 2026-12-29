@@ -128,6 +128,7 @@ final class Model: ObservableObject {
         page.onClosed = { [weak self] in self?.stop() }
         o.onRaw = { [weak self] i, q in guard let self else { return }; self.queue.async { self.detector?.processRaw(i, q) } }
         stick.onRaw = o.onRaw; stick.onCalls = { [weak self] c in guard let self else { return }; self.queue.async { self.detector?.note(c) } }; o.onCalls = stick.onCalls
+        stick.onImage = { [weak self] m in guard let self else { return }; self.queue.async { self.detector?.note(m) } }
         kiwi.pickBand = { [weak self] id in self?.intake.async { self?.open.choose(id) } }
         // from the reconstructed voice the text is taken but not the callsigns: the good one arrives in writing, with its own check
         digitalWriter.onLine = { [weak self] l in

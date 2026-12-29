@@ -8,7 +8,7 @@ struct FtRow: Identifiable {
     var power: Int?, dt = 0.0            // WSPR only: declared power, early or late relative to the slot
     var cq: Bool { text.hasPrefix("CQ") || (mode.hasPrefix("JS8") && text.contains(": CQ")) }
     /// Modes in which the text is a sentence from the engine, to be translated.
-    static let written: Set<String> = ["Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"]
+    static let written: Set<String> = ["Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"]
     /// Sentence of the engine: these modes join several pieces, each translated by itself.
     var said: String { !Self.written.contains(mode) ? text : ["Selcall HF", "IBP"].contains(mode) ? core(text) : text.components(separatedBy: " · ").map(core).joined(separator: " · ") }
     /// The text contains the user's callsign.

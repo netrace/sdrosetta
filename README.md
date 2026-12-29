@@ -51,7 +51,17 @@ UTC time    dB    Hz  Message
 1. Plug it in, choose **Internet radio or RTL-SDR stick** as the input, open the receiver panel and pick **RTL-SDR**. A stick on another computer works too, through the address of its `rtl_tcp`.
 2. Type a frequency and choose NBFM. On 1090 MHz you see aircraft, around 433.92 and 868.3 MHz sensors and tyre pressure, on 869.525 MHz Meshtastic.
 
+3. For the pictures of a weather satellite see below.
+
 The stick support was tested with a simulated stick on the network and with recordings made by real ones, not yet with a stick plugged into the Mac: if yours does not work, please open an issue.
+
+### Receive a weather satellite
+1. You need an RTL-SDR stick and an outdoor antenna for 137 MHz: a V dipole or a QFH, with a clear view of the sky.
+2. Look up when Meteor-M N2-3 or N2-4 passes over you, with any satellite prediction site or app. A good pass lasts 10 to 15 minutes.
+3. A minute before, tune 137900 kHz in NBFM (sometimes the satellites move to 137100). Frequency error, symbol rate and type of modulation are found by themselves.
+4. The picture grows on the **Images** page: one in colour from the visible channels, one in grey for each infrared channel. When the satellite climbs from south to north the picture is upside down, because the first row received is the southern one.
+
+The decoder reads a real recording of the older Meteor-M N2 almost without a gap. For N2-3 and N2-4, which use another modulation, it has so far been tried only on generated signals: reports are welcome.
 
 ### Read digital voice from your own radio
 Use an output that gives the untouched FM signal (often called *discriminator* or *9600 baud data*) and an audio interface at 44.1 kHz or more. The normal loudspeaker output is not enough.
@@ -74,11 +84,11 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 | Morse and keyboard | CW, RTTY, PSK31/63/125/250 and QPSK, PSK with error correction (63F, 125R, 250R, 500R), Olivia, Contestia, MFSK, DominoEX, THOR, MT63, Throb, Feld Hell |
 | Weak signals | FT8, FT4, JS8, WSPR, JT65, JT9, JT4, FST4, FST4W, Q65 |
 | Packet | Packet at 300 and 1200 baud, with APRS; PACTOR-1 |
-| Images | SSTV (Martin, Scottie, Robot, PD), weather fax |
-| Ships and aircraft | NAVTEX/SITOR-B, SITOR-A, DSC, HFDL, SELCAL |
+| Images | SSTV (Martin, Scottie, Robot, PD), weather fax, Meteor-M weather satellites (LRPT, stick only) |
+| Ships and aircraft | NAVTEX/SITOR-B, SITOR-A, DSC on HF and on VHF channel 70, HFDL, SELCAL |
 | Utility and military | ALE 2G (calls and messages), HF Selcall, STANAG 4285 and MIL-STD-188-110A when not encrypted |
 | Digital voice (FM) | DMR, D-STAR, C4FM (System Fusion), NXDN, P25 and M17: callsigns or numbers, talk groups, repeater, text, position. The voice too, played and written down (not NXDN full rate, nor encrypted calls) |
-| VHF and UHF data (FM or AM) | POCSAG pagers, AIS (ships), RS41 weather balloons, ACARS (aircraft messages), Packet and APRS |
+| VHF and UHF data (FM or AM) | POCSAG pagers, AIS (ships), weather balloons (RS41, M10, M20, DFM, iMet), ACARS and VDL2 (aircraft messages), Packet and APRS |
 | Wide signals (stick only) | ADS-B (aircraft on 1090 MHz), LoRa: Meshtastic on its public channel, LoRa APRS, LoRaWAN |
 | Sensors, remote controls, tyre pressure | more than 200 models around 315, 433, 868 and 915 MHz, through rtl_433. Best with a stick; through OpenWebRX only the narrow ones |
 | Time and beacons | WWV and WWVH date and time (needs audio down to 100 Hz, or tuning 1 kHz lower), the IBP beacon chain, letter beacons, CHU (closed in June 2026: recordings only) |

@@ -24,8 +24,12 @@ enum Dsc {
         return out.sorted { $0.start < $1.start }
     }
     private static func at(_ x: [Float], _ f: Double) -> [Call] {
-        let os = 8, (d, dt) = Fsk.disc(x, f, 170, 100, os: Double(os)), n = d.count
-        guard n > 400 * os else { return [] }
+        let (d, dt) = Fsk.disc(x, f, 170, 100, os: 8)
+        return scan(d, 8).map { var c = $0; c.start *= dt; c.freq = f; return c }
+    }
+    /// Calls in a waveform between −1 and 1, `os` samples per bit; `start` comes out in samples.
+    static func scan(_ d: [Float], _ os: Int) -> [Call] {
+        let n = d.count; guard n > 400 * os else { return [] }
         var tops: [(q: Float, at: Int)] = []
         for s in 0..<(n - 400 * os) {
             var a: Float = 0; for (i, p) in phasing.enumerated() where p != 0 { a += p * d[s + i * os] }
@@ -35,7 +39,7 @@ enum Dsc {
         var used: [Int] = [], out: [Call] = []
         for t in tops.sorted(by: { abs($0.q) > abs($1.q) }) where used.count < 6 && !used.contains(where: { abs($0 - t.at) < 100 * os }) {
             used.append(t.at)
-            if var c = message(d, t.at, os, t.q > 0 ? 1 : -1) { c.start = Double(t.at) * dt; c.freq = f; out.append(c) }
+            if var c = message(d, t.at, os, t.q > 0 ? 1 : -1) { c.start = Double(t.at); out.append(c) }
         }
         return out
     }

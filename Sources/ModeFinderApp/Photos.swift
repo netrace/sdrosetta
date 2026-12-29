@@ -98,7 +98,7 @@ enum Photos {
                 model.showKiwi(); model.kiwi.kind = k; model.kiwi.choose(u, URL(string: u)?.host ?? u); model.kiwi.open = false
                 if let f = arg("--khz").flatMap(Double.init) { model.kiwi.apply(f, arg("--mode").flatMap(KiwiMode.init) ?? .usb); model.kiwi.fresh = false }
                 if let f = arg("--typed") { model.kiwi.freqText = f; model.kiwi.commitFreq(); model.kiwi.fresh = false }      // as if written in the field
-                if a.contains("--texts") { desk.sel = .page(.texts) }
+                if a.contains("--texts") { desk.sel = .page(.texts) }; if a.contains("--pictures") { desk.sel = .page(.images) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.listen() }
             }
             let end = Double(arg("--when") ?? "") ?? 40

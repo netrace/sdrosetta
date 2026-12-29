@@ -237,7 +237,7 @@ public final class HfdlLog {
         }
     }
 
-    private static let labels = ["Q0": "LINK TEST", "SA": "MEDIA ADVISORY", "_d": "ACKNOWLEDGE", "H1": "AVIONICS MSG", "5Z": "AIRLINE MSG", "B6": "ADS-C REPORT", "A6": "ADS-C REQUEST", "BA": "CPDLC DOWNLINK", "AA": "CPDLC UPLINK", "B0": "AFN LOGON", "A0": "AFN MSG",
+    static let labels = ["Q0": "LINK TEST", "SA": "MEDIA ADVISORY", "_d": "ACKNOWLEDGE", "H1": "AVIONICS MSG", "5Z": "AIRLINE MSG", "B6": "ADS-C REPORT", "A6": "ADS-C REQUEST", "BA": "CPDLC DOWNLINK", "AA": "CPDLC UPLINK", "B0": "AFN LOGON", "A0": "AFN MSG",
         "B9": "ATIS REQUEST", "A9": "ATIS", "RA": "COMMAND MSG", "B1": "OCEANIC CLEARANCE REQUEST", "A1": "OCEANIC CLEARANCE", "B2": "CLEARANCE READBACK", "QX": "INTERCEPT", "Q5": "UNABLE TO DELIVER", "5U": "WEATHER REQUEST", "80": "POSITION OR OPS MSG", "10": "OPS MSG"]
     private func acars(_ c: [UInt8], _ g: Int, _ n: Int, _ up: Bool) -> [String] {
         guard c.count > 13, c[0] == 1 else { return ["DATA  \(c.count) BYTES"] }

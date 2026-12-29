@@ -62,8 +62,10 @@ final class SyncFinder {
     }
     private var before: Int { Int(Double(words.map(\.before).max() ?? 0) * sps) + 4 }
     /// Level of symbol `k` counted from the beginning of the word, in the word's own units.
-    func level(_ h: Hit, _ k: Int) -> Float {
-        let u = Double(h.at - base) + Double(k) * sps, i = Int(u.rounded(.down)), f = Float(u - Double(i))
+    func level(_ h: Hit, _ k: Int) -> Float { level(h, at: Double(k) * sps) }
+    /// The same, `d` samples after the first symbol.
+    func level(_ h: Hit, at d: Double) -> Float {
+        let u = Double(h.at - base) + d, i = Int(u.rounded(.down)), f = Float(u - Double(i))
         guard i >= 0, i + 1 < wave.count else { return 0 }
         return (wave[i] + (wave[i + 1] - wave[i]) * f - h.shift) / h.gain
     }

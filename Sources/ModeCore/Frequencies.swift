@@ -251,6 +251,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         AM | Emergenza aerea, voce | 121500:civile 243000:militare
         AM | Ricerca e soccorso in VHF, voce | 123100
         AM | Da aereo a aereo, voce | 123450
+        NBFM | VDL2, messaggi degli aerei | 136975:comune_a_tutto_il_mondo 136725:Europa 136775:Europa 136825:Europa 136875:Europa 136650:America 136700:America 136800:America
         AM | ACARS, messaggi degli aerei | 131525 131550 131725 131825 129125:America 130025:America 130425:America 130450:America 131125:America 131450:Giappone
         NBFM | ADS-B, posizione degli aerei | 1090000
         """),
@@ -262,6 +263,7 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB -1.5 | Soccorso in telescrivente (SITOR) | 2174.5 4177.5 6268 8376.5 12520 16695
         USB | Soccorso in mare, voce | 2182 4125 6215 8291 12290 16420
         USB -1.5 | Avvisi ai naviganti in SITOR | 4210 6314 8416.5 12579 16806.5 19680.5 22376
+        NBFM | DSC in VHF, canale 70 | 156525
         NBFM | AIS, posizione delle navi | 161975:AIS_1 162025:AIS_2
         NBFM | Soccorso e chiamata in VHF, voce | 156800:16
         NBFM | Meteomar, bollettino continuo in Italia | 156425:68
@@ -286,6 +288,8 @@ public struct KnownFrequency: Identifiable, Equatable, Sendable {
         USB -1.9 | Fax Atene | 4481 8105
         USB -1.9 | Fax Boston | 4235 6340.5 9110 12750
         NBFM | Radiosonde RS41, lanci verso le 11 e le 23 UTC | 402500:Altenstadt 403200:Budapest 403500:Cagliari,_Galatina,_Payerne 403700:Cuneo 403900:Bolzano 404000:Udine 404500:Trapani,_Stoccarda 404600:Bologna 404900:Novara 405000:L'Aquila 405500:Bracciano 405800:Pratica_di_Mare
+        NBFM | Radiosonde DFM, M10, M20 e iMet, secondo il paese | 402000 402870 403000 404000 405000
+        NBFM | Satelliti meteo Meteor-M, immagini (con chiavetta) | 137900:frequenza_abituale 137100:riserva
         NBFM | Meteo NOAA in voce, Nord America | 162400 162425 162450 162475 162500 162525 162550
         USB -1.5 | RTTY DWD, Amburgo | 147.3 4583 7646 10100.8 11039 14467.3
         """),

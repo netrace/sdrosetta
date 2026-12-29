@@ -170,6 +170,26 @@ enum GenVhf {
         var b = f.enumerated().flatMap { n, v in (0..<8).map { ((v ^ Sonde.mask[n % 64]) >> $0) & 1 } }; b.replaceSubrange(0..<64, with: Sonde.start.map { $0 == "1" ? 1 : 0 })
         return (0..<320).map { $0 & 1 == 0 ? 1 : -1 } + b.map { $0 == 1 ? 1 : -1 }
     }
+    /// One M10 frame after another, written from the public description of the frame.
+    static func m10(_ la: Double, _ lo: Double, _ h: Double) -> [Double] {
+        func be(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).reversed().map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+        var f = [UInt8](repeating: 0x5A, count: 0x63); f[0] = 0x64; f[1] = 0x9F; f[2] = 0x20; let k = Double(1 << 30) / 90
+        f.replaceSubrange(8..<10, with: be(1000, 2)); f.replaceSubrange(0x0E..<0x1A, with: be(Int(la * k), 4) + be(Int(lo * k), 4) + be(Int(h * 1000), 4)); f.replaceSubrange(0x5D..<0x63, with: [0x08, 0, 0x71, 0x39, 0x30, 7])
+        var c = 0      // the check, one bit at a time as a shift register would do it
+        for x in f { var b = Int(x >> 1 | (x & 1) << 7); b ^= b >> 2; let l = c & 0xFF; var s = c >> 7 & 0xFF; s ^= s >> 2; let t = (l & 0x3F) | ((l ^ l >> 2 ^ l >> 4) & 1) << 6 | ((l >> 1 ^ l >> 3 ^ l >> 5) & 1) << 7; c = l << 8 | ((b ^ t ^ s) & 0xFF) }
+        var was = false, chips = "10011001100110010100110010011001".map { $0 == "1" ? 1.0 : -1 }
+        for (n, b) in Bits.of(f + be(c, 2)).enumerated() { let now = n == 0 ? false : b == 1 ? was : !was; chips += now ? [1, -1] : [-1, 1]; was = now }
+        return (0..<64).map { $0 % 4 < 2 ? 1 : -1 } + chips + (0..<64).map { $0 % 4 < 2 ? 1 : -1 }
+    }
+    /// iMet-1 or 4: tones at 1200 and 2200 Hz as levels at 48 kHz.
+    static func imet(_ la: Double, _ lo: Double, _ h: Int) -> [Double] {
+        func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+        func crc(_ p: [UInt8]) -> [UInt8] { let c = Bits.ccitt(p[...], start: 0x1D0F); return p + [UInt8(c >> 8), UInt8(c & 255)] }
+        let a = crc([1, 4] + le(321, 2) + le(50012, 3) + le(-2150, 2) + le(4300, 2) + [58] + le(2000, 2) + le(1900, 2) + le(1800, 2))
+        let b = crc([1, 2] + le(Int(Float(la).bitPattern), 4) + le(Int(Float(lo).bitPattern), 4) + le(h + 5000, 2) + [9, 11, 22, 33])
+        let bits = [UInt8](repeating: 1, count: 60) + (a + b).flatMap { x in [0] + (0..<8).map { x >> $0 & 1 } + [1] } + [UInt8](repeating: 1, count: 760); var p = 0.0
+        return bits.flatMap { b in (0..<40).map { _ in p += 2 * .pi * (b == 1 ? 1200 : 2200) / 48000; return sin(p) } }
+    }
     /// Levels → raw signal with noise: `dev` is the deviation of level 1, `snr` is in the 12.5 kHz channel.
     static func iq(_ l: [Double], baud: Double, dev: Double, snr: Double, off: Double, shape: Bool) -> ([Float], [Float]) {
         let sps = 48000 / baud, n = Int(Double(l.count) * sps) + 4800
@@ -191,7 +211,9 @@ enum GenVhf {
         ("NXDN 4800", "RAN 5 · 1234 → TG 77", 2400, 350, true, { nxdn(1234, 77, ran: 5) }), ("NXDN 9600", "RAN 5 · 1234 → TG 77", 4800, 800, true, { nxdn(1234, 77, ran: 5) }),
         ("P25", "NAC 293 · 654321 → TG 4321", 4800, 600, true, { p25(654321, 4321, nac: 0x293) }),
         ("RS41", "45.0000, 9.0000 · 12000 m", 4800, 2400, false, { let a = 6378137.0, e = 0.00669437999014, f = 45 * Double.pi / 180, g = 9 * Double.pi / 180, r = a / (1 - e * sin(f) * sin(f)).squareRoot()
-            return sonde("T1234567", (r + 12000) * cos(f) * cos(g), (r + 12000) * cos(f) * sin(g), (r * (1 - e) + 12000) * sin(f)) })
+            return sonde("T1234567", (r + 12000) * cos(f) * cos(g), (r + 12000) * cos(f) * sin(g), (r * (1 - e) + 12000) * sin(f)) }),
+        ("M10", "701-8-14153 #7 · 45.0000, 9.0000 · 12000 m · +5.0 m/s", 9615, 9000, false, { m10(45, 9, 12000) }),
+        ("iMet", "#321 · 45.0000, 9.0000 · 12000 m · 500.1 hPa · -21.5 °C · 43 %", 48000, 3000, false, { imet(45, 9, 12000) })
     ]
     /// Percentage read at several strengths, with the transmitter 400 Hz off.
     static func bench(_ tries: Int) {

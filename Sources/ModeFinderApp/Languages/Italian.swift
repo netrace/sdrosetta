@@ -166,7 +166,7 @@ func italiano(_ k: T) -> String {
     case .clearPlanes: "Svuota registro"
     // images
     case .noImages: "Nessuna immagine"
-    case .noImagesText: "Qui compaiono le immagini SSTV e i fax, riga per riga mentre arrivano."
+    case .noImagesText: "Qui compaiono le immagini SSTV, i fax e le foto dei satelliti Meteor, riga per riga mentre arrivano."
     case .arriving: "In arrivo: %@ righe su %@"
     case .imageLabel: "Immagine %@ delle %@"
     case .saveImage: "Salva…"
