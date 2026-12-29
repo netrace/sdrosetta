@@ -96,7 +96,7 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 | Sensors, remote controls, tyre pressure | more than 200 models around 315, 433, 868 and 915 MHz, through rtl_433. Best with a stick; through OpenWebRX only the narrow ones |
 | Time and beacons | WWV and WWVH date and time (needs audio down to 100 Hz, or tuning 1 kHz lower), the IBP beacon chain, letter beacons, CHU (closed in June 2026: recordings only) |
 | Longwave | DCF77, MSF, TDF, WWVB, JJY, RBU and BPC time codes; EFR grid telecontrol (129.1, 135.6 and 139 kHz); NDB beacons; DGPS corrections; 85 Hz RTTY (DDH47) |
-| Voice | SSB transcription, with the callsigns heard; FreeDV 1600, 700D and 700E digital voice: listening, transcription and transmitted callsign. Transcription requires macOS 26 |
+| Voice | SSB transcription, with the callsigns heard; FreeDV 1600, 700D and 700E digital voice: listening, transcription and transmitted callsign. Transcription requires macOS 26 and a Mac that supports it, such as those with Apple silicon |
 
 Other modes are only identified:
 
@@ -139,7 +139,7 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 
 ## Installing
 
-You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
+You need macOS 14 or later, on a Mac with Apple silicon or Intel: the same app runs on both.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".

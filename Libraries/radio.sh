@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Builds the RTL-SDR driver (with libusb inside) into .build/librtlsdr.dylib, rtl_433 into .build/rtl_433 and the voice codecs into .build/libmbe.dylib. Does nothing if they are newer than the sources.
-set -e; cd "${0:A:h}/.."; L=$PWD/Libraries; B=$PWD/.build; V=-mmacosx-version-min=14.0; mkdir -p $B
+set -e; cd "${0:A:h}/.."; L=$PWD/Libraries; B=$PWD/.build; V=(-arch arm64 -arch x86_64 -mmacosx-version-min=14.0);      # both kinds of Mac in one file
+mkdir -p $B
 fresh() { [[ -f $1 && -z $(find $2 $L/radio.sh -newer $1 -type f) ]] }
 compile() {      # folder for the objects, flags…, reads the list of sources
     local t=$1; shift; mkdir -p $t; xargs -P 4 -I{} sh -c 'c=$1; o=$2/$(basename "$1" .c).o; shift 2; cc "$@" -c "$c" -o "$o"' _ {} $t "$@"

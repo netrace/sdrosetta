@@ -157,6 +157,7 @@ func inglese(_ k: T) -> String {
     case .speechNone: "Do not transcribe"
     case .speechHelp: "Spoken language. Transcription happens on this Mac: the audio never leaves it."
     case .noSpeech: "Transcription not available"
+    case .noSpeechMac: "This Mac does not offer transcription: it needs macOS 26 or later and a Mac that supports it, such as those with Apple silicon. Everything else works."
     case .noSpeechText: "macOS has no language ready for transcription: download one in System Settings › Keyboard › Dictation."
     case .speechOff: "Transcription off"
     case .speechOffText: "Choose a language above to turn it on."

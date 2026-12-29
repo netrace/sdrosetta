@@ -1,12 +1,17 @@
 #!/bin/zsh
-# Builds "SDRosetta.app" in this folder. Apple's Command Line Tools are enough.
+# Builds "SDRosetta.app" in this folder, for Apple silicon and Intel together. Apple's Command Line Tools are enough.
+# ONLY=arm64 ./build.sh (or x86_64) builds for one kind of Mac: quicker while working, never for a release.
 set -e
 cd "${0:A:h}"
-nice swift build -j 4 -c release --product ModeFinderApp
-BIN=$(swift build -c release --show-bin-path)
+SLICES=()
+for a in ${=ONLY:-arm64 x86_64}; do
+  F=(-c release --triple $a-apple-macosx14.0); [[ $a == x86_64 ]] && F+=(--scratch-path .build/intel)
+  nice swift build -j 4 $F --product ModeFinderApp
+  SLICES+=("$(swift build $F --show-bin-path)/ModeFinderApp")
+done
 APP="SDRosetta.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/ModeFinderApp" "$APP/Contents/MacOS/SDRosetta"
+lipo -create $SLICES -output "$APP/Contents/MacOS/SDRosetta"
 if [[ ! -f "$APP/Contents/Resources/icon.icns" ]]; then
   mkdir -p .build/icon2.iconset
   swift icon.swift .build/icon2.iconset
@@ -21,8 +26,8 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>SDRosetta</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.5</string>
-<key>CFBundleVersion</key><string>29</string>
+<key>CFBundleShortVersionString</key><string>3.6</string>
+<key>CFBundleVersion</key><string>30</string>
 <key>CFBundleDevelopmentRegion</key><string>it</string>
 <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
 <key>NSHumanReadableCopyright</key><string>© 2026 IU2VTP · GNU GPL 3 or later</string>

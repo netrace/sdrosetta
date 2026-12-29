@@ -94,7 +94,7 @@ struct SettingsView: View {
                 Toggle(tr(.digitalVoice), isOn: $model.digitalOn).help(tr(.digitalVoiceHelp))
                 Slider(value: $model.volume, in: 0...1) { Text(tr(.volume)) }
             }
-            Section { SpeechPicker(model: model) } footer: { note(!SpeechWriter.supported || model.speechLanguages.isEmpty ? tr(.noSpeechText) : tr(.speechHelp)) }
+            Section { SpeechPicker(model: model) } footer: { note(!SpeechWriter.supported ? tr(.noSpeechMac) : model.speechLanguages.isEmpty ? tr(.noSpeechText) : tr(.speechHelp)) }
         }
     }
 

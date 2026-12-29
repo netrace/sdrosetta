@@ -139,7 +139,7 @@ struct VoicePage: View {
             if model.spoken.isEmpty {
                 let none = !SpeechWriter.supported || model.speechLanguages.isEmpty
                 Empty(icon: "text.bubble", title: none ? tr(.noSpeech) : model.speech == "off" ? tr(.speechOff) : model.hearingVoice ? tr(.hearing) : tr(.noVoice),
-                      text: none ? tr(.noSpeechText) : model.speech == "off" ? tr(.speechOffText) : tr(.noVoiceText))
+                      text: !SpeechWriter.supported ? tr(.noSpeechMac) : none ? tr(.noSpeechText) : model.speech == "off" ? tr(.speechOffText) : tr(.noVoiceText))
             } else {
                 Divider()
                 ScrollView {

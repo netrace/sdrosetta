@@ -70,7 +70,7 @@ enum T: CaseIterable {
     // texts
     case centred, waitNavtex, waitNavtexText, textsNote, receiving, noTexts, noTextsText, qsoFrom, qsoTo, qsoName, qsoHelp, hellLabel, hellHelp, copyImage
     // voice
-    case voiceNote, speechLanguage, speechAuto, speechNone, speechHelp, noSpeech, noSpeechText, speechOff, speechOffText, hearing, noVoice
+    case voiceNote, speechLanguage, speechAuto, speechNone, speechHelp, noSpeech, noSpeechText, noSpeechMac, speechOff, speechOffText, hearing, noVoice
     case noVoiceText
     // aircraft
     case planesNote, clearPlanes

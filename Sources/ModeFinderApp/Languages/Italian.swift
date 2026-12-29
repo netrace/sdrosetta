@@ -155,6 +155,7 @@ func italiano(_ k: T) -> String {
     case .speechNone: "Non trascrivere"
     case .speechHelp: "Lingua del parlato. La trascrizione avviene sul Mac, l'audio non esce da qui."
     case .noSpeech: "Trascrizione non disponibile"
+    case .noSpeechMac: "Questo Mac non offre la trascrizione: servono macOS 26 o successivo e un Mac che la supporti, come quelli con Apple Silicon. Tutto il resto funziona."
     case .noSpeechText: "macOS non ha una lingua pronta per la trascrizione: scaricala in Impostazioni di Sistema › Tastiera › Dettatura."
     case .speechOff: "Trascrizione spenta"
     case .speechOffText: "Scegli una lingua qui sopra per accenderla."
