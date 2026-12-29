@@ -72,7 +72,7 @@ struct MainView: View {
     }
 
     @ToolbarContentBuilder private var tools: some ToolbarContent {
-        ToolbarItem(placement: .navigation) { InputPicker(model: model).labelsHidden().frame(maxWidth: 200).help(tr(.input)) }
+        ToolbarItem(placement: .navigation) { InputPicker(model: model).labelsHidden().frame(minWidth: 130, idealWidth: 200, maxWidth: 200).help(tr(.input)) }
         ToolbarItem(placement: .navigation) {
             if model.onKiwi {
                 Button { kiwi.open.toggle() } label: {
@@ -162,7 +162,12 @@ struct MeterView: View {
         let hot = model.active && meter.level > -1
         HStack(spacing: 10) {
             if model.onKiwi, model.linked, model.tuned?.kind != .web { Text(num(meter.smeter) + (model.tuned?.kind == .stick ? " dBFS" : " dBm")).help(tr(.smeterHelp)) }
-            Text(model.active ? num(meter.level) + " dB" : "– dB").foregroundStyle(hot ? Color.red : .secondary).help(hot ? tr(.tooLoud) : tr(.levelHelp))
+            VStack(alignment: .trailing, spacing: 3) {
+                // -60 to 0 dB: a glance tells whether the radio's audio arrives
+                let part = model.active ? min(1, max(0, (meter.level + 60) / 60)) : 0
+                Capsule().fill(.quaternary).frame(width: 56, height: 5).overlay(alignment: .leading) { Capsule().fill(hot ? Color.red : meter.level < -45 ? Color.warn : Color.good).frame(width: 56 * part, height: 5) }.accessibilityHidden(true)
+                Text(model.active ? num(meter.level) + " dB" : "– dB").font(.caption.monospacedDigit()).foregroundStyle(hot ? Color.red : .secondary)
+            }.help(hot ? tr(.tooLoud) : tr(.levelHelp)).accessibilityElement(children: .combine).accessibilityLabel(tr(.meterLabel))
         }.font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize().padding(.horizontal, 8)
     }
 }
@@ -253,14 +258,17 @@ struct SpectrumView: View {
             ZStack(alignment: .topLeading) {
                 Color(red: 0.03, green: 0.03, blue: 0.08)
                 if let i = waterfall.image { Image(decorative: i, scale: 1).resizable() }
-                ForEach([500, 1000, 1500, 2000, 2500, 3000], id: \.self) { f in
-                    Text(verbatim: "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).position(x: x(Double(f)), y: g.size.height - 9).accessibilityHidden(true)
+                // the scale on a dark strip, readable over any signal
+                Rectangle().fill(.black.opacity(0.62)).frame(height: 18).offset(y: g.size.height - 18).allowsHitTesting(false)
+                ForEach(Array(stride(from: 300, through: 3300, by: 100)), id: \.self) { f in
+                    Rectangle().fill(.white.opacity(0.6)).frame(width: 1, height: f % 500 == 0 ? 5 : 3).offset(x: x(Double(f)), y: g.size.height - 18).allowsHitTesting(false)
+                    if f % 500 == 0 { Text(verbatim: f == 500 ? "500 Hz" : "\(f)").font(.caption2.monospacedDigit()).foregroundStyle(.white).position(x: x(Double(f)), y: g.size.height - 7).accessibilityHidden(true) }
                 }
                 // below the labels, which must stay clickable
                 BandLayer(pick: model.band, signals: live, size: g.size) { s, spot in
                     model.choose(s?.id, spot: spot)
                     if let s { desk.sel = .signal(s.id) } else if desk.page == nil { desk.back() }
-                }
+                } air: { model.tuned?.radio($0) }
                 ForEach(lanes(live, x), id: \.0.id) { s, k in
                     let c = s.hit.certainty.onDark, spots = s.others.isEmpty ? [s.hit.lo] : s.others, name = core(s.hit.mode), picked = desk.sel == .signal(s.id)
                     ForEach(spots, id: \.self) { f in
@@ -272,10 +280,26 @@ struct SpectrumView: View {
                             .background(Color.black.opacity(0.8)).overlay(Rectangle().fill(c).frame(height: 2), alignment: .top)
                     }.buttonStyle(.plain).fixedSize().help(tr(.showSignal)).contextMenu { LikelyMenu(pick: model.band, signal: s, active: model.active); Button(tr(.bandFrom1)) { model.band.pick(s) } }.offset(x: max(0, min(x(spots[0]), w - Double(name.count) * 7 - 14)), y: 4 + Double(k) * 21)
                 }
+                if !model.active, waterfall.image == nil, model.band.band == nil { StartView(model: model).frame(width: w, height: g.size.height - 18) }
             }
             .clipped()
         }
         .accessibilityElement(children: .contain).accessibilityLabel(tr(.fallLabel))
+    }
+}
+
+/// Before the first listening: where to begin.
+struct StartView: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        VStack(spacing: 10) {
+            if !model.onKiwi { Text(tr(.startTitle)).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).frame(maxWidth: 460) }
+            HStack(spacing: 8) {
+                Button { model.toggle() } label: { Label(tr(.listen), systemImage: "play.fill") }.buttonStyle(.borderedProminent)
+                Button { model.showKiwi() } label: { Label(tr(.startRadio), systemImage: "antenna.radiowaves.left.and.right") }
+                Button { model.openFile() } label: { Label(tr(.startFile), systemImage: "waveform") }
+            }
+        }.padding(8).environment(\.colorScheme, .dark)
     }
 }
 

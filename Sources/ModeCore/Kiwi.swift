@@ -194,8 +194,10 @@ public final class KiwiSource {
 
 /// Public list of receivers.
 public struct KiwiServer: Identifiable, Equatable, Sendable {
-    public var url: String, name: String, place: String, antenna: String, users: Int, max: Int, snr: Int, limits: Bool
+    public var url: String, name: String, place: String, antenna: String, users: Int, max: Int, snr: Int, limits: Bool, lat: Double?, lon: Double?
     public var id: String { url }
+    /// Distance from a locator, km, if the receiver says where it is.
+    public func km(from grid: String) -> Int? { lat.flatMap { a in lon.flatMap { WebServer.km(grid, a, $0) } } }
     public var free: Int { Swift.max(0, max - users) }
 
     public static let listURL = URL(string: "http://rx.linkfanel.net/kiwisdr_com.js")!
@@ -209,8 +211,9 @@ public struct KiwiServer: Identifiable, Equatable, Sendable {
         return l.compactMap { k in
             let t = { (n: String) in (k[n] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
             guard let u = KiwiSource.base(t("url"))?.absoluteString, t("offline") != "yes", seen.insert(u).inserted else { return nil }
+            let at = t("gps").split(whereSeparator: { "(), ".contains($0) }).compactMap { Double($0) }
             return KiwiServer(url: u, name: t("name"), place: t("loc"), antenna: t("antenna"), users: Int(t("users")) ?? 0, max: Int(t("users_max")) ?? 0,
-                              snr: Int(t("snr").split(separator: ",").last ?? "") ?? 0, limits: t("sdr_hw").contains("Limits"))
+                              snr: Int(t("snr").split(separator: ",").last ?? "") ?? 0, limits: t("sdr_hw").contains("Limits"), lat: at.count == 2 ? at[0] : nil, lon: at.count == 2 ? at[1] : nil)
         }
     }
     /// Current status asked of the receiver itself.

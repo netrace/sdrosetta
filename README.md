@@ -127,6 +127,7 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 
 - **CAT**: the app reads frequency and mode from your radio and tunes it. See [below](#connect-your-radio-with-cat).
 - **Tuning always at hand**: frequency, step, mode, filter and gain stay in a bar above the waterfall. Type the frequency, or move it with the mouse wheel, the ↑ and ↓ keys or the − and + buttons.
+- **Frequency under the pointer**: rest the mouse on the waterfall to read it, in Hz and, when the radio's frequency is known, in kHz on the air.
 - **Hand-picked band**: drag across the waterfall to mark a band and move its edges, or double-click a signal that was already found. Then set the mode, or let the program find it, and decoding restarts on that band alone. Every mode the program can read is in the list, voice included (as it is, LSB heard in USB, or AM), and the voice is transcribed.
 - **Hear one signal**: click a segment on the waterfall, or mark a band, and the speakers play only that stretch. Click an empty spot to hear everything again. The speaker button in the toolbar turns the sound on and off, for the sound card and files too.
 - **Plausible modes**: next to each signal are the other modes that could explain it; one click tries to read it that way. Filled star: a recogniser found it there; empty star: only the width fits.

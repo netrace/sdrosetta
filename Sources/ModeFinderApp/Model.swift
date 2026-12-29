@@ -564,7 +564,7 @@ final class Model: ObservableObject {
 
     /// In FM the frequency is that of the channel, in SSB it depends on the tone.
     private func heard(_ m: Reading) -> Double? { m.freq == 0 && tuned?.mode == .fm ? tuned?.kHz : tuned?.radio(m.freq) }
-    private var clipText: String { clips.count == 0 ? "" : "\(clips.count) · \(clips.bytes / 1_000_000) MB" }     // on `queue`
+    private var clipText: String { clips.count == 0 ? "" : "\(clips.count) · \(clips.bytes < 1_000_000 ? "<1" : "\(clips.bytes / 1_000_000)") MB" }     // on `queue`
     private func refresh() {
         guard active else { return }
         intake.async {

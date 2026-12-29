@@ -253,6 +253,12 @@ struct SignalPage: View {
     static func asMessages(_ m: String) -> Bool {
         ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "FLEX", "dPMR", "TETRA", "EDACS", "MPT1327", "RDS", "UAT", "Inmarsat-C", "ARDOP", "MSK144", "ACARS", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
+    /// The page where the content of a mode ends up, if it has one.
+    static func home(_ m: String) -> Page? {
+        if m == "HFDL" { return .air }; if asMessages(m) { return .messages }; if m.hasPrefix("FreeDV") || m.hasPrefix("Voce") { return .voice }
+        if m.hasPrefix("SSTV") || m.hasPrefix("Meteofax") || m == "LRPT" { return .images }
+        return Streamed.has(m) || ["CW", "RTTY", "PSK", "QPSK", "NAVTEX", "STANAG 4", "Feld Hell"].contains { m.hasPrefix($0) } ? .texts : nil
+    }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
             VStack(spacing: 0) {
@@ -278,12 +284,18 @@ struct SignalPage: View {
                 fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))
             }
             if h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "dPMR"].contains(h.mode) { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
-            LikelyChips(pick: model.band, signal: s, active: model.active)
             if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
-            if Self.asMessages(h.mode) { Button(tr(.seeMessages)) { desk.sel = .page(.messages) } }
+            // modes followed by a reader of their own keep their text among the texts
+            if s.log.isEmpty, let e = model.texts.list.last(where: { $0.mode == h.mode && abs($0.hz - h.center) < max(100, h.hi - h.lo) }), !e.text.isEmpty {
+                QsoLine(q: e.qso); Text(String(e.text.suffix(1500))).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            }
+            if let p = Self.home(h.mode) { Button(tr(p == .messages ? .seeMessages : p == .texts ? .seeTexts : p == .voice ? .seeVoice : p == .images ? .seeImages : .seePlanes)) { desk.sel = .page(p) } }
+            // sure of the mode: the others stay at hand but out of the way
+            if h.certainty == .verified, !s.likely.isEmpty { DisclosureGroup(tr(.likelyTitle)) { LikelyChips(pick: model.band, signal: s, active: model.active, titled: false).padding(.top, 6) }.foregroundStyle(.secondary) }
+            else { LikelyChips(pick: model.band, signal: s, active: model.active) }
         }
     }
     /// What usually transmits here, if the KiwiSDR is near a known frequency.

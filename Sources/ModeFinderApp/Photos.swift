@@ -42,6 +42,40 @@ enum Photos {
             }
             return
         }
+        // `--tour --when SECONDS [--file F] [--signal MODE] [--width N]`: every page, the hand-picked band, the settings one tab at a time, the panels. For looking the interface over.
+        if a.contains("--tour") {
+            func save(_ v: NSView?, _ n: String) {
+                guard let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+                v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")); print("photo", n); fflush(stdout)
+            }
+            var t = 1.0; func then(_ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f); t += 1.2 }
+            func input() { model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample" }
+            func aside<V: View>(_ n: String, _ size: NSSize, _ v: V) {
+                let h = NSHostingView(rootView: v.background(Color(nsColor: .windowBackgroundColor))), w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { save(h, n); w.orderOut(nil) }
+            }
+            input(); if let k = arg("--fake-radio") { model.dial.text = k; model.dial.commit() }
+            if let w = arg("--width").flatMap(Double.init) { window()?.setContentSize(NSSize(width: w, height: 640)) }
+            if arg("--file") != nil { for (i, m) in HfdlSample.traffic(now: Date().timeIntervalSinceReferenceDate).enumerated() { model.air.add(m.0, stamp: String(format: "1201%02dZ", i * 9), kHz: 8942, fleet: m.1, ground: m.2) } }
+            t = Double(arg("--when") ?? "") ?? 3
+            for p in Page.allCases { then { input(); desk.sel = .page(p) }; then { save(window()?.contentView?.superview, "page-" + p.rawValue) } }
+            then { let l = model.visible; if let s = l.first(where: { $0.hit.mode.hasPrefix(arg("--signal") ?? "") }) ?? l.first { desk.sel = .signal(s.id) } }; then { save(window()?.contentView?.superview, "signal") }
+            then {      // several modes together, and the pointer on the waterfall
+                for (i, r) in [("WSPR", "DL0DEMO JO62 23"), ("AIS", "MMSI 247000001 · SAMPLE VESSEL · 12.4 kn · 44.4000, 8.9000"), ("DMR", "CC 1 · TS 1 · 2220001 → TG 222"), ("LoRa APRS", "IK0TEST>APLRT1:!4126.00N/01212.00E> TEST")].enumerated() {
+                    model.ft.add([FtRow(when: String(format: "21:58:%02d", i * 9), at: Date(), mode: r.0, snr: -12 + i, freq: 1500, text: r.1)])
+                }
+                BandLayer.sample = 610; desk.sel = .page(.messages)
+            }; then { save(window()?.contentView?.superview, "mixed"); BandLayer.sample = nil }
+            then { desk.sel = .page(.texts); model.band.pick(.init(lo: 1300, hi: 1500), mode: nil); if model.active { model.band.go() } }; then {}; then { save(window()?.contentView?.superview, "band"); model.band.close() }
+            for (n, k) in [("general", Desk.Tab.general), ("station", .station), ("rig", .rig), ("listen", .listen), ("clips", .clips), ("spots", .spots)] {
+                then { desk.tab = k }; t += 1.5; then { aside("set-" + n, NSSize(width: 540, height: 560), SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi)) }
+            }
+            for k in KiwiTune.Kind.allCases { then { model.kiwi.kind = k }; t += 2.5; then { aside("panel-" + k.rawValue, NSSize(width: 580, height: 560), KiwiPanel(kiwi: model.kiwi, model: model)) }; t += 1 }
+            then { let k = KnownModel(); aside("known", NSSize(width: 620, height: 640), KnownWindow(known: k, model: model, kiwi: model.kiwi)) }
+            then {}; then { NSApp.terminate(nil) }
+            return
+        }
         // `--showcase PAGE,PAGE… --when SECONDS`: README pictures, with invented data and the whole window at double resolution
         if let pages = arg("--showcase") {
             func whole(_ n: String) {
@@ -86,7 +120,7 @@ enum Photos {
             for w in [1280.0, 820] {
                 then { window()?.setContentSize(NSSize(width: w, height: 620)); model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample"; model.dial.pick(14074) }; then { whole("card-\(Int(w))") }
                 then { if let s = model.kiwi.sticks.first { model.use(s) }; model.kiwi.apply(145500, .fm) }; then { whole("stick-\(Int(w))") }
-                then { model.kiwi.kind = .kiwi; model.kiwi.choose("http://127.0.0.1:1", "Test"); model.kiwi.freqText = "518"; model.kiwi.commitFreq(); model.kiwi.open = false }; then { whole("kiwi-\(Int(w))"); print("kiwi", model.kiwi.freqText, window()?.frame.width ?? 0) }
+                then { model.deviceID = Model.kiwiID; model.kiwi.kind = .kiwi; model.kiwi.choose("http://127.0.0.1:1", "Test"); model.kiwi.tune.mode = .usb; model.kiwi.freqText = "518"; model.kiwi.commitFreq(); model.kiwi.open = false }; then { whole("kiwi-\(Int(w))"); print("kiwi", model.kiwi.freqText, window()?.frame.width ?? 0) }
             }
             let ear = Wheel.Ear(); then {
                 let k = model.kiwi.tune.kHz; ear.listen { model.kiwi.move(Double($0) * model.kiwi.step) }

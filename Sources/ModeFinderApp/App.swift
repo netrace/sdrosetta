@@ -29,6 +29,7 @@ import ModeCore
                     Button(tr(.menuClips)) { model.openClips() }
                     Button(tr(.menuRecords)) { model.showRecordings() }
                 }
+                CommandGroup(replacing: .help) { Button(tr(.helpGuide)) { NSWorkspace.shared.open(URL(string: "https://github.com/netrace/sdrosetta#readme")!) } }
                 CommandGroup(before: .toolbar) {
                     ForEach(Array(Page.allCases.enumerated()), id: \.1) { i, p in Button(p.title) { desk.sel = .page(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) }
                     Divider()

@@ -304,7 +304,13 @@ public struct WebServer: Identifiable, Equatable, Sendable {
         }
     }
     /// Distance from a locator, km.
-    public func km(from grid: String) -> Int? {
+    public func km(from grid: String) -> Int? { Self.km(grid, lat, lon) }
+    /// Names begin with stars and dashes to climb the alphabetical lists: without them.
+    public static func tidy(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: CharacterSet(charactersIn: " *-_=~|.<>•·#+")).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        return t.isEmpty ? s : t
+    }
+    static func km(_ grid: String, _ lat: Double, _ lon: Double) -> Int? {
         let g = Array(grid.uppercased().utf8).map(Double.init); guard g.count >= 4 else { return nil }
         let lo = (g[0] - 65) * 20 + (g[2] - 48) * 2 + 1 - 180, la = (g[1] - 65) * 10 + (g[3] - 48) + 0.5 - 90, r = Double.pi / 180
         let c = sin(la * r) * sin(lat * r) + cos(la * r) * cos(lat * r) * cos((lon - lo) * r)

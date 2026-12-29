@@ -63,13 +63,17 @@ struct AirPanel: View {
                 key("SAVE") { air.save() }
             }.padding(.horizontal, 12).padding(.vertical, 6)
             Rectangle().fill(Ink.dim.opacity(0.5)).frame(height: 1)
-            HStack(spacing: 0) {
-                printer.frame(maxWidth: .infinity)
-                Rectangle().fill(Ink.dim.opacity(0.5)).frame(width: 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 14) { ForEach(AirBook.Page.allCases, id: \.self) { p in key(p.rawValue, air.page == p ? Ink.white : Ink.dim) { air.page = p } } }
-                    if air.page == .traffic { traffic } else { stations }
-                }.padding(.leading, 10).padding(.vertical, 6).frame(width: 372)
+            // side by side, or one above the other in a narrow window
+            GeometryReader { g in
+                let side = g.size.width >= 720, l = side ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+                l {
+                    printer.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Rectangle().fill(Ink.dim.opacity(0.5)).frame(width: side ? 1 : nil, height: side ? nil : 1)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 14) { ForEach(AirBook.Page.allCases, id: \.self) { p in key(p.rawValue, air.page == p ? Ink.white : Ink.dim) { air.page = p } } }
+                        if air.page == .traffic { traffic } else { stations }
+                    }.padding(.leading, side ? 10 : 12).padding(.vertical, 6).frame(maxWidth: side ? 380 : .infinity, maxHeight: side ? .infinity : g.size.height * 0.42, alignment: .topLeading)
+                }
             }
         }.font(Self.font).background(Ink.back).environment(\.colorScheme, .dark)
     }
@@ -77,7 +81,16 @@ struct AirPanel: View {
         Button(action: f) { Text(t).font(Self.bold).foregroundStyle(c).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 
-    private var printer: some View {
+    @ViewBuilder private var printer: some View {
+        if air.log.isEmpty {
+            VStack(spacing: 4) {
+                Text("NO TRAFFIC").font(Self.bold).foregroundStyle(Ink.amber)
+                Text(tune == nil ? "TUNE THE RADIO TO AN HFDL FREQ, USB" : "SELECT A FREQ IN THE GND FREQ PAGE").foregroundStyle(Ink.dim)
+                key("SHOW GND FREQ") { air.page = .ground }.padding(.top, 4)
+            }.multilineTextAlignment(.center).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else { paper }
+    }
+    private var paper: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(air.shown) { e in
@@ -103,13 +116,13 @@ struct AirPanel: View {
     private func age(_ t: Double) -> String { let d = max(0, Int(Date().timeIntervalSinceReferenceDate - t)); return d < 60 ? "\(d)S" : d < 3600 ? "\(d / 60)M" : "\(d / 3600)H" }
     private var traffic: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(cell("FLIGHT", 9) + cell("REG", 9) + cell("PSN", 13) + cell("OPERATOR", 14) + "SEEN").foregroundStyle(Ink.cyan)
+            Text(cell("FLIGHT", 9) + cell("REG", 9) + cell("PSN", 13) + cell("OPERATOR", 15) + "SEEN").foregroundStyle(Ink.cyan)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(air.fleet) { f in
                         Button { air.only = air.only == f.id ? nil : f.id } label: {
                             (Text(cell(f.flight ?? f.code ?? "-----", 9)).foregroundColor(f.count > 0 ? Ink.green : Ink.dim) + Text(cell(f.reg ?? f.icao ?? "-----", 9)).foregroundColor(Ink.white)
-                                + Text(cell(f.position ?? "-----", 13)).foregroundColor(f.position == nil ? Ink.dim : Ink.magenta) + Text(cell(f.company ?? f.country ?? "-----", 14)).foregroundColor(Ink.green) + Text(age(f.last)).foregroundColor(Ink.dim))
+                                + Text(cell(f.position ?? "-----", 13)).foregroundColor(f.position == nil ? Ink.dim : Ink.magenta) + Text(cell(f.company ?? f.country ?? "-----", 15)).foregroundColor(Ink.green) + Text(age(f.last)).foregroundColor(Ink.dim))
                                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).background(air.only == f.id ? Color.white.opacity(0.16) : .clear).contentShape(Rectangle())
                         }.buttonStyle(.plain).help(tip(f))
                     }

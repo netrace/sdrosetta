@@ -85,7 +85,7 @@ final class KiwiModel: ObservableObject {
     var foundWeb: [(server: WebServer, km: Int?)] {
         let w = search.lowercased().split(separator: " "), g = Prefs.shared.goodGrid
         return web.filter { s in guard s.kind == kind else { return false }; let t = "\(s.name) \(s.url)".lowercased(); return w.allSatisfy { t.contains($0) } }
-            .map { s in (s, g.flatMap { s.km(from: $0) }) }.sorted { ($0.1 ?? 0, $0.0.name) < ($1.1 ?? 0, $1.0.name) }
+            .map { s in (s, g.flatMap { s.km(from: $0) }) }.sorted { ($0.1 ?? 0, WebServer.tidy($0.0.name).lowercased()) < ($1.1 ?? 0, WebServer.tidy($1.0.name).lowercased()) }
     }
     var found: [KiwiServer] {
         let w = search.lowercased().split(separator: " ")
@@ -162,6 +162,7 @@ struct KiwiPanel: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            current
             tuning
             Divider()
             receivers
@@ -170,6 +171,22 @@ struct KiwiPanel: View {
         .onAppear { kiwi.load() }
     }
 
+    /// The receiver in use, how it is doing, and the button to listen.
+    private var current: some View {
+        let on = model.listening && model.onKiwi
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kiwi.tune.url.isEmpty ? tr(.chooseReceiver) : WebServer.tidy(kiwi.tune.name)).font(.headline).lineLimit(1).truncationMode(.tail)
+                if let n = kiwi.now {
+                    if kiwi.closed { Label(n.prefix(1).uppercased() + n.dropFirst(), systemImage: "exclamationmark.triangle").foregroundStyle(Color.warn).fixedSize(horizontal: false, vertical: true) }
+                    else { Text(kiwi.tune.kind.rawValue + " · " + n).foregroundStyle(.secondary) }
+                } else if !kiwi.tune.url.isEmpty { Text(kiwi.tune.kind.rawValue).foregroundStyle(.secondary) }
+            }.font(.callout)
+            Spacer(minLength: 0)
+            Button { if on { model.stop() } else { model.listen(); kiwi.open = false } } label: { Label(on ? tr(.stop) : tr(.listen), systemImage: on ? "stop.fill" : "play.fill") }
+                .buttonStyle(.borderedProminent).tint(on ? .red : .accentColor).disabled(kiwi.tune.url.isEmpty || !model.onKiwi).fixedSize()
+        }
+    }
     /// Sound and what belongs to the receiver: the tuning itself is in `TuneBar`.
     private var tuning: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -191,7 +208,11 @@ struct KiwiPanel: View {
     }
     private var stickList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if kiwi.sticks.isEmpty { Text(tr(.noStick)).foregroundStyle(.secondary) }
+            HStack {
+                if kiwi.sticks.isEmpty { Text(tr(.noStick)).foregroundStyle(.secondary) }
+                Spacer(minLength: 0)
+                Button { kiwi.load(force: true) } label: { Image(systemName: "arrow.clockwise") }.help(tr(.refreshList)).accessibilityLabel(tr(.refreshList))
+            }
             ForEach(kiwi.sticks) { s in
                 Button { kiwi.choose(s) } label: { Label(s.name, systemImage: kiwi.stick == s ? "checkmark.circle.fill" : "circle") }.buttonStyle(.plain)
             }
@@ -223,14 +244,7 @@ struct KiwiPanel: View {
     private var receivers: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(tr(.receiver), selection: $kiwi.kind) { ForEach(KiwiTune.Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
-            HStack {
-                Text(tr(.receiver)).bold()
-                Text(kiwi.tune.url.isEmpty ? tr(.noneChosen) : kiwi.tune.name).lineLimit(1)
-                if let n = kiwi.now, !kiwi.closed { Text("· \(n)").foregroundStyle(.secondary).fixedSize() }
-                Spacer()
-            }
-            if let n = kiwi.now, kiwi.closed { Label(n.prefix(1).uppercased() + n.dropFirst(), systemImage: "exclamationmark.triangle").foregroundStyle(Color.warn).fixedSize(horizontal: false, vertical: true) }
-            if kiwi.kind == .stick { HStack { Spacer(); Button { kiwi.load(force: true) } label: { Image(systemName: "arrow.clockwise") }.help(tr(.refreshList)).accessibilityLabel(tr(.refreshList)) }; stickList } else {
+            if kiwi.kind == .stick { stickList } else {
             HStack {
                 TextField(tr(.searchReceiver), text: $kiwi.search).textFieldStyle(.roundedBorder)
                     .onSubmit { if let u = kiwi.typed { kiwi.choose(u, URL(string: u)?.host ?? u) } }
@@ -252,7 +266,7 @@ struct KiwiPanel: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 1) {
                                 Text(s.free > 0 ? tr(.freeOf, s.free, s.max) : tr(.full)).foregroundStyle(s.free > 0 ? Color.primary : Color.warn)
-                                Text("SNR \(s.snr)\(s.limits ? " · " + tr(.timed) : "")").font(.caption).foregroundStyle(.secondary)
+                                Text([Prefs.shared.goodGrid.flatMap { s.km(from: $0) }.map { "\($0) km" }, "SNR \(s.snr)", s.limits ? tr(.timed) : nil].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                             }.fixedSize()
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help(s.name)
@@ -272,7 +286,7 @@ struct KiwiPanel: View {
                     HStack(alignment: .top) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(r.server.name).lineLimit(1)
+                            Text(WebServer.tidy(r.server.name)).lineLimit(1)
                             Text(URL(string: r.server.url)?.host ?? r.server.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()

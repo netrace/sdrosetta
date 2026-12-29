@@ -19,7 +19,7 @@ struct TuneBar: View {
             .onReceive(kiwi.$tune) { _ in DispatchQueue.main.async { kiwi.showFreq() } }
     }
     @ViewBuilder private func row(wide: Bool, level: Bool) -> some View {
-        HStack(spacing: 8) { if model.onKiwi { receiver(wide: wide, level: level) } else if cat.on { radio(wide: wide, level: level) } else { card } }
+        HStack(spacing: 8) { if model.onKiwi { receiver(wide: wide, level: level) } else if cat.on { radio(wide: wide, level: level) } else { card(wide: wide, level: level) } }
     }
     @ViewBuilder private func receiver(wide: Bool, level: Bool) -> some View {
         HStack(spacing: 4) {
@@ -41,17 +41,18 @@ struct TuneBar: View {
         Spacer(minLength: 0)
         KnownButton().fixedSize()
     }
-    @ViewBuilder private var card: some View {
-        Text(tr(.dialTitle)).foregroundStyle(.secondary).fixedSize()
-        TextField(tr(.dialTitle), text: $dial.text, prompt: Text(verbatim: "14074")).labelsHidden().textFieldStyle(.roundedBorder).font(.title3.monospacedDigit().weight(.medium)).multilineTextAlignment(.trailing).frame(width: 124)
+    @ViewBuilder private func card(wide: Bool, level: Bool) -> some View {
+        if wide { Text(tr(.dialTitle)).foregroundStyle(.secondary).fixedSize() }
+        TextField(tr(.dialTitle), text: $dial.text, prompt: Text(tr(.dialHint)).fontWeight(.regular)).labelsHidden().textFieldStyle(.roundedBorder).font(.title3.monospacedDigit().weight(.medium)).multilineTextAlignment(.trailing).frame(width: 124)
             .onSubmit { dial.commit() }.help(tr(.dialNote))
-        Text(verbatim: "kHz").foregroundStyle(.secondary)
+        Text(verbatim: "kHz").foregroundStyle(.secondary).fixedSize()
         Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.modes, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
-        ForEach(DialModel.presets, id: \.0) { n, l in Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize() }
+        if level { ForEach(DialModel.presets, id: \.0) { preset($0.0, $0.1) } } else { Menu(tr(.presets)) { ForEach(DialModel.presets, id: \.0) { preset($0.0, $0.1) } }.fixedSize() }
         if dial.bad { Text(tr(.dialBad)).foregroundStyle(Color.warn).lineLimit(1) }
         Spacer(minLength: 0)
         SettingsLink { Text(tr(.catConnect)) }.simultaneousGesture(TapGesture().onEnded { desk.tab = .rig }).help(tr(.catNote)).fixedSize()
     }
+    private func preset(_ n: String, _ l: [Double]) -> some View { Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize() }
     /// The user's radio, connected by CAT.
     @ViewBuilder private func radio(wide: Bool, level: Bool) -> some View {
         SettingsLink { CatLight(cat: cat) }.simultaneousGesture(TapGesture().onEnded { desk.tab = .rig }).fixedSize()
@@ -68,7 +69,7 @@ struct TuneBar: View {
         if wide { Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.all) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(!cat.live) }
         else { Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.all) { Text($0.rawValue).tag($0) } }.labelsHidden().fixedSize().disabled(!cat.live) }
         if let r = cat.reading, r.name != dial.mode.rawValue, r.name != "FM" { Text(r.name).font(.callout).foregroundStyle(.secondary).fixedSize().help(tr(.catMode)) }
-        if level { ForEach(DialModel.presets, id: \.0) { n, l in Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize().disabled(!cat.live) } }
+        if level { ForEach(DialModel.presets, id: \.0) { preset($0.0, $0.1).disabled(!cat.live) } }
         else if !cat.live, cat.state != .off { Text(cat.word).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
         if dial.bad { Text(tr(.dialBad)).foregroundStyle(Color.warn).lineLimit(1) }
         Spacer(minLength: 0)

@@ -134,7 +134,7 @@ func inglese(_ k: T) -> String {
     case .noMessages: "No messages"
     case .waitWspr: "Waiting for WSPR messages"
     case .waitWsprText: "Each message starts on an even minute and lasts almost two minutes: the text appears only at the end. If you started listening halfway, the next message is needed: up to four minutes."
-    case .noMessagesText: "FT8, FT4, JS8, WSPR, JT65, JT9 and DSC messages, selective calls and IBP beacons appear here as they are read."
+    case .noMessagesText: "One line each: FT8, WSPR and the other timed modes, selective calls, DSC, data from ships, balloons and sensors, pagers, and who is talking on DMR, D-STAR and the like."
     // texts
     case .textsNote: "received from digital modes and CW"
     case .receiving: "receiving"
@@ -142,7 +142,7 @@ func inglese(_ k: T) -> String {
     case .centred: "%@ kHz is the centre of the %@ signal: the receiver goes to %@ USB, so that it can be read."
     case .waitNavtex: "Waiting for NAVTEX"
     case .waitNavtexText: "The stations take turns, about 10 minutes each every 4 hours: there may be silence between one and the next, and distant ones are heard better at night. The text appears after about half a minute of signal."
-    case .noTextsText: "Text from CW, RTTY, PSK, NAVTEX and the other modes that carry letters appears here."
+    case .noTextsText: "Text from CW, RTTY, PSK, Olivia, NAVTEX, PACTOR, STANAG and the other modes that carry letters appears here."
     case .qsoFrom: "From"
     case .qsoTo: "To"
     case .qsoName: "Name"
@@ -366,6 +366,18 @@ func inglese(_ k: T) -> String {
     case .dialNote: "Enter the frequency shown on your radio and update it whenever you change it: the log and the callsign reports need it. It is cleared when the app closes."
     case .dialBad: "Invalid frequency: for example 14074"
     case .dialUse: "Use"
+    case .dialHint: "e.g. 14074"
+    case .presets: "Frequencies"
+    case .startTitle: "Connect the radio's audio and press Listen. No radio here? Use one over the Internet."
+    case .startRadio: "Internet Radio…"
+    case .startFile: "Open Audio File…"
+    case .seeTexts: "See All Texts"
+    case .seeVoice: "See the Voice Transcript"
+    case .seeImages: "See Images"
+    case .seePlanes: "See the Aircraft Log"
+    case .helpGuide: "SDRosetta Guide on GitHub"
+    case .modeColumn: "Mode"
+    case .meterLabel: "Input level"
     }
 }
 

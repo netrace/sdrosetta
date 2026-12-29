@@ -56,6 +56,11 @@ struct BandLayer: View {
     var size: CGSize
     /// One click: the signal there and the exact spot, or nothing.
     var chosen: (Signal?, Double?) -> Void
+    /// Radio frequency (kHz) of an audio frequency, when the dial is known.
+    var air: (Double) -> Double?
+    @StateObject private var pointer = Pointer()
+    private final class Pointer: ObservableObject { @Published var x: Double? = BandLayer.sample }
+    static var sample: Double?          // for the pictures of the test copies
     private func under(_ q: Double) -> (Signal, Double)? {
         let all = signals.flatMap { s in (s.others.isEmpty ? [s.hit.lo] : s.others).map { (s, $0) } }
         return all.filter { s, f in q > f - 15 && q < f + s.hit.hi - s.hit.lo + 15 }.min { $0.0.hit.hi - $0.0.hit.lo < $1.0.hit.hi - $1.0.hit.lo }
@@ -95,7 +100,7 @@ struct BandLayer: View {
         ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).gesture(gesture)
                 .onContinuousHover { p in
-                    if case .active(let q) = p { switch part(q.x) { case .lo, .hi: NSCursor.resizeLeftRight.set(); case .body: NSCursor.openHand.set(); case .new: NSCursor.crosshair.set() } } else { NSCursor.arrow.set() }
+                    if case .active(let q) = p { pointer.x = q.x; switch part(q.x) { case .lo, .hi: NSCursor.resizeLeftRight.set(); case .body: NSCursor.openHand.set(); case .new: NSCursor.crosshair.set() } } else { pointer.x = nil; NSCursor.arrow.set() }
                 }
                 // double click on a signal: the band starts from the one found by the program
                 .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { t in
@@ -113,6 +118,17 @@ struct BandLayer: View {
                 ForEach([a, a + w], id: \.self) { e in
                     Capsule().fill(.white).frame(width: 5, height: min(34, size.height / 3)).position(x: e, y: size.height / 2).allowsHitTesting(false)
                 }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            // what is under the pointer
+            if let p = pointer.x ?? Self.sample, p >= 0, p <= size.width {
+                let hz = f(p), t = [num(hz) + " Hz", air(hz).map { num($0, 2) + " kHz" }].compactMap { $0 }.joined(separator: " · "), w = Double(t.count) * 6.6 + 12
+                ZStack(alignment: .topLeading) {
+                    Rectangle().fill(.white.opacity(0.45)).frame(width: 1).offset(x: p)
+                    Text(t).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4)).fixedSize()
+                        .offset(x: p + 8 + w > size.width ? p - 8 - w : p + 8, y: max(0, size.height - 42))
+                }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .accessibilityElement().accessibilityLabel(tr(.bandLabel)).accessibilityValue(pick.band.map { "\(num($0.lo))–\(num($0.hi)) Hz" } ?? tr(.bandNone))
@@ -184,12 +200,12 @@ struct ModeMenu: View {
 /// The plausible modes of a signal, to try with one click. Filled star: a recogniser found it there; empty star: the width is right.
 struct LikelyChips: View {
     @ObservedObject var pick: BandModel
-    var signal: Signal, active: Bool
+    var signal: Signal, active: Bool, titled = true
     var body: some View {
         let l = signal.likely
         if !l.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(tr(.likelyTitle)).foregroundStyle(.secondary)
+                if titled { Text(tr(.likelyTitle)).foregroundStyle(.secondary) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 210), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(l) { m in
                         let on = pick.on && pick.mode == m.mode
