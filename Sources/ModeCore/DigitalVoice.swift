@@ -3,6 +3,7 @@ import Foundation
 /// What a digital voice system says about a call. The same `key` returns with more details until `done`.
 public struct DigitalCall: Equatable, Sendable {
     var mode: String, key: String, from: String? = nil, to: String? = nil, text: String, detail = "", done = false
+    var grid: String? = nil
     var name: String? = nil           // what the station says of itself, beside the number
     /// Callsign, only if it looks like one: DMR, NXDN and P25 transmit numbers.
     var call: String? {
@@ -18,7 +19,7 @@ final class DigitalVoice {
     var onCall: ((DigitalCall) -> Void)?, onBeat: ((String) -> Void)?, onVoice: (([VoiceFrame], String) -> Void)?
     private let fast: SyncFinder, slow: SyncFinder, plain: SyncFinder
     private let fastShape = Fir(Fir.rrc(0.2, sps: 10)), slowShape = Fir(Fir.rrc(0.2, sps: 20)), box = Fir([Float](repeating: 1.0 / 8, count: 8))
-    private let dmr = Dmr(), ysf = Ysf(), dstar = DStar(), nxdn = [Nxdn(true), Nxdn(false)], p25 = P25(), m17 = M17()
+    private let dmr = Dmr(), ysf = Ysf(), dstar = DStar(), nxdn = [Nxdn(true), Nxdn(false)], p25 = P25(), m17 = M17(), dpmr = Dpmr()
 
     private static func hex(_ s: String) -> [UInt8] { s.flatMap { c in let v = UInt8(c.hexDigitValue!); return (0..<4).map { v >> (3 - $0) & 1 } } }
     init() {
@@ -27,9 +28,9 @@ final class DigitalVoice {
         // the data words of DMR are the voice ones upside down: the finder looks for one of each pair
         fast = SyncFinder(sps: 10, words: [w("DMR BS", "755FD7DF75F7", 0.86, 70, 1530), w("DMR MS", "7F7D5DD57DFD", 0.86, 70, 1530), w("DMR 1", "5D577F7757FF", 0.88, 70, 1530), w("DMR 2", "7DFFD5F55D5F", 0.88, 70, 1530),
                                           w("YSF", "D471C9634D", 0.88, 0, 482), w("P25", "5575F5FF77FF", 0.88, 0, 866), w("M17 LSF", "55F7", 0.93, 0, 194), w("M17", "FF5D", 0.93, 0, 194), w("NXDN 96", "CDF59", 0.93, 0, 194)])
-        slow = SyncFinder(sps: 20, words: [w("NXDN 48", "CDF59", 0.93, 0, 194)])
+        slow = SyncFinder(sps: 20, words: [w("NXDN 48", "CDF59", 0.93, 0, 194), w("dPMR", "5FF77D", 0.93, 0, 386)])
         plain = SyncFinder(sps: 10, words: [two("D-STAR", "01010101010101010" + "111011001010000", 0.85, 32 + 662), two("D-STAR D", "101010101011010001101000", 0.85, 24 + 96 * 21)])
-        for d in [dmr.out, ysf.out, dstar.out, nxdn[0].out, nxdn[1].out, p25.out, m17.out] { d.emit = { [weak self] in self?.onCall?($0) }; d.beat = { [weak self] in self?.onBeat?($0) }; d.voice = { [weak self] in self?.onVoice?($0, $1) } }
+        for d in [dmr.out, ysf.out, dstar.out, nxdn[0].out, nxdn[1].out, p25.out, m17.out, dpmr.out] { d.emit = { [weak self] in self?.onCall?($0) }; d.beat = { [weak self] in self?.onBeat?($0) }; d.voice = { [weak self] in self?.onVoice?($0, $1) } }
     }
     func push(_ hz: [Float]) {
         let f = fastShape.push(hz)
@@ -45,7 +46,10 @@ final class DigitalVoice {
             default: self.dmr.burst(get, up: h.gain > 0, kind: h.word, at: h.at)
             }
         }
-        slow.push(slowShape.push(hz)) { h in self.nxdn[1].frame({ self.slow.level(h, $0) }, at: h.at) }
+        slow.push(slowShape.push(hz)) { h in
+            let get = { (k: Int) in self.slow.level(h, k) }
+            if h.word == 0 { self.nxdn[1].frame(get, at: h.at) } else if h.gain > 0 { self.dpmr.frame(get, at: h.at) }
+        }
         plain.push(box.push(hz)) { h in
             let get = { (k: Int) in self.plain.level(h, k) }
             if h.word == 0 { self.dstar.header(get, at: h.at) } else { self.dstar.block(get, at: h.at) }

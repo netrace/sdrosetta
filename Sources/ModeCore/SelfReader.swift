@@ -4,19 +4,19 @@ import Foundation
 /// The same decoders as in `Detector`, but fresh ones that see only that band: a strong neighbour no longer covers a weak signal.
 final class SelfReader {
     static let groups: [(group: String, names: [String])] = [
-        ("Segnali deboli", ["FT8", "FT4"] + Js8.modes + ["WSPR", "JT65", "JT9", "JT4"] + Fst4Decoder.turns.map { "FST4-\($0.secs)" } + Fst4Decoder.turns.filter(\.wspr).map { "FST4W-\($0.secs)" } + Q65Decoder.turns.map { "Q65-\($0.secs)" }),
-        ("Pacchetti e ARQ", ["Packet 300", "Packet 1200", PactorReader.mode, SitorAReader.mode]),
+        ("Segnali deboli", ["FT8", "FT4"] + Js8.modes + ["WSPR", "JT65", "JT9", "JT4"] + Fst4Decoder.turns.map { "FST4-\($0.secs)" } + Fst4Decoder.turns.filter(\.wspr).map { "FST4W-\($0.secs)" } + Q65Decoder.turns.map { "Q65-\($0.secs)" } + ["MSK144"]),
+        ("Pacchetti e ARQ", ["Packet 300", "Packet 1200", PactorReader.mode, SitorAReader.mode, Ardop.mode]),
         ("Navi e aerei", ["DSC", "HFDL", "SELCAL"]),
-        ("ALE e chiamate selettive", ["ALE 2G", "Selcall HF"]),
+        ("ALE e chiamate selettive", ["ALE 2G", "Selcall HF", "MPT1327"]),
         ("Segnali orari e radiofari", TimeStation.all.map(\.name) + ["CHU", "IBP", "NDB", "DGPS", "EFR"]),
     ]
     static func handles(_ m: String) -> Bool { m == MilReader.mode || groups.contains { $0.names.contains(m) } }
     /// These need everything around them, or sit at fixed places: the band only says where to look.
-    private static func whole(_ m: String) -> Bool { ["Packet 1200", "HFDL", "SELCAL", "ALE 2G", "NDB", "DGPS", MilReader.mode].contains(m) || TimeStation.all.contains { $0.name == m } }
+    private static func whole(_ m: String) -> Bool { ["Packet 1200", "HFDL", "SELCAL", "ALE 2G", "NDB", "MPT1327", "MSK144", "DGPS", MilReader.mode].contains(m) || TimeStation.all.contains { $0.name == m } }
     static func width(_ m: String) -> Double? {
         if let s = SyncMode.all.first(where: { $0.name == m }) { return m == "JT65" ? 178 : s.width }
         if let w = Fst4Decoder.width(m) ?? Q65Decoder.width(m, "A") { return w }
-        return ["JT4": 20, "Packet 300": 500, "Packet 1200": 1400, "DSC": 270, "HFDL": 2400, "SELCAL": 1400, "ALE 2G": 2000, "Selcall HF": 270, MilReader.mode: 2400, PactorReader.mode: 300, SitorAReader.mode: 270, "EFR": 540, "DGPS": 240, "CHU": 300, "IBP": 50, "NDB": 120][m] ?? (handles(m) ? 40 : nil)
+        return ["JT4": 20, "Packet 300": 500, "Packet 1200": 1400, "DSC": 270, "HFDL": 2400, "SELCAL": 1400, "ALE 2G": 2000, "MPT1327": 1200, "MSK144": 2000, Ardop.mode: 200, "Selcall HF": 270, MilReader.mode: 2400, PactorReader.mode: 300, SitorAReader.mode: 270, "EFR": 540, "DGPS": 240, "CHU": 300, "IBP": 50, "NDB": 120][m] ?? (handles(m) ? 40 : nil)
     }
 
     private let step = Int(ModeDetector.period * FS), mode: String, lo: Double, hi: Double, read: ([Float], Double) -> [Reading]
@@ -66,6 +66,9 @@ final class SelfReader {
         case "SELCAL": let d = SelcalDecoder(); return { x, t in d.push(x, now: t) }
         case "Selcall HF": let d = SelcallHf(); return { x, t in d.push(x, now: t) }
         case "CHU": let d = ChuDecoder(); return { x, t in d.push(x, now: t) }
+        case "MPT1327": let d = Mpt1327(); return { x, t in d.push(x, now: t) }
+        case "MSK144": let d = Msk144(); return { x, t in d.push(x, now: t) }
+        case Ardop.mode: let d = Ardop(); return { x, t in d.push(x, now: t) }
         case "IBP": let d = IbpReader(); return { x, t in d.push(x, now: t) }
         default: break
         }

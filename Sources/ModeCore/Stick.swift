@@ -46,11 +46,13 @@ final class RawEar {
 
 /// What has to be done with the whole band around some frequencies.
 public enum WideUse: Equatable, Sendable {
-    case none, aircraft, sensors, weather
+    case none, aircraft, sensors, weather, small, broadcast
     public static func of(_ kHz: Double) -> WideUse {
-        switch kHz { case 1_088_900...1_091_100: .aircraft; case 314_000...316_000, 433_050...434_790, 863_000...870_000, 902_000...928_000: .sensors; case 137_050...137_150, 137_850...137_950: .weather; default: .none }
+        switch kHz { case 87_500...108_000: .broadcast; case 977_000...979_000: .small; case 1_088_900...1_091_100: .aircraft; case 314_000...316_000, 433_050...434_790, 863_000...870_000, 902_000...928_000: .sensors; case 137_050...137_150, 137_850...137_950: .weather; default: .none }
     }
-    public var rate: Double { self == .aircraft ? 2_400_000 : 960_000 }
+    public var rate: Double { self == .aircraft ? 2_400_000 : self == .small ? Uat.rate : 960_000 }
+    /// UAT is as wide as the stick: it is tuned in the middle.
+    var beside: Double { self == .small ? 0 : rate / 4 }
 }
 
 /// An RTL-SDR stick: plugged into the Mac, or on the network through the program `rtl_tcp`.
@@ -63,7 +65,7 @@ public final class StickSource: NetRadio {
     public private(set) var smeter = -127.0
     private let queue: DispatchQueue
     private var tune = KiwiTune(), use = WideUse.none, tuner = Tuner(rate: 960_000), ear = FmEar(), raw: RawEar?, gen = 0
-    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, chirps: LoraReader?, sky: (Tuner, LrptReader)?, odd: UInt8?
+    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, chirps: LoraReader?, sky: (Tuner, LrptReader)?, uat: Uat?, wide: (Tuner, Broadcast)?, odd: UInt8?
     private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
     public init(queue: DispatchQueue) { self.queue = queue }
 
@@ -111,16 +113,20 @@ public final class StickSource: NetRadio {
     }
     public func stop() {
         gen += 1; let u = usb; usb = nil; if let u { DispatchQueue.global().async { u.close() } }
-        net?.cancel(); net = nil; timer?.cancel(); timer = nil; planes = nil; sensors?.close(); sensors = nil; chirps = nil; sky?.1.finish(); sky = nil; use = .none; smeter = -127; state = .off
+        net?.cancel(); net = nil; timer?.cancel(); timer = nil; planes = nil; sensors?.close(); sensors = nil; chirps = nil; sky?.1.finish(); sky = nil; uat = nil; wide = nil; use = .none; smeter = -127; state = .off
     }
     public func retune(_ t: KiwiTune) { tune = t; if usb != nil || net != nil { apply() } }
 
     private func apply() {
-        let u = WideUse.of(tune.kHz), rate = u.rate, hz = tune.kHz * 1000 - (tune.mode == .cw ? KiwiTune.cwTone : 0), centre = max(0, hz - rate / 4)
+        let u = WideUse.of(tune.kHz), rate = u.rate, hz = tune.kHz * 1000 - (tune.mode == .cw ? KiwiTune.cwTone : 0), centre = max(0, hz - u.beside)
         if u != use || state != .on {
             use = u; tuner = Tuner(rate: rate); planes = u == .aircraft ? ModeS() : nil; sensors?.close(); sensors = nil; chirps = nil; sky?.1.finish(); sky = nil
             if u == .sensors { sensors = SensorReader(rate: rate); let g = gen; sensors?.onCall = { [weak self] c in guard let self else { return }; queue.async { if g == self.gen { self.onCalls?([c]) } } } }
         }
+        uat = u == .small ? uat ?? Uat() : nil
+        // on the broadcasting band the sound needs a wider channel, and beside it there are the data
+        wide = nil
+        if u == .broadcast, tune.mode == .fm { let b = Broadcast(); b.out.emit = { [weak self] in self?.onCalls?([$0]) }; wide = (Tuner(rate: rate, to: 240_000, half: 105_000), b) }
         if u == .weather, sky == nil {
             let l = LrptReader(rate: 240_000); l.onImage = { [weak self] in self?.onImage?($0) }; l.onCall = { [weak self] in self?.onCalls?([$0]) }; sky = (Tuner(rate: rate, to: 240_000, half: 75000), l)
         }
@@ -136,12 +142,14 @@ public final class StickSource: NetRadio {
     private func got(_ d: [UInt8]) {
         last = .now(); state = .on
         if let c = planes?.push(d), !c.isEmpty { onCalls?(c) }
+        if let c = uat?.push(d), !c.isEmpty { onCalls?(c) }
         sensors?.push(d, turned: true); chirps?.push(d, turned: true)
         if sky != nil { let (i, q) = sky!.0.push(d); if !i.isEmpty { sky!.1.push(i, q) } }
         let (i, q) = tuner.push(d); guard !i.isEmpty else { return }
         var p: Float = 0, r: Float = 0; vDSP_measqv(i, 1, &p, vDSP_Length(i.count)); vDSP_measqv(q, 1, &r, vDSP_Length(q.count))
         smeter = 10 * log10(Double(p + r) / 32768 + 1e-9)
         let x = i.map { $0 / 128 }, y = q.map { $0 / 128 }
+        if wide != nil { let (a, b) = wide!.0.push(d); if !a.isEmpty { onSamples?(wide!.1.push(a, b), 48000) }; return }
         if let raw { onSamples?(raw.push(x, y), 48000) } else { onRaw?(x, y); onSamples?(ear.push(x, y), 48000) }
     }
 }

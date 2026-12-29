@@ -25,6 +25,8 @@ final class Pocsag {
     private static let fixes: [UInt32: UInt32] = {
         var m: [UInt32: UInt32] = [:]; for i in 0..<32 { for j in i..<32 { let e = UInt32(1) << i | UInt32(1) << j; m[wrong(e)] = m[wrong(e)] ?? e } }; return m
     }()
+    /// A whole word with at most two errors put right.
+    static func repair(_ w: UInt32) -> UInt32? { let e = wrong(w); return e == 0 ? w : fixes[e].map { w ^ $0 } }
     private static func wrong(_ w: UInt32) -> UInt32 { (parity(w >> 11) ^ w) & 0x7FF }
     private func batch(_ get: (Int) -> Float, _ baud: Int, _ at: Int, _ sps: Double) {
         if let t = last[baud], at - t > Int(sps * 560) { close(baud) }; last[baud] = at
@@ -149,13 +151,13 @@ final class Sonde {
 /// Everything that is read from a raw narrow channel at 48 kHz: `narrow` and `wide` are the frequency after a filter of ±7 and ±12 kHz.
 public final class ChannelReader {
     let line = VoiceLine()
-    private let voice = DigitalVoice(), pager = Pocsag(), ais = Ais(), sonde = Sonde(), sondes = Sondes(), vdl = Vdl2()
+    private let voice = DigitalVoice(), pager = Pocsag(), ais = Ais(), sonde = Sonde(), sondes = Sondes(), vdl = Vdl2(), flex = Flex(), fast = Packet9600(), tetra = Tetra(), edacs = Edacs(), ships = StdC()
     private let tight = FmDiscriminator(rate: 48000, half: 7000), loose = FmDiscriminator(rate: 48000, half: 12000)
     var onCall: ((DigitalCall) -> Void)?
     private var calls: [DigitalCall] = [], ids: [String: Int] = [:], count = 0, beats = Set<String>()
     init() {
         voice.onCall = { [weak self] in self?.got($0) }; voice.onBeat = { [weak self] in self?.beats.insert($0) }; voice.onVoice = { [weak self] in self?.line.take($0, $1) }
-        for o in [pager.out, ais.out, sonde.out, sondes.out, vdl.out] { o.emit = { [weak self] in self?.got($0) }; o.beat = { [weak self] in self?.beats.insert($0) } }
+        for o in [pager.out, ais.out, sonde.out, sondes.out, vdl.out, flex.out, fast.out, tetra.out, edacs.out, ships.out] { o.emit = { [weak self] in self?.got($0) }; o.beat = { [weak self] in self?.beats.insert($0) } }
     }
     private func got(_ c: DigitalCall) { onCall?(c); calls.append(c); if calls.count > 500 { calls.removeFirst(100) } }
     func note(_ c: DigitalCall) { beats.insert(c.mode); got(c) }
@@ -165,15 +167,15 @@ public final class ChannelReader {
         var out: [Int: Reading] = [:]
         for c in calls {
             let id = ids[c.key] ?? { count += 1; return 6_000_000 + count }(); ids[c.key] = c.done ? nil : id
-            var r = Reading(id: id, mode: c.mode, start: now, freq: 0, snr: nil, text: c.text + (c.detail.isEmpty ? "" : " · " + c.detail), from: c.call, to: c.to, grid: nil); r.done = c.done; out[id] = r
+            var r = Reading(id: id, mode: c.mode, start: now, freq: 0, snr: nil, text: c.text + (c.detail.isEmpty ? "" : " · " + c.detail), from: c.call, to: c.to, grid: c.grid); r.done = c.done; out[id] = r
         }
         return (beats, out.values.sorted { $0.id < $1.id })
     }
     /// Raw signal. Returns the frequency waveform (Hz) of the ±7 kHz channel, that is the FM audio before de-emphasis.
-    @discardableResult func push(_ i: [Float], _ q: [Float]) -> [Float] { let n = tight.push(i, q), w = loose.push(i, q); feed(n, w); vdl.push(i, q); return n }
+    @discardableResult func push(_ i: [Float], _ q: [Float]) -> [Float] { let n = tight.push(i, q), w = loose.push(i, q); feed(n, w); vdl.push(i, q); tetra.push(i, q); ships.push(i, q); return n }
     /// Audio straight from the discriminator of a radio, at 48 kHz: the scale does not matter.
     func push(audio x: [Float]) { let y = x.map { $0 * 5000 }; feed(y, y) }
     /// Decoded voice since the last time, at 8 kHz.
     func takeVoice() -> [Float] { line.collect() }
-    private func feed(_ n: [Float], _ w: [Float]) { line.pass(n.count); voice.push(n); pager.push(w); ais.push(w); sonde.push(w); sondes.push(w) }
+    private func feed(_ n: [Float], _ w: [Float]) { line.pass(n.count); voice.push(n); pager.push(w); ais.push(w); sonde.push(w); sondes.push(w); flex.push(w); fast.push(w); edacs.push(w) }
 }
