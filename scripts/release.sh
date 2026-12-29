@@ -5,7 +5,7 @@ set -e; cd "${0:A:h}/.."; [[ -f $1 && -z $(git status --porcelain) ]] || { echo 
 V=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\([^<]*\).*/\1/p' build.sh); R=netrace/sdrosetta; F=.build/SDRosetta-$V.dmg; N=$(mktemp)
 { cat $1; echo; gh release view -R $R --json body -q .body | sed -n '/^By IU2VTP/,$p'; } > $N
 ./build.sh > /dev/null 2>&1; [[ $(defaults read "$PWD/SDRosetta.app/Contents/Info" CFBundleShortVersionString) == $V ]]
-for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/{libcodec2,libmbe,librtlsdr}.dylib; do lipo SDRosetta.app/Contents/$f -verify_arch arm64 x86_64 || { echo "$f is not for both kinds of Mac"; exit 1; }; done
+for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/{libcodec2,libmbe,librtlsdr}.dylib; do A=$(lipo -archs SDRosetta.app/Contents/$f); [[ $A == *arm64* && $A == *x86_64* ]] || { echo "$f is not for both kinds of Mac"; exit 1; }; done
 ./dmg.sh > /dev/null; scripts/publish.sh 2>&1 | tail -1
 gh release create v$V $F $F.sig -R $R --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N --latest
 D=$(mktemp -d); gh release download v$V -R $R -D $D; cmp $D/SDRosetta-$V.dmg $F && echo "same file"
