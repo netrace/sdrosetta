@@ -158,6 +158,7 @@ final class Model: ObservableObject {
         band.start = { [weak self] id, m, lo, hi in self?.queue.async { self?.bandWriter.finish(); self?.detector?.force(id: id, mode: m, lo: lo, hi: hi) } }
         band.stop = { [weak self] in self?.queue.async { self?.bandWriter.finish(); self?.detector?.unforce() } }
         bandWatch = band.$band.combineLatest(band.$mode).sink { [weak self] b, m in self?.bandMoved(b, m) }
+        kiwi.watchSticks()
         kiwi.changed = { [weak self] t, old in self?.retune(t, old) }
         dial.changed = { [weak self] t in
             guard let self, self.listening, !self.onKiwi else { return }
@@ -328,6 +329,8 @@ final class Model: ObservableObject {
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { self.kiwi.open = true }
     }
+    /// A stick picked among the inputs.
+    func use(_ s: StickSource.Attached) { kiwi.choose(s); if !onKiwi { kiwi.absorb(); deviceID = Self.kiwiID } }
     /// Takes the KiwiSDR to a known frequency and starts listening; if there is no receiver, asks for one.
     func go(_ f: KnownFrequency) {
         kiwi.apply(f.dial, f.mode)

@@ -32,7 +32,7 @@ The signal comes from the sound card, from an RTL-SDR stick, or from a receiver 
 ### Listen to your own radio
 1. Connect the radio to the Mac with its USB cable or an audio interface, and set it to USB, for example on 7074 kHz.
 2. In SDRosetta choose the audio input at the top left (here `USB Audio CODEC`) and press **Listen**.
-3. Click **Radio frequency…** and type `7074`: messages and log entries then carry the right frequency.
+3. Type `7074` in **Radio frequency**, above the waterfall: messages and log entries then carry the right frequency.
 4. After one or two 15-second FT8 slots the messages appear:
 
 ```
@@ -48,8 +48,8 @@ UTC time    dB    Hz  Message
 3. The contents appear on their own page: Messages, Texts, Voice, Aircraft or Images.
 
 ### Use an RTL-SDR stick
-1. Plug it in, choose **Internet radio or RTL-SDR stick** as the input, open the receiver panel and pick **RTL-SDR**. A stick on another computer works too, through the address of its `rtl_tcp`.
-2. Type a frequency and choose NBFM. On 1090 MHz you see aircraft, around 433.92 and 868.3 MHz sensors and tyre pressure, on 869.525 MHz Meshtastic.
+1. Plug it in: it appears by itself in the list of inputs, at the top left. With several sticks each one has its line, with its serial number. A stick on another computer works too: choose **Internet radio or RTL-SDR stick**, then **RTL-SDR** in the receiver panel, and type the address of its `rtl_tcp`.
+2. Type a frequency in the bar above the waterfall and choose NBFM; the gain is there too. On 1090 MHz you see aircraft, around 433.92 and 868.3 MHz sensors and tyre pressure, on 869.525 MHz Meshtastic.
 
 3. For the pictures of a weather satellite see below.
 
@@ -103,6 +103,7 @@ Other modes are only identified:
 
 ## Other features
 
+- **Tuning always at hand**: frequency, step, mode, filter and gain stay in a bar above the waterfall. Type the frequency, or move it with the mouse wheel, the ↑ and ↓ keys or the − and + buttons.
 - **Hand-picked band**: drag across the waterfall to mark a band and move its edges, or double-click a signal that was already found. Then set the mode, or let the program find it, and decoding restarts on that band alone. Every mode the program can read is in the list, voice included (as it is, LSB heard in USB, or AM), and the voice is transcribed.
 - **Hear one signal**: click a segment on the waterfall, or mark a band, and the speakers play only that stretch. Click an empty spot to hear everything again. The speaker button in the toolbar turns the sound on and off, for the sound card and files too.
 - **Plausible modes**: next to each signal are the other modes that could explain it; one click tries to read it that way. Filled star: a recogniser found it there; empty star: only the width fits.

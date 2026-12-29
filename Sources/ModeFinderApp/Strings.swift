@@ -24,8 +24,9 @@ func tr(_ k: T, _ a: CVarArg...) -> String {
 /// Translation of the engine's texts: whole sentences, plus those with variable parts ($1, $2…).
 struct CoreWords {
     let words: [String: String], patterns: [(NSRegularExpression, String)]
-    init(_ w: [String: String], _ p: [(String, String)]) {
-        words = w; patterns = p.map { (try! NSRegularExpression(pattern: "^" + $0.0 + "$"), $0.1) }
+    /// Pairs and not a dictionary: a text written twice by mistake would close the app (it happened in 3.0, in English only).
+    init(_ w: KeyValuePairs<String, String>, _ p: [(String, String)]) {
+        words = Dictionary(w.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a }); patterns = p.map { (try! NSRegularExpression(pattern: "^" + $0.0 + "$"), $0.1) }
     }
     func read(_ s: String) -> String {
         if let w = words[s] { return w }
@@ -79,11 +80,11 @@ enum T: CaseIterable {
     case exportShort, exportHelp, onlyTicked, emptyStations, emptyStationsAsk, emptyStationsText, empty, noStations, noStationsText
     case fixCall, callsign, workedWith, tickHelp, toCheck, toCheckHelp, timesHelp, copyCall, fix, removeStation, removeAsk, remove, stationsNotSaved
     // KiwiSDR
-    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, mode, filter, cwFilter, fmFilter, lowCut, highCut
+    case chooseReceiver, tuneHelp, frequency, step, stepDown, stepUp, stepHelp, mode, lowCut, highCut
     case monitor, monitorHelp, volume, receiver, noneChosen, searchReceiver, refreshList, useAddress, loadingList, freeOf, full, timed
     case oneReceiver, manyReceivers, receiversNote, listFailed, badAnswer, nowSilent, nowFull, browserOnly, nowFree, maxApps
-    case band, bandSwitch, bandShared, bandAlone, bandLater, webFilter, openNote, webNote
-    case gain, gainAuto, gainHelp, crystal, crystalHelp, noStick, tcpAddress, stickNote
+    case band, bandSwitch, bandShared, bandAlone, bandLater, openNote, webNote
+    case gain, gainAuto, gainHelp, crystal, crystalHelp, noStick, tcpAddress, stickNote, stickInput, freqHelp
     // known frequencies
     case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, knownFar, usually, usuallyHelp
     // error messages
@@ -104,5 +105,5 @@ enum T: CaseIterable {
     case digitalVoice, digitalVoiceHelp
     case likelyTitle, likelyGroup, likelyMenu, likelyHeard, likelyWidth, likelyNote
     // radio frequency
-    case dialTitle, dialEmpty, dialNote, dialBad, dialUse
+    case dialTitle, dialNote, dialBad, dialUse
 }

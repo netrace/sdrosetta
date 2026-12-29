@@ -67,16 +67,19 @@ public final class StickSource: NetRadio {
     private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
     public init(queue: DispatchQueue) { self.queue = queue }
 
-    /// Names of the sticks plugged in now.
-    public static func attached() -> [String] { UsbStick.list() }
+    /// A stick plugged in now. `url`: "usb:" and its serial number, with "@2" after it for the second of two with the same number.
+    public struct Attached: Equatable, Sendable, Identifiable { public let url: String, name: String; public var id: String { url } }
+    public static func attached() -> [Attached] { UsbStick.list() }
+    /// "usb" alone, as saved before version 3.1, is the first one.
+    public static func plugged(_ url: String) -> Bool { url == "usb" || url.hasPrefix("usb:") }
     public func start(_ t: KiwiTune) {
         stop(); tune = t; state = .connecting; gen += 1; let g = gen
         let data = { [weak self] (d: [UInt8]) in guard let self, g == self.gen else { return }; self.got(d) }
-        if t.url == "usb" || t.url.isEmpty {
+        if Self.plugged(t.url) || t.url.isEmpty {
             // opening the stick takes up to a second: not on the audio queue
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self else { return }
-                let r = UsbStick.open(queue: queue, data: data) { [weak self] in guard let self, g == self.gen else { return }; self.stop(); self.state = .failed("La chiavetta non risponde più: staccala e riattaccala") }
+                let r = UsbStick.open(t.url, queue: queue, data: data) { [weak self] in guard let self, g == self.gen else { return }; self.stop(); self.state = .failed("La chiavetta non risponde più: staccala e riattaccala") }
                 queue.async {
                     guard g == self.gen else { if case .success(let u) = r { u.close() }; return }
                     switch r { case .success(let u): self.usb = u; self.apply(); case .failure(let e): self.stop(); self.state = .failed(e.text) }
@@ -151,16 +154,31 @@ final class UsbStick {
     private static func f<T>(_ n: String, _ t: T.Type) -> T? { lib.flatMap { dlsym($0, "rtlsdr_" + n) }.map { unsafeBitCast($0, to: t) } }
     private typealias Set1 = @convention(c) (P, Int32) -> Int32; private typealias SetU = @convention(c) (P, UInt32) -> Int32
     private typealias Got = @convention(c) (UnsafeMutablePointer<UInt8>?, UInt32, UnsafeMutableRawPointer?) -> Void
-    static func list() -> [String] {
+    private static let gate = NSLock(); private static var before: [StickSource.Attached] = []
+    static func list() -> [StickSource.Attached] { gate.lock(); defer { gate.unlock() }; return look() }
+    private static func look() -> [StickSource.Attached] {
+        typealias Text = UnsafeMutablePointer<CChar>
         guard let n = f("get_device_count", (@convention(c) () -> UInt32).self), let name = f("get_device_name", (@convention(c) (UInt32) -> UnsafePointer<CChar>?).self) else { return [] }
-        return (0..<n()).compactMap { name($0).map { String(cString: $0) } }
+        let strings = f("get_device_usb_strings", (@convention(c) (UInt32, Text, Text, Text) -> Int32).self), all = Int(n()); var out: [StickSource.Attached] = [], times: [String: Int] = [:]
+        for k in 0..<all {
+            var maker = [CChar](repeating: 0, count: 256), product = maker, serial = maker
+            guard strings?(UInt32(k), &maker, &product, &serial) == 0 else {
+                // one in use may refuse to answer: it is still the one seen before
+                out.append(before.count == all ? before[k] : .init(url: "usb:?\(k)", name: name(UInt32(k)).map { String(cString: $0) } ?? "RTL-SDR")); continue
+            }
+            let s = String(cString: serial), t = [String(cString: maker), String(cString: product)].filter { !$0.isEmpty }.joined(separator: " "); times[s, default: 0] += 1; let same = times[s]!
+            out.append(.init(url: "usb:" + s + (same > 1 ? "@\(same)" : ""), name: (t.isEmpty ? "RTL-SDR" : t) + (all > 1 ? " · " + s + (same > 1 ? " (\(same))" : "") : "")))
+        }
+        before = out; return out
     }
     private let dev: P, queue: DispatchQueue, data: ([UInt8]) -> Void, lost: () -> Void; private var closing = false, direct = false; private let done = DispatchSemaphore(value: 0)
     private init(_ d: P, _ q: DispatchQueue, _ g: @escaping ([UInt8]) -> Void, _ l: @escaping () -> Void) { dev = d; queue = q; data = g; lost = l }
-    static func open(queue: DispatchQueue, data: @escaping ([UInt8]) -> Void, lost: @escaping () -> Void) -> Result<UsbStick, Trouble> {
+    static func open(_ url: String, queue: DispatchQueue, data: @escaping ([UInt8]) -> Void, lost: @escaping () -> Void) -> Result<UsbStick, Trouble> {
         guard lib != nil, let o = f("open", (@convention(c) (UnsafeMutablePointer<P?>, UInt32) -> Int32).self) else { return .failure(Trouble(text: "Manca il componente per le chiavette RTL-SDR")) }
-        guard !list().isEmpty else { return .failure(Trouble(text: "Nessuna chiavetta RTL-SDR collegata")) }
-        var d: P?; guard o(&d, 0) == 0, let d else { return .failure(Trouble(text: "La chiavetta è occupata da un altro programma")) }
+        gate.lock(); defer { gate.unlock() }; let all = look()
+        guard !all.isEmpty else { return .failure(Trouble(text: "Nessuna chiavetta RTL-SDR collegata")) }
+        guard let k = url == "usb" || url.isEmpty ? 0 : all.firstIndex(where: { $0.url == url }) else { return .failure(Trouble(text: "La chiavetta scelta non è collegata: scegline un'altra")) }
+        var d: P?; guard o(&d, UInt32(k)) == 0, let d else { return .failure(Trouble(text: "La chiavetta è occupata da un altro programma")) }
         // the Blog V4 converts short waves by itself, the others receive them only straight into the converter
         let u = UsbStick(d, queue, data, lost)
         let model = f("check_dongle_model", (@convention(c) (UnsafeMutableRawPointer, UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32).self)

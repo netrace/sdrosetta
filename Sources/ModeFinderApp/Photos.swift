@@ -18,7 +18,7 @@ enum Photos {
         func drag(_ f0: Double, _ f1: Double) {
             guard let w = window(), let v = w.contentView else { return }
             // the title bar covers the top of the view: press halfway down the waterfall
-            let l = BandModel.limits, top = w.contentLayoutRect.maxY, y = top - min(max(Prefs.shared.fallHeight, 90), max(90, w.contentLayoutRect.height - 260)) / 2, x = { (f: Double) in (f - l.lowerBound) / (l.upperBound - l.lowerBound) * v.bounds.width }
+            let l = BandModel.limits, top = w.contentLayoutRect.maxY - TuneBar.height, y = top - min(max(Prefs.shared.fallHeight, 90), max(90, w.contentLayoutRect.height - 260 - TuneBar.height)) / 2, x = { (f: Double) in (f - l.lowerBound) / (l.upperBound - l.lowerBound) * v.bounds.width }
             // the test window is not active: events go to the view under the pointer, spaced like real ones
             let hit = v.hitTest(v.superview?.convert(NSPoint(x: x(f0), y: y), from: nil) ?? NSPoint(x: x(f0), y: y)); print("   sotto il puntatore:", hit.map { "\(type(of: $0))" } ?? "niente")
             func send(_ t: NSEvent.EventType, _ f: Double, _ after: Double) {
@@ -63,6 +63,23 @@ enum Photos {
             DispatchQueue.main.asyncAfter(deadline: .now() + t + 1) { NSApp.terminate(nil) }
             return
         }
+        // `--bar`: the tuning bar with a sound card, a stick and a KiwiSDR, in a wide and in a narrow window, without connecting; then the wheel
+        if a.contains("--bar") {
+            func whole(_ n: String) { if let v = window()?.contentView?.superview, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/bar-" + n + ".png")) } }
+            var t = 2.0; func then(_ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f); t += 1.5 }
+            for w in [1280.0, 820] {
+                then { window()?.setContentSize(NSSize(width: w, height: 620)); model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample"; model.dial.pick(14074) }; then { whole("card-\(Int(w))") }
+                then { if let s = model.kiwi.sticks.first { model.use(s) }; model.kiwi.apply(145500, .fm) }; then { whole("stick-\(Int(w))") }
+                then { model.kiwi.kind = .kiwi; model.kiwi.choose("http://127.0.0.1:1", "Test"); model.kiwi.freqText = "518"; model.kiwi.commitFreq(); model.kiwi.open = false }; then { whole("kiwi-\(Int(w))"); print("kiwi", model.kiwi.freqText, window()?.frame.width ?? 0) }
+            }
+            let ear = Wheel.Ear(); then {
+                let k = model.kiwi.tune.kHz; ear.listen { model.kiwi.move(Double($0) * model.kiwi.step) }
+                for d in [1, 1, -1] as [Int32] { if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: d, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)) { NSApp.sendEvent(e) } }
+                print("wheel", k, "→", model.kiwi.tune.kHz, model.kiwi.freqText); ear.stop(); fflush(stdout)
+            }
+            then { NSApp.terminate(nil) }
+            return
+        }
         // `--list "WORDS;WORDS"`: the known frequencies window with those searches (`now` = only who is on the air), and how long each takes
         if let list = arg("--list") {
             let known = KnownModel(), h = NSHostingView(rootView: KnownWindow(known: known, model: model, kiwi: model.kiwi)), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 720), styleMask: [.titled], backing: .buffered, defer: false)
@@ -95,7 +112,7 @@ enum Photos {
         if let k = arg("--net").flatMap(KiwiTune.Kind.init), let u = arg("--at") {
             model.monitorOn = false; model.volume = 0; if a.contains("--digital") { model.digitalOn = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                model.showKiwi(); model.kiwi.kind = k; model.kiwi.choose(u, URL(string: u)?.host ?? u); model.kiwi.open = false
+                model.showKiwi(); model.kiwi.kind = k; if u == "plugged" { if let s = model.kiwi.sticks.last { print("sticks:", model.kiwi.sticks.map(\.name)); model.use(s) } } else { model.kiwi.choose(u, URL(string: u)?.host ?? u) }; model.kiwi.open = false
                 if let f = arg("--khz").flatMap(Double.init) { model.kiwi.apply(f, arg("--mode").flatMap(KiwiMode.init) ?? .usb); model.kiwi.fresh = false }
                 if let f = arg("--typed") { model.kiwi.freqText = f; model.kiwi.commitFreq(); model.kiwi.fresh = false }      // as if written in the field
                 if a.contains("--texts") { desk.sel = .page(.texts) }; if a.contains("--pictures") { desk.sel = .page(.images) }

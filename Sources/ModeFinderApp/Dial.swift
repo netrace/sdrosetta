@@ -4,7 +4,6 @@ import ModeCore
 /// Frequency of the radio connected to the sound card: the Mac cannot read it, the user types it.
 /// Valid until the app closes: an old frequency would spoil the log and the reports.
 final class DialModel: ObservableObject {
-    @Published var open = false
     @Published var text = ""
     @Published var bad = false
     @Published var mode: KiwiMode { didSet { UserDefaults.standard.set(mode.rawValue, forKey: "dialMode"); if mode != oldValue, tune != nil { commit() } } }
@@ -28,28 +27,6 @@ final class DialModel: ObservableObject {
         guard let k = Self.parse(text) else { bad = true; return }
         bad = false; var t = KiwiTune(); t.kHz = k; t.mode = mode; set(t)
     }
-    func pick(_ k: Double) { text = num(k, k == k.rounded() ? 0 : 1); if mode != .usb { tune = nil; mode = .usb }; commit(); open = false }
+    func pick(_ k: Double) { text = num(k, k == k.rounded() ? 0 : 1); if mode != .usb { tune = nil; mode = .usb }; commit() }
     private func set(_ t: KiwiTune?) { guard t != tune else { return }; tune = t; changed?(t) }
-}
-
-struct DialPanel: View {
-    @ObservedObject var dial: DialModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(tr(.dialTitle)).font(.headline)
-            HStack {
-                TextField(tr(.frequency), text: $dial.text, prompt: Text(verbatim: "14074")).textFieldStyle(.roundedBorder).frame(width: 110).onSubmit { dial.commit(); if !dial.bad { dial.open = false } }
-                Text(verbatim: "kHz").foregroundStyle(.secondary)
-                Picker(tr(.mode), selection: $dial.mode) { ForEach(DialModel.modes, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
-            }
-            if dial.bad { Text(tr(.dialBad)).font(.callout).foregroundStyle(Color.warn) }
-            HStack {
-                ForEach(DialModel.presets, id: \.0) { n, l in
-                    Menu(n) { ForEach(l, id: \.self) { k in Button(num(k, 1) + " kHz") { dial.pick(k) } } }.fixedSize()
-                }
-            }
-            Text(tr(.dialNote)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack { Spacer(); Button(tr(.dialUse)) { dial.commit(); if !dial.bad { dial.open = false } }.keyboardShortcut(.defaultAction) }
-        }.padding(16).frame(width: 340)
-    }
 }

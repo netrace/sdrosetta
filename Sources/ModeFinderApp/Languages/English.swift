@@ -197,16 +197,13 @@ func inglese(_ k: T) -> String {
     case .stationsNotSaved: "Cannot save the callsigns: %@"
     // KiwiSDR
     case .chooseReceiver: "Choose Receiver…"
-    case .tuneHelp: "Receiver, frequency, mode and filter (⌘K)"
+    case .tuneHelp: "Choose the receiver (⌘K)"
     case .frequency: "Frequency"
     case .step: "Step"
     case .stepDown: "One Step Down"
     case .stepUp: "One Step Up"
     case .stepHelp: "Tuning step of the − and + buttons"
     case .mode: "Mode"
-    case .filter: "Filter"
-    case .cwFilter: "800 Hz around the 700 Hz tone"
-    case .fmFilter: "12 kHz, fixed"
     case .lowCut: "Low cut"
     case .highCut: "High cut"
     case .monitor: "Play the Audio"
@@ -236,9 +233,10 @@ func inglese(_ k: T) -> String {
     case .bandShared: "Other listeners: %@. Changing band changes it for everybody using the same radio."
     case .bandAlone: "The band is shared by everybody listening to the same radio: right now you seem to be alone."
     case .bandLater: "This receiver's bands appear as soon as you press Listen."
-    case .webFilter: "set on the WebSDR page"
     case .openNote: "Receiverbook's list. They usually reach VHF and UHF too; the bands are chosen by the owner."
     case .webNote: "Receiverbook's list. The receiver's original page opens and SDRosetta listens to its sound. Leave it open."
+    case .stickInput: "%@ stick"
+    case .freqHelp: "Type the frequency and press Return, or move it one step with the wheel or the ↑ and ↓ keys"
     case .gain: "Gain"
     case .gainAuto: "automatic"
     case .gainHelp: "If you see signals that do not exist, lower it"
@@ -343,7 +341,6 @@ func inglese(_ k: T) -> String {
     case .spotNoDial: "Enter the radio's frequency in the main window: without it nothing is sent"
     case .spotCount: "%@ sent, %@ waiting"
     case .dialTitle: "Radio frequency"
-    case .dialEmpty: "Radio frequency…"
     case .dialNote: "Enter the frequency shown on your radio and update it whenever you change it: the log and the callsign reports need it. It is cleared when the app closes."
     case .dialBad: "Invalid frequency: for example 14074"
     case .dialUse: "Use"
@@ -354,13 +351,13 @@ func inglese(_ k: T) -> String {
 let ingleseMotore = CoreWords([
     "Sensori e dati": "Sensors and data", "FT8, FT4 e simili, VHF e UHF": "FT8, FT4 and similar, VHF and UHF", "WSPR, VHF e UHF": "WSPR, VHF and UHF", "Chiamata in telegrafia, VHF e UHF": "Morse calling, VHF and UHF", "Chiamata in SSB, VHF e UHF": "SSB calling, VHF and UHF", "APRS in VHF": "APRS on VHF", "Europa": "Europe", "America": "America", "satelliti": "satellites", "Stazione spaziale (ISS)": "Space station (ISS)", "voce e SSTV": "voice and SSTV", "ripetitore": "repeater", "Voce digitale, chiamata": "Digital voice calling", "Cercapersone dei radioamatori (DAPNET)": "Amateur radio pagers (DAPNET)", "Ponti radioamatori, VHF": "Amateur repeaters, VHF", "Ponti radioamatori, UHF": "Amateur repeaters, UHF", "PMR446, canali 1-16": "PMR446, channels 1-16", "LPD433, canali 1-69": "LPD433, channels 1-69", "Emergenza aerea, voce": "Air emergency, voice", "civile": "civil", "militare": "military", "Ricerca e soccorso in VHF, voce": "Search and rescue on VHF, voice", "Da aereo a aereo, voce": "Aircraft to aircraft, voice", "ACARS, messaggi degli aerei": "ACARS, aircraft messages", "ADS-B, posizione degli aerei": "ADS-B, aircraft positions", "AIS, posizione delle navi": "AIS, ship positions", "Soccorso e chiamata in VHF, voce": "Distress and calling on VHF, voice", "Meteomar, bollettino continuo in Italia": "Meteomar, continuous bulletin in Italy", "Marina VHF, canali a una frequenza": "Marine VHF, single-frequency channels", "Marina VHF, stazioni costiere": "Marine VHF, coast stations", "Radiosonde RS41, lanci verso le 11 e le 23 UTC": "RS41 weather balloons, launched around 11 and 23 UTC", "Meteo NOAA in voce, Nord America": "NOAA weather in voice, North America", "Sensori, telecomandi e pressione delle gomme": "Sensors, remote controls and tyre pressure",
     // VHF, UHF and sensors: texts made of pieces joined by " · "
-    "chiamata selettiva navale": "marine selective call", "tutti": "everyone", "VDL2, messaggi degli aerei": "VDL2, aircraft messages", "comune a tutto il mondo": "common worldwide", "DSC in VHF, canale 70": "VHF DSC, channel 70",
+    "tutti": "everyone", "VDL2, messaggi degli aerei": "VDL2, aircraft messages", "comune a tutto il mondo": "common worldwide", "DSC in VHF, canale 70": "VHF DSC, channel 70",
     "Radiosonde DFM, M10, M20 e iMet, secondo il paese": "DFM, M10, M20 and iMet weather balloons, depending on the country", "Satelliti meteo Meteor-M, immagini (con chiavetta)": "Meteor-M weather satellites, pictures (with a stick)", "frequenza abituale": "usual frequency", "riserva": "backup",
     "Sensore": "Sensor", "letto dal segnale con rtl_433": "read from the signal by rtl_433", "letto dal segnale, controllo degli errori corretto": "read from the signal, error check passed", "ripetitore senza traffico": "repeater, no traffic", "dati": "data", "voce": "voice", "voce e dati": "voice and data", "voce a banda intera": "full-band voice", "cifrato": "encrypted", "solo avviso": "alert only", "incompleto": "incomplete",
     "nave": "ship", "stazione costiera": "shore station", "boa o faro": "buoy or lighthouse", "aereo di soccorso": "rescue aircraft", "radiosonda": "weather balloon", "senza posizione": "no position", "letto dal segnale FM, controllo degli errori corretto": "read from the FM signal, error check passed",
     "messaggio di un aereo, controllo degli errori corretto": "message from an aircraft, error check passed", "batteria scarica": "low battery", "richiesta di accesso": "join request", "dal dispositivo": "from the device", "dalla rete": "from the network", "posizione": "position", "telemetria": "telemetry",
     "La chiavetta non risponde più: staccala e riattaccala": "The stick no longer answers: unplug it and plug it in again", "rtl_tcp non raggiungibile a questo indirizzo": "rtl_tcp cannot be reached at this address", "rtl_tcp non manda più dati": "rtl_tcp has stopped sending data", "rtl_tcp ha chiuso il collegamento": "rtl_tcp closed the connection",
-    "A questo indirizzo non risponde rtl_tcp": "The program at this address is not rtl_tcp", "Manca il componente per le chiavette RTL-SDR": "The component for RTL-SDR sticks is missing", "Nessuna chiavetta RTL-SDR collegata": "No RTL-SDR stick plugged in", "La chiavetta è occupata da un altro programma": "The stick is being used by another program",
+    "A questo indirizzo non risponde rtl_tcp": "The program at this address is not rtl_tcp", "Manca il componente per le chiavette RTL-SDR": "The component for RTL-SDR sticks is missing", "La chiavetta scelta non è collegata: scegline un'altra": "The chosen stick is not plugged in: pick another one", "Nessuna chiavetta RTL-SDR collegata": "No RTL-SDR stick plugged in", "La chiavetta è occupata da un altro programma": "The stick is being used by another program",
     // modes
     "Voce LSB": "Voice, LSB", "Voce AM": "Voice, AM", "Voce digitale": "Digital voice", "Segnali deboli": "Weak signals", "Pacchetti e ARQ": "Packet and ARQ", "Navi e aerei": "Ships and aircraft",
     "ALE e chiamate selettive": "ALE and selective calling", "Segnali orari e radiofari": "Time signals and beacons",

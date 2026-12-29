@@ -46,7 +46,7 @@ final class KiwiModel: ObservableObject {
     @Published var kind: KiwiTune.Kind { didSet { if kind != oldValue { listError = nil; load() } } }      // list on show
     @Published private(set) var web: [WebServer] = []
     @Published var band: OpenBand?                          // what the connected OpenWebRX is receiving
-    @Published private(set) var sticks: [String] = []       // RTL-SDR sticks plugged in now
+    @Published private(set) var sticks: [StickSource.Attached] = []       // RTL-SDR sticks plugged in now
     var fresh = false                                       // receiver just chosen: it may start on its own frequency
     var changed: ((KiwiTune, KiwiTune) -> Void)?, pickBand: ((String) -> Void)?
     private var pending: DispatchWorkItem?, sent: KiwiTune
@@ -104,9 +104,19 @@ final class KiwiModel: ObservableObject {
         band = nil; fresh = true; tune = t; showFreq(); check()
     }
 
+    private var watch: UsbWatch?
+    /// Keeps the list of the sticks up to date as they are plugged in and removed.
+    func watchSticks() { watch = UsbWatch { [weak self] in self?.findSticks() } }
+    private func findSticks() { DispatchQueue.global().async { let l = StickSource.attached(); DispatchQueue.main.async { if l != self.sticks { self.sticks = l } } } }
+    /// The stick in use, if it is one of those plugged in.
+    var stick: StickSource.Attached? { tune.kind != .stick ? nil : tune.url == "usb" ? sticks.first : sticks.first { $0.url == tune.url } }
+    func choose(_ s: StickSource.Attached) { kind = .stick; if tune.kind != .stick || (tune.url != s.url && stick != s) { choose(s.url, s.name) } }
+    /// The choices made so far are what the listening about to start will use: no second start.
+    func absorb() { pending?.cancel(); sent = tune }
+
     func load(force: Bool = false) {
         check()
-        if kind == .stick { DispatchQueue.global().async { let l = StickSource.attached(); DispatchQueue.main.async { self.sticks = l } }; return }
+        if kind == .stick { findSticks(); return }
         guard !loading, force || (kind == .kiwi ? servers.isEmpty : web.isEmpty) else { return }
         if kind != .kiwi { loadWeb(); return }
         loading = true; listError = nil
@@ -156,41 +166,17 @@ struct KiwiPanel: View {
             Divider()
             receivers
         }
-        .padding(16).frame(width: 580, height: 640)
-        .onAppear { kiwi.showFreq(); kiwi.load() }
-        .onDisappear { kiwi.commitFreq() }
+        .padding(16).frame(width: 580, height: 560)
+        .onAppear { kiwi.load() }
     }
 
+    /// Sound and what belongs to the receiver: the tuning itself is in `TuneBar`.
     private var tuning: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(tr(.frequency)).fixedSize()
-                Button { kiwi.move(-kiwi.step) } label: { Image(systemName: "minus") }.accessibilityLabel(tr(.stepDown))
-                TextField("kHz", text: $kiwi.freqText).font(.title3.monospacedDigit()).multilineTextAlignment(.trailing).frame(width: 110).onSubmit { kiwi.commitFreq() }
-                Button { kiwi.move(kiwi.step) } label: { Image(systemName: "plus") }.accessibilityLabel(tr(.stepUp))
-                Text("kHz").foregroundStyle(.secondary)
-                Picker(tr(.step), selection: $kiwi.step) {
-                    ForEach(kiwi.tune.kind == .kiwi ? [0.01, 0.1, 0.5, 1, 5, 10] : [0.01, 0.1, 0.5, 1, 5, 10, 12.5, 25], id: \.self) { Text($0 < 1 ? "\(Int($0 * 1000)) Hz" : "\($0.formatted()) kHz").tag($0) }
-                }.labelsHidden().frame(width: 90).help(tr(.stepHelp))
-                Spacer(minLength: 0)
-                KnownButton()
-            }
-            if let f = kiwi.centred, f.dial == kiwi.tune.kHz { Text(tr(.centred, KiwiTune.show(f.kHz), core(f.name), KiwiTune.show(f.dial))).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            Picker(tr(.mode), selection: $kiwi.tune.mode) { ForEach(KiwiMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
             HStack(spacing: 8) {
-                Text(tr(.filter))
-                if kiwi.tune.kind == .web { Text(tr(.webFilter)).foregroundStyle(.secondary) }
-                else if kiwi.tune.mode == .cw { Text(tr(.cwFilter)).foregroundStyle(.secondary) }
-                else if kiwi.tune.mode == .fm { Text(tr(.fmFilter)).foregroundStyle(.secondary) }
-                else {
-                    Picker(tr(.lowCut), selection: $kiwi.tune.lo) { ForEach([100.0, 200, 300, 500, 800, 1000], id: \.self) { Text(verbatim: "\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
-                        .disabled(kiwi.tune.mode == .am)
-                    Text("–")
-                    Picker(tr(.highCut), selection: $kiwi.tune.hi) { ForEach([1200.0, 1800, 2400, 2700, 3000, 3200, 3400, 4500], id: \.self) { Text(verbatim: "\(Int($0)) Hz").tag($0) } }.labelsHidden().frame(width: 90)
-                }
-                Spacer()
                 Toggle(tr(.monitor), isOn: $model.monitorOn).help(tr(.monitorHelp))
-                Slider(value: $model.volume, in: 0...1).frame(width: 90).disabled(!model.monitorOn).accessibilityLabel(tr(.volume))
+                Slider(value: $model.volume, in: 0...1).frame(width: 120).disabled(!model.monitorOn).accessibilityLabel(tr(.volume))
+                Spacer()
             }
             if kiwi.tune.kind == .open { bands }
             if kiwi.tune.kind == .stick { stickSetup }
@@ -198,8 +184,7 @@ struct KiwiPanel: View {
     }
     private var stickSetup: some View {
         HStack(spacing: 8) {
-            Text(tr(.gain))
-            Picker(tr(.gain), selection: $kiwi.tune.gain) { Text(tr(.gainAuto)).tag(Double?.none); ForEach([0.9, 7.7, 14.4, 19.7, 25.4, 29.7, 33.8, 38.6, 42.1, 49.6], id: \.self) { Text(verbatim: "\(num($0, 1)) dB").tag(Double?.some($0)) } }.labelsHidden().frame(width: 110).help(tr(.gainHelp))
+            GainPicker(kiwi: kiwi)
             Stepper(value: $kiwi.tune.ppm, in: -200...200) { Text(tr(.crystal, kiwi.tune.ppm)).monospacedDigit() }.help(tr(.crystalHelp))
             Spacer()
         }
@@ -207,8 +192,8 @@ struct KiwiPanel: View {
     private var stickList: some View {
         VStack(alignment: .leading, spacing: 8) {
             if kiwi.sticks.isEmpty { Text(tr(.noStick)).foregroundStyle(.secondary) }
-            ForEach(Array(kiwi.sticks.prefix(1).enumerated()), id: \.offset) { _, n in
-                Button { kiwi.choose("usb", n) } label: { Label(n, systemImage: kiwi.tune.kind == .stick && kiwi.tune.url == "usb" ? "checkmark.circle.fill" : "circle") }.buttonStyle(.plain)
+            ForEach(kiwi.sticks) { s in
+                Button { kiwi.choose(s) } label: { Label(s.name, systemImage: kiwi.stick == s ? "checkmark.circle.fill" : "circle") }.buttonStyle(.plain)
             }
             Divider()
             HStack {

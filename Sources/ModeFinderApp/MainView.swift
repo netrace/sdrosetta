@@ -33,7 +33,8 @@ struct MainView: View {
             let side = min(max(prefs.sideWidth, 170), 320), right = min(max(prefs.bookWidth, 220), max(220, g.size.width - side - 380))
             VStack(spacing: 0) {
                 UpdateBar(up: Updater.shared, model: model)
-                SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260)))
+                TuneBar(model: model, kiwi: kiwi, dial: model.dial)
+                SpectrumView(model: model, waterfall: model.waterfall, desk: desk).frame(height: min(max(prefs.fallHeight, 90), max(90, g.size.height - 260 - TuneBar.height)))
                 BandBar(pick: model.band, active: model.active, signals: model.visible) { desk.sel = .page(model.band.picture ? .images : model.band.voiced ? .voice : .texts) }
                 Grip(value: $prefs.fallHeight, range: 90...500, vertical: false, sign: 1, name: tr(.gripFall))
                 HStack(spacing: 0) {
@@ -75,10 +76,8 @@ struct MainView: View {
         ToolbarItem(placement: .navigation) {
             if model.onKiwi {
                 Button { kiwi.open.toggle() } label: {
-                    Label(kiwi.tune.url.isEmpty ? tr(.chooseReceiver) : "\(kiwi.tune.label) · \(short(kiwi.tune.name))", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.titleAndIcon)
+                    Label(kiwi.tune.url.isEmpty ? tr(.chooseReceiver) : short(kiwi.tune.name), systemImage: "antenna.radiowaves.left.and.right").labelStyle(.titleAndIcon)
                 }.help(tr(.tuneHelp)).popover(isPresented: $kiwi.open, arrowEdge: .bottom) { KiwiPanel(kiwi: kiwi, model: model) }
-            } else {
-                DialButton(dial: model.dial)
             }
         }
         ToolbarItem { Spacer() }
@@ -101,16 +100,9 @@ struct MainView: View {
                 .buttonStyle(.borderedProminent).tint(model.active ? .red : .accentColor).help(model.active ? tr(.stopHelp) : tr(.listenHelp))
         }
     }
-    private func short(_ s: String) -> String { s.count > 18 ? s.prefix(17).trimmingCharacters(in: .whitespaces) + "…" : s }
+    private func short(_ s: String) -> String { s.count > 28 ? s.prefix(27).trimmingCharacters(in: .whitespaces) + "…" : s }
 }
 
-struct DialButton: View {
-    @ObservedObject var dial: DialModel
-    var body: some View {
-        Button { dial.open.toggle() } label: { Label(dial.tune?.label ?? tr(.dialEmpty), systemImage: "dial.medium").labelStyle(.titleAndIcon) }
-            .help(tr(.dialNote)).popover(isPresented: $dial.open, arrowEdge: .bottom) { DialPanel(dial: dial) }
-    }
-}
 /// Draggable divider; with VoiceOver it is adjusted up and down.
 struct Grip: View {
     @Binding var value: Double
@@ -133,13 +125,25 @@ struct Grip: View {
     private static var start: Double?        // value at the start of the drag: one is dragged at a time
 }
 
+/// Sound cards, the sticks plugged in, and the receivers over the Internet.
 struct InputPicker: View {
     @ObservedObject var model: Model
+    @ObservedObject var kiwi: KiwiModel
+    init(model: Model) { self.model = model; kiwi = model.kiwi }
+    private static let stick = "stick "
+    private var chosen: Binding<String> {
+        Binding(get: { model.onKiwi ? kiwi.stick.map { Self.stick + $0.url } ?? Model.kiwiID : model.deviceID }, set: { v in
+            if v.hasPrefix(Self.stick) { if let s = kiwi.sticks.first(where: { Self.stick + $0.url == v }) { model.use(s) } }
+            else if v == Model.kiwiID, model.onKiwi { if kiwi.kind == .stick { kiwi.kind = .kiwi }; kiwi.open = true }
+            else { model.deviceID = v }
+        })
+    }
     var body: some View {
-        Picker(tr(.input), selection: $model.deviceID) {
+        Picker(tr(.input), selection: chosen) {
             if !model.onKiwi, !model.devices.contains(where: { $0.id == model.deviceID }) { Text(tr(.choose)).tag(model.deviceID) }
             ForEach(model.devices) { Text($0.name).tag($0.id) }
             Divider()
+            ForEach(kiwi.sticks) { Text(tr(.stickInput, $0.name)).tag(Self.stick + $0.url) }
             Text(tr(.kiwiInput)).tag(Model.kiwiID)
         }
     }

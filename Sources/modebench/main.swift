@@ -136,6 +136,7 @@ if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) 
 setvbuf(stdout, nil, _IOLBF, 0)
 if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app
 if args.contains("--lrpt") { GenLrpt.run(args.dropFirst().filter { $0.hasSuffix(".wav") }); exit(0) }      // weather satellites
+if let o = opt("--cu8"), let f = opt("--sky") { try! Data(GenLrpt.stick(f)).write(to: URL(fileURLWithPath: o)); exit(0) }      // for scripts/fakestick.c
 if let k = opt("--wide") { GenWide.run(k, args.dropFirst().filter { $0.hasSuffix(".cu8") || $0.hasSuffix(".bin") }); exit(0) }      // aircraft and sensors from recordings of a stick
 if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
 if let h = opt("--openweb") {   // live test: --openweb URL [--khz 144800 --mode NBFM] [--sec 30] [--band NAME]; without --khz the receiver's own frequency
