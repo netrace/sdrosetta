@@ -190,6 +190,24 @@ enum GenVhf {
         let bits = [UInt8](repeating: 1, count: 60) + (a + b).flatMap { x in [0] + (0..<8).map { x >> $0 & 1 } + [1] } + [UInt8](repeating: 1, count: 760); var p = 0.0
         return bits.flatMap { b in (0..<40).map { _ in p += 2 * .pi * (b == 1 ? 1200 : 2200) / 48000; return sin(p) } }
     }
+    /// iMet-54, with the values of a real frame published by rs1729 (imet54.txt); the sum is the one of the short frame.
+    static func imet54() -> [Double] {
+        var f: [UInt8] = [0x03, 0x48, 0x37, 0xBA, 0x06, 0xC4, 0x25, 0xB0, 0xFE, 0x7A, 0x2B, 0xF6, 0x01, 0xAD, 0x29, 0x71, 0, 0, 0x66, 0xA1, 0, 0, 0, 0, 0, 0, 0, 0, 0x41, 0x6E, 0x81, 0x4E, 0x42, 0x8B, 0x74, 0x18, 0x41, 0x78, 0x83, 0x80, 0x62, 0x10, 0, 0x3E] + [UInt8](repeating: 0, count: 64)
+        var c: UInt32 = 0; for k in 0..<13 { c ^= f[4 * k..<4 * k + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) }; for _ in 0..<32 { c = c >> 31 == 1 ? c << 1 ^ 0x04C11DB7 : c << 1 } }
+        c ^= 0x63D60875; for k in 0..<4 { f[52 + k] = UInt8(c >> (24 - 8 * k) & 255) }
+        var b: [Int] = [0, 0xAA, 0, 0xAA, 0, 0xAA, 0x24, 0x24, 0x24, 0x24, 0x42]
+        let words = [0x00, 0x87, 0x99, 0x1E, 0xAA, 0x2D, 0x33, 0xB4, 0x4B, 0xCC, 0xD2, 0x55, 0xE1, 0x66, 0x78, 0xFF]
+        for k in 0..<27 { let w = f[4 * k..<4 * k + 4].flatMap { [words[Int($0 >> 4)], words[Int($0 & 15)]] }; for row in 0..<8 { b.append(w.reduce(0) { $0 << 1 | $1 >> row & 1 }) } }
+        return b.flatMap { x in [-1.0] + (0..<8).map { x >> (7 - $0) & 1 == 1 ? 1 : -1 } + [1] } + (0..<200).map { $0 % 2 == 0 ? 1 : -1 }
+    }
+    /// iMet-1-AB: levels at 9600 per second.
+    static func imetAb(_ la: Double, _ lo: Double, _ h: Double) -> [Double] {
+        func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+        var f = [UInt8](repeating: 0x69, count: 5) + [0x10, 0xB9, 1] + [UInt8](repeating: 0x21, count: 196); f.replaceSubrange(8..<10, with: le(321, 2)); f.replaceSubrange(0x12..<0x19, with: Array("AB1234".utf8) + [0])
+        f.replaceSubrange(0x88..<0x9A, with: le(1000, 2) + le(300_000_000, 4) + [la, lo].flatMap { le(Int($0 * Double(0xB60B60)), 4) } + le(Int(h * 1000), 4)); f.replaceSubrange(0xC0..<0xC2, with: [0x10, 3])
+        f[0xC2] = f[5..<0xC2].reduce(0) { $1 == 0x10 ? $0 : $0 ^ $1 }; for k in 0xC3..<204 { f[k] = 0x96 }
+        return f.flatMap { b -> [Double] in [1, 1, 1, 1, -1, -1, -1, -1] + (0..<8).flatMap { b >> $0 & 1 == 1 ? [1.0, -1, 1, -1] : [1, 1, -1, -1] } } + (0..<400).map { $0 % 8 < 4 ? 1 : -1 }
+    }
     /// Levels → raw signal with noise: `dev` is the deviation of level 1, `snr` is in the 12.5 kHz channel.
     static func iq(_ l: [Double], baud: Double, dev: Double, snr: Double, off: Double, shape: Bool) -> ([Float], [Float]) {
         let sps = 48000 / baud, n = Int(Double(l.count) * sps) + 4800
@@ -213,7 +231,9 @@ enum GenVhf {
         ("RS41", "45.0000, 9.0000 · 12000 m", 4800, 2400, false, { let a = 6378137.0, e = 0.00669437999014, f = 45 * Double.pi / 180, g = 9 * Double.pi / 180, r = a / (1 - e * sin(f) * sin(f)).squareRoot()
             return sonde("T1234567", (r + 12000) * cos(f) * cos(g), (r + 12000) * cos(f) * sin(g), (r * (1 - e) + 12000) * sin(f)) }),
         ("M10", "701-8-14153 #7 · 45.0000, 9.0000 · 12000 m · +5.0 m/s", 9615, 9000, false, { m10(45, 9, 12000) }),
-        ("iMet", "#321 · 45.0000, 9.0000 · 12000 m · 500.1 hPa · -21.5 °C · 43 %", 48000, 3000, false, { imet(45, 9, 12000) })
+        ("iMet", "#321 · 45.0000, 9.0000 · 12000 m · 500.1 hPa · -21.5 °C · 43 %", 48000, 3000, false, { imet(45, 9, 12000) }),
+        ("iMet-54", "55064506 · -25.9130, 28.2093 · 2627 m · iMet-54 · +14.9 °C · 73 %", 4800, 1900, false, { imet54() }),
+        ("iMet-1-AB", "AB1234 #321 · 45.0000, 9.0000 · 12000 m · +5.0 m/s · iMet-1-AB", 9600, 3000, false, { imetAb(45, 9, 12000) })
     ]
     /// Percentage read at several strengths, with the transmitter 400 Hz off.
     static func bench(_ tries: Int) {

@@ -12,9 +12,9 @@ enum Nomi {
         Echo(mode: "FreeDV 700E", after: 14, guardMs: 6, turn: 20, lo: 1100, hi: 1900, pilot: 80, sure: true, detail: "OFDM a 21 portanti, voce digitale"),
         Echo(mode: "FreeDV 2020", after: 20.5, guardMs: 2, turn: 22.5, lo: 1200, hi: 2000, pilot: 180, sure: true, detail: "OFDM a 31 portanti, voce digitale"),
         // STANAG 4539 and MIL-STD-188-110B, appendix C: 256 data and 31 known symbols, which are 16 repeated (C.5.2.2), at 2400 baud
-        Echo(mode: "STANAG 4539 / MIL-110B", after: 16 / 2.4, guardMs: 15 / 2.4, turn: 287 / 2.4, lo: 1700, hi: 3100, pilot: 0, sure: true, detail: "trama di 287 simboli a 2400 baud, contenuto non leggibile"),
+        Echo(mode: "STANAG 4539 / MIL-110B", after: 16 / 2.4, guardMs: 15 / 2.4, turn: 287 / 2.4, lo: 1700, hi: 3100, pilot: 0, sure: true, detail: "trama di 287 simboli a 2400 baud"),
         // STANAG 4529: STANAG 4285 at 1200 baud, 213.33 ms frame; the 80-symbol synchronisation repeats after 31
-        Echo(mode: "STANAG 4529", after: 31 / 1.2, guardMs: 49 / 1.2, turn: 256 / 1.2, lo: 800, hi: 1700, pilot: 0, sure: true, detail: "trama di 213,3 ms a 1200 baud, contenuto non leggibile"),
+        Echo(mode: "STANAG 4529", after: 31 / 1.2, guardMs: 49 / 1.2, turn: 256 / 1.2, lo: 800, hi: 1700, pilot: 0, sure: true, detail: "trama di 213,3 ms a 1200 baud"),
         // sigidwiki.com, "CIS-45": useful duration and guard interval of the three Russian OFDM modems
         Echo(mode: "CIS-45", after: 16, guardMs: 9, turn: 25, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 40 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-45", after: 16, guardMs: 14, turn: 30, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 33,3 baud, di solito cifrato: contenuto non leggibile"),
@@ -45,7 +45,7 @@ enum Nomi {
         // codec2 1.2.0, fdmdv_internal.h: 50 baud, 75 Hz spacing, 16 DQPSK carriers and one BPSK in the centre
         Comb(mode: "FreeDV 1600", baud: 50, window: 160, gap: 75, count: 13...17, sure: true, detail: "17 portanti a 50 baud, voce digitale"),
         // Wavecom, "PACTOR-3": carriers at 480 + 120·n Hz, 100 baud, DBPSK or DQPSK, from 6 to 18 from the second level up
-        Comb(mode: "PACTOR-3", baud: 100, window: 80, gap: 120, count: 6...18, sure: true, detail: "portanti ogni 120 Hz a 100 baud, contenuto non leggibile"),
+        Comb(mode: "PACTOR-3", baud: 100, window: 80, gap: 120, count: 6...18, sure: true, detail: "portanti ogni 120 Hz a 100 baud"),
         // sigidwiki.com, "CIS-12": 12 carriers every 200 Hz, 120 baud
         Comb(mode: "CIS-12", baud: 120, window: 40, gap: 200, count: 9...12, sure: false, detail: "12 portanti ogni 200 Hz a 120 baud, di solito cifrato: contenuto non leggibile"),
     ]

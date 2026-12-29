@@ -43,7 +43,7 @@ public final class ModeDetector {
     private let wspr = WsprDecoder(), jt65 = JtDecoder("JT65"), jt9 = JtDecoder("JT9"), js8 = Js8.modes.map { FtDecoder($0) }, js8Text = Js8()
     private let clocks = TimeCodes(), efr = EfrDecoder(), ndb = NdbDecoder(), msk = MskDecoder()
     private let ale = AleDecoder(), fst4 = Fst4Decoder.turns.map { Fst4Decoder([$0.secs]) }, jt4 = Jt4Decoder(), q65 = Q65Decoder.turns.map { Q65Decoder($0) }      // they look for synchronisation by themselves
-    private let mil = MilReader(), arq = ArqReaders()
+    private let mil = MilReader(), mil110c = Mil110CReader(), pactor3 = Pactor3Reader(), arq = ArqReaders()
     private let packet = PacketDecoder(), selcal = SelcalDecoder(), chu = ChuDecoder(), acars = AcarsDecoder(), dscVhf = DscVhf(), trunk = Mpt1327(), meteor = Msk144(), ardop = Ardop(), ticks = TickFinder()
     private let selcall = SelcallHf(), ibp = IbpReader()
     private var dscSeen = (-99.0, 0.0), dscTold: [(String, Double)] = [], dscCount = 0, dscSnr = 0.0      // written by one job at a time
@@ -179,7 +179,7 @@ public final class ModeDetector {
             jobs.append { let r = self.msk.push(whole, raw, now: self.time); add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
         if !silent { jobs.append { let r = self.ndb.push(raw, now: self.time) { self.recent(seconds: $0) }; add(r.hits); lock.lock(); reads += r.reads; lock.unlock() } }
         for d in fst4.map({ $0.push }) + q65.map({ $0.push }) + [jt4.push] { jobs.append { let r = d(new); lock.lock(); reads += r; lock.unlock() } }
-        for m in [self.mil.push, self.arq.push] { jobs.append { let r = m(new, self.time); add(r.hits.map { var h = $0; h.snr = psd.snr(h.lo, h.hi); return h }); lock.lock(); reads += r.reads; lock.unlock() } }
+        for m in [self.mil.push, self.mil110c.push, self.pactor3.push, self.arq.push] { jobs.append { let r = m(new, self.time); add(r.hits.map { var h = $0; h.snr = psd.snr(h.lo, h.hi); return h }); lock.lock(); reads += r.reads; lock.unlock() } }
         // Packet, SELCAL and CHU: whoever reads also gives the name, with certainty
         let named = { (r: [Reading], w: (Reading) -> (String, Double, Double, String)) in
             for m in r { let (n, lo, hi, d) = w(m); var h = Hit(mode: n, lo: lo, hi: hi, certainty: .verified, score: 2, detail: d); h.snr = psd.snr(lo, hi); add([h]) }
@@ -361,21 +361,21 @@ public final class ModeDetector {
         signals.removeAll { time - $0.last > ($0.hit.certainty == .described ? 30 : 900) }
     }
 
-    /// Content of STANAG 4285. It does not go through `Qso`: it is not amateur traffic and must not end up among the callsigns.
+    /// Content of STANAG 4285 and 4529. It does not go through `Qso`: it is not amateur traffic and must not end up among the callsigns.
     private func readStanag(_ new: [Float]) {
         if let r = stanag {
             r.push(new)
             if r.over || !signals.contains(where: { $0.id == r.id && time - $0.last < 60 }) { stanag = nil }
         }
-        if stanag == nil, let s = signals.first(where: { $0.hit.mode == "STANAG 4285" && time - $0.last < 1 }) {
+        if stanag == nil, let s = signals.first(where: { StanagReader.modes.contains($0.hit.mode) && time - $0.last < 1 }) {
             let t = stanagTries[s.id] ?? (0, -100)
             if time - t.at > 9 {
-                stanag = StanagReader(id: s.id, audio: recent(seconds: 40)); stanagTries[s.id] = (t.n + 1, time)
+                stanag = StanagReader(id: s.id, audio: recent(seconds: 40), slow: s.hit.mode == StanagReader.modes[1]); stanagTries[s.id] = (t.n + 1, time)
             }
         }
-        for i in signals.indices where signals[i].hit.mode == "STANAG 4285" {
+        for i in signals.indices where StanagReader.modes.contains(signals[i].hit.mode) {
             if let r = stanag, r.id == signals[i].id { signals[i].hit.detail = r.detail; if !r.text.isEmpty { signals[i].log = r.text } }
-            else if (stanagTries[signals[i].id]?.n ?? 0) >= 2 { signals[i].hit.detail = "trama da 106,7 ms, ma il sincronismo non si riconosce" }
+            else if (stanagTries[signals[i].id]?.n ?? 0) >= 2 { signals[i].hit.detail = "trama riconosciuta, ma il sincronismo non si riconosce" }
         }
     }
     private func readCw(_ new: [Float]) {

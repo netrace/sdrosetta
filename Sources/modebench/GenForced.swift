@@ -77,6 +77,8 @@ func ownBench() {
         if lf.contains(m) { let s = lfSignal(m, f, &r); x = s.x; want = s.want }
         else if times.contains(m) { x = timeCode(m, 14_000_000, dst: false, seconds: 130, skip: 20, f, &r); want = ["20"] }
         else if m == MilReader.mode { let t = "PROVA DI TRASMISSIONE SERIALE A 600 BIT"; x = milWave(asyncBits(t + t + t, start: true), Mil110.plans.first { $0.rate == 600 && !$0.voice }!, fc: 1800); want = [t]; f = 1800 }
+        else if m == Mil110C.mode { let t = "PROVA DI TRASMISSIONE A 3200 BIT "; x = Gen110C.make(String(repeating: t, count: 30), rate: 1, length: 3, fc: 1800); want = [t]; f = 1800 }
+        else if m == Pactor3Reader.mode { x = GenPactor3.make("CIAO DA MILANO QUI IK4MRT PROVA PACTOR ", level: 2, long: false).x; want = ["CIAO DA MILANO QUI IK4MRT"] }
         else if m == PactorReader.mode { x = pactorWave("CIAO DA MILANO QUI IK4MRT TUTTO BENE PROVA PACTOR ", to: "IZ2XYZ", baud: 100, huff: false, fec: false, fc: f); want = ["MILANO"] }
         else if m == SitorAReader.mode { x = sitorWave("CIAO DA MILANO TUTTO BENE PROVA SITOR ", call: "KCPQ", inv: false, fc: f); want = ["MILANO"] }
         else if let s = sample(m.hasPrefix("Q65") ? m + "A" : m, &r) { x = s.x; want = [s.text]; f = s.f }

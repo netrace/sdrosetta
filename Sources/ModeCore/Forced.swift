@@ -6,7 +6,7 @@ import Foundation
 public final class ForcedReader {
     public enum State: Equatable, Sendable { case searching, reading(String), noReader(String) }
     /// Modes that can be imposed, in groups: everything the program can read.
-    public static let modes: [(group: String, names: [String])] = [("Voce", ["Voce", "Voce LSB", "Voce AM"])] + streams + [("Militari", ["STANAG 4285", MilReader.mode])] + SelfReader.groups
+    public static let modes: [(group: String, names: [String])] = [("Voce", ["Voce", "Voce LSB", "Voce AM"])] + streams + [("Militari", StanagReader.modes + [MilReader.mode, Mil110C.mode])] + SelfReader.groups
         + (Codec2.api == nil ? [] : [("Voce digitale", FreeDvReader.codes.keys.sorted())])
     /// Those that follow one signal without an error check: the ones worth proposing for a signal of the same width.
     static let streams: [(group: String, names: [String])] = [
@@ -158,7 +158,7 @@ public final class ForcedReader {
             let c = (lo + hi) / 2, d = abs(c - 1750) < 200 ? 0 : 1750 - c, s = Shifter(lo - 80, hi + 80, d), tv = SstvDecoder(), n = String(m.dropFirst(5)), id = self.id; var all: [Float] = []
             picture = { new, end in let y = s.push(all.isEmpty ? x : new); all = (all + y).suffix(Int(150 * FS)); return tv.push(y, now: end, history: { all }, period: n, header: nil).map { Self.own($0, id, m) } }
         } else if m.hasPrefix("STANAG") {
-            stanag = StanagReader(id: id, audio: Array(x.suffix(Int(40 * FS)))); return stanag != nil
+            stanag = StanagReader(id: id, audio: Array(x.suffix(Int(40 * FS))), slow: m == StanagReader.modes[1]); return stanag != nil
         } else {
             // tones: someone drawing by hand is off by a few tones, so positions around the centre are tried
             let w = Self.width(m), c = (lo + hi) / 2, plan = ToneReader.plan(m), multi = Multi.handles(m) || m.hasPrefix("MT63")

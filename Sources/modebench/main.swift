@@ -173,8 +173,23 @@ if let out = opt("--hell"), let src = opt("--from"), let (x, r) = load(src) {   
     for s in d.signals { if let g = s.hell { try! (Data("P5 \(g.width) \(g.height) 255\n".utf8) + Data(g.pixels)).write(to: URL(fileURLWithPath: out)); print(show(s), g.width, "colonne,", Date().timeIntervalSince(t0), "s") } }
     exit(0)
 }
+if args.contains("--p3") {
+    if args.dropFirst(2).isEmpty { GenPactor3.bench() }
+    for p in args.dropFirst(2) where !p.hasPrefix("--") {
+        guard let (a, r) = load(p) else { continue }; let y = to8k(a, r) + [Float](repeating: 0, count: 40000), d = Pactor3Reader(); var t = "", k = "", worst = 0.0; let t0 = Date()
+        for i in stride(from: 0, to: y.count, by: 20000) { let t1 = Date(), c = Array(y[i..<min(y.count, i + 20000)]), o = d.push(c, now: Double(i + c.count) / 8000); worst = max(worst, Date().timeIntervalSince(t1)); if let h = o.hits.last { k = h.detail; print(String(format: "%6.1f s ", Double(i) / 8000), Int((h.lo + h.hi) / 2), k) }; if let q = o.reads.last { t = q.text } }
+        print("==", (p as NSString).lastPathComponent, "|", k, String(format: "| %.1f s su %.0f, peggiore %.2f\n", Date().timeIntervalSince(t0), Double(y.count) / 8000, worst), t)
+    }
+    exit(0)
+}
+if args.contains("--110c") {
+    let files = args.dropFirst(2).filter { !$0.hasPrefix("--") }; if files.isEmpty { Gen110C.bench() }
+    for p in files { guard let (x, r) = load(p) else { continue }; let y = to8k(x, r)
+        let t0 = Date(), o = Gen110C.read([Float](repeating: 0, count: 3000) + y + [Float](repeating: 0, count: 20000)); print("==", (p as NSString).lastPathComponent, "|", o.detail, "|", o.text.prefix(600), String(format: "| %.1f s su %.1f", Date().timeIntervalSince(t0), Double(y.count) / 8000)) }
+    exit(0)
+}
 if args.contains("--stanagsens") { StanagProbe.bench(); exit(0) }
-if let f = opt("--stanag"), let (x, r) = load(f) { StanagProbe.run(x, r); exit(0) }
+if let f = opt("--stanag"), let (x, r) = load(f) { StanagProbe.run(x, r, slow: args.contains("--4529")); exit(0) }
 if let dir = opt("--clips"), let src = opt("--from"), let (x, r) = load(src) {
     let dest = URL(fileURLWithPath: dir), st = ClipStore(folder: dest); st.every = 20
     let d = ModeDetector(sampleRate: r)
