@@ -83,12 +83,12 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 |---|---|
 | Morse and keyboard | CW, RTTY, PSK31/63/125/250 and QPSK, PSK with error correction (63F, 125R, 250R, 500R), Olivia, Contestia, MFSK, DominoEX, THOR, MT63, Throb, Feld Hell |
 | Weak signals | FT8, FT4, JS8, WSPR, JT65, JT9, JT4, FST4, FST4W, Q65, MSK144 (meteor trails) |
-| Packet | Packet at 300, 1200 and 9600 baud, with APRS; PACTOR-1; ARDOP calls and identifications (callsigns and locator, not the data) |
+| Packet | Packet at 300, 1200 and 9600 baud, with APRS; PACTOR-1 and PACTOR-3 (all six speeds, compressed text included; files are only announced); ARDOP calls and identifications (callsigns and locator, not the data) |
 | Images | SSTV (Martin, Scottie, Robot, PD), weather fax, Meteor-M weather satellites (LRPT, stick only) |
 | Ships and aircraft | NAVTEX/SITOR-B, SITOR-A, DSC on HF and on VHF channel 70, HFDL, SELCAL |
-| Utility and military | ALE 2G (calls and messages), HF Selcall, STANAG 4285 and MIL-STD-188-110A when not encrypted |
+| Utility and military | ALE 2G (calls and messages), HF Selcall, STANAG 4285, STANAG 4529, STANAG 4539 (MIL-STD-188-110B/C appendix C, 3200 to 12800 bit/s) and MIL-STD-188-110A when not encrypted |
 | Digital voice (FM) | DMR, D-STAR, C4FM (System Fusion), NXDN, dPMR (dPMR446 too), P25 and M17: callsigns or numbers, talk groups, repeater, text, position. The voice too, played and written down (not NXDN full rate, nor encrypted calls) |
-| VHF and UHF data (FM or AM) | POCSAG and FLEX pagers, AIS (ships), weather balloons (RS41, M10, M20, DFM, iMet), ACARS and VDL2 (aircraft messages), Packet and APRS |
+| VHF and UHF data (FM or AM) | POCSAG and FLEX pagers, AIS (ships), weather balloons (RS41, M10, M20, DFM, iMet-1, iMet-4, iMet-54), ACARS and VDL2 (aircraft messages), Packet and APRS |
 | Radio networks (FM) | MPT1327 control channel: who calls whom and on which channel. TETRA and EDACS: only what the base station announces about its network, never the traffic |
 | Broadcasting (stick only) | FM radio with RDS: name of the station, text, kind of programme, time |
 | Satellites (stick only) | Inmarsat-C safety messages for ships (SafetyNET) around 1541 MHz, with an L-band antenna |
@@ -101,15 +101,15 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 Other modes are only identified:
 
 - **Usually encrypted**, so unreadable even with a decoder: CIS-12/45/60/93, the Japanese "Slot machine", naval MSK on VLF, synchronous FSK at 75 baud. The program does not try to decrypt anything.
-- **Readable in theory, decoder not written yet**: PACTOR-3, the data of ARDOP, FreeDV 2020, STANAG 4539 and 4529 when not encrypted.
+- **Readable in theory, decoder not written yet**: PACTOR-2, the data of ARDOP, FreeDV 2020.
 - **Closed or out of reach**: VARA (its format is not public), DAB, DRM and Iridium are not recognised at all.
 - **Nothing to read**: radars, the UVB-76 buzzer, RWM pulses. AM stations can be listened to.
 
 ### What has met a real signal
 Not every reader has met a real transmission yet: reports and recordings are welcome.
 
-- **Tried on real signals or recordings**: most of the HF modes, RS41, M20, DFM-09/17, VDL2, DSC on channel 70, Meteor-M N2, FLEX, MSK144. UAT was tried on frames really received, put back on a generated signal.
-- **Only on generated signals so far**: RDS, dPMR, TETRA, MPT1327, EDACS, Packet 9600, ARDOP, Inmarsat-C, NXDN, P25, M17, Meshtastic, LoRa APRS, M10, iMet. RTL-SDR sticks have been tried only with a simulated one.
+- **Tried on real signals or recordings**: most of the HF modes, RS41, M20, DFM-09/17, VDL2, DSC on channel 70, Meteor-M N2, FLEX, MSK144, PACTOR-3 (levels 1 to 6), STANAG 4539 at 8000 bit/s. UAT was tried on frames really received, put back on a generated signal.
+- **Only on generated signals so far**: RDS, dPMR, TETRA, MPT1327, EDACS, Packet 9600, ARDOP, Inmarsat-C, NXDN, P25, M17, Meshtastic, LoRa APRS, M10, iMet (all models), the text of STANAG 4529 (on a real recording only the idle signal was read) and the other speeds of STANAG 4539. RTL-SDR sticks have been tried only with a simulated one.
 
 ## Connect your radio with CAT
 With CAT you no longer type the frequency: the app follows the dial of the radio, and the bar, the known frequencies and the FT8/WSPR menus tune the radio. The app never transmits.

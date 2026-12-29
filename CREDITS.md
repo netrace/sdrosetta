@@ -23,7 +23,8 @@ The Swift code was written for this project, but several parts came from studyin
 | [dump978](https://github.com/mutability/dump978) | Oliver Jowett | GPL 2 or later | format of UAT |
 | [ardopcf](https://github.com/pflarue/ardop) | Rick Muething, John Wiseman, Peter LaRue | MIT | format of the ARDOP calls and identifications |
 | [inmarsatc](https://github.com/cropinghigh/inmarsatc) | cropinghigh, based on Scytale-C by microp11 | GPL 3 | format of Inmarsat-C |
-| [RS](https://github.com/rs1729/RS) | Zilog80 | GPL 3 | formats of the RS41, M10, M20, DFM and iMet weather balloons |
+| [RS](https://github.com/rs1729/RS) | Zilog80 | GPL 3 | formats of the RS41, M10, M20, DFM and iMet weather balloons, iMet-54 and iMet-1-AB included |
+| [hfmodem](https://github.com/sstjohn/hfmodem) protocol notes | Saul St John W9SSJ | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (the notes; the program, AGPL 3, was not used) | what the published description of PACTOR-3 leaves out: polynomials, order of the bits, whitening, break-in packets. Rewritten and changed where a real recording said otherwise |
 | [dumpvdl2](https://github.com/szpajder/dumpvdl2) | Tomasz Lemiech | GPL 3 or later | VDL2 frame format, codes and parameters |
 | [meteor_decode](https://github.com/dbdexter-dev/meteor_decode) | dbdexter-dev | MIT | LRPT format of the Meteor-M satellites: frames, interleaving, packets, compression (licence below) |
 | [SatDump](https://github.com/SatDump/SatDump) | Aang23 and contributors | GPL 3 | LRPT of Meteor-M N2-3 and N2-4: modulation, rates, order of the lines |
@@ -37,6 +38,8 @@ The Swift code was written for this project, but several parts came from studyin
 | [hf](https://github.com/yarda/hf) | Thomas Sailer | GPL 2 or later | check of the PACTOR-1 Huffman table |
 
 Other sources and data consulted, without including their files: radiosonde_auto_rx and sondedump (weather balloons), libacars (HFDL messages), Dire Wolf (Mic-E positions), slowrx and colaclanth/sstv (SSTV timings), openALE and gr-ale (ALE 2G), Rivet (HF Selcall), the KiwiSDR extensions by John Seamons ZL4VO/KF6VO (time codes, Selcall, frequencies), Sigidwiki, priyom.org, UDXF, HFLINK and Wikipedia; mobilinkd's M17 demodulator and the M17 specification, acarsdec by Thierry Leconte (ACARS and its test recording), dump1090 by Salvatore Sanfilippo and *The 1090 MHz Riddle* by Junzi Sun (ADS-B), the Meshtastic documentation (packet format and the published key of its default channel). The tests use the public recordings of rtl_433_tests, which are not included.
+
+Published descriptions: PACTOR-3 from Recommendation ITU-R M.1798-1; its compression trees from "PACTOR-2/3/4 Advanced Data Compression" (SCS Spezielle Communications Systeme, 2018); STANAG 4539 from MIL-STD-188-110C, appendix C; STANAG 4529 from the test procedures of the US Joint Interoperability Test Command.
 
 Known frequencies: broadcast, coast station and other schedules by [EiBi](http://www.eibispace.de/) (Eike Bierwirth, free to copy, distribute and use in other software); aeronautical beacons from [OurAirports](https://ourairports.com/data/) (public domain). Facts checked against ITU Radio Regulations Appendices 17 and 27, 47 CFR 87.263, BIPM, NOAA, DWD, IARU Region 1, William Hepburn's VOLMET and coast station lists, the Btown Monitoring Post list, dumphfdl and WSJT-X, IARU Region 1 VHF and UHF band plans, and [SondeHub](https://sondehub.org) for the weather balloon sites.
 

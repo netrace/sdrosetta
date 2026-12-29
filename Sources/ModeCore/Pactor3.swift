@@ -146,6 +146,10 @@ final class Pactor3Reader {
     // MARK: listening
     private var x: [Float] = [], gone = 0, from = 0, id = 7_900_000
     private struct Session { let id: Int, start: Double, hz: Double; var last: Double, codes: [Int] = [], prev: [UInt8] = [], raw = false, level = 0, long = false, kind = 0, fresh = true }
+    /// Agreement of the symbols of the last packet read.
+    private var clear: Float = 0
+    /// A packet with a weak header and weak symbols: a correct CRC happens by chance too, so it waits for another one.
+    private var doubt: (at: Double, hz: Double, f: [UInt8], level: Int, long: Bool)?
     private var talk: Session?, told = ""
 
     /// Samples of one carrier through the pulse filter, at the given places (in samples; the pulse is centred there).
@@ -161,12 +165,19 @@ final class Pactor3Reader {
     func push(_ new: [Float], now: Double) -> (hits: [Hit], reads: [Reading]) {
         x += new; let end = x.count - Self.whole; guard end > max(from, 320) else { return ([], []) }
         let time = { (i: Int) in now - Double(self.x.count - i) / FS }
-        var got: [(at: Int, hz: Double, level: Int, long: Bool, f: [UInt8])] = [], busy = max(from, 320)
+        var got: [(at: Int, hz: Double, level: Int, long: Bool, f: [UInt8], sure: Bool)] = [], busy = max(from, 320)
         for s in search(max(from, 320), end).sorted(by: { $0.at < $1.at }) where s.at >= busy {
-            if let r = s.head < 0 ? turnover(s) : packet(s) { got.append((s.at, s.hz, r.level, r.long, r.f)); busy = s.at + 80 * (r.long ? 320 : 76) }
+            if let r = s.head < 0 ? turnover(s) : packet(s) { got.append((s.at, s.hz, r.level, r.long, r.f, s.q > 0.9 || clear > 0.5)); busy = s.at + 80 * (r.long ? 320 : 76) }
         }
         from = max(end, busy); let k = max(0, end - 800); if k > 0 { x.removeFirst(k); from -= k; gone += k }
-        for g in got { take(g.f, g.level, g.long, g.hz, time(g.at - k)) }
+        for g in got {
+            let at = time(g.at - k), open = talk.map { at - $0.last < 30 && abs($0.hz - g.hz) < 40 } ?? false
+            if !g.sure, !open {
+                guard let d = doubt, at - d.at < 30, abs(d.hz - g.hz) < 15 else { doubt = (at, g.hz, g.f, g.level, g.long); continue }
+                take(d.f, d.level, d.long, d.hz, d.at)
+            }
+            doubt = nil; take(g.f, g.level, g.long, g.hz, at)
+        }
         guard var t = talk else { return ([], []) }
         if now - t.last > 60 { talk = nil; return ([], []) }
         guard t.fresh else { return ([], []) }; t.fresh = false; talk = t
@@ -239,6 +250,7 @@ final class Pactor3Reader {
         for d in [when.0, when.0 - 5, when.0 + 5] {
             for turned in level < 2 ? [s.first, !s.first] : [!s.first] {
                 let g = cells(s, Self.sets[level].map { turned ? Self.swapped[$0] : $0 }, 8, rows, two: two, at: d); guard !g.z.isEmpty else { return nil }
+                clear = g.q
                 if let f = Self.field(Self.soft(g.z, rows, level), level, long) { return (level, long, f) }
             }
         }
@@ -250,7 +262,7 @@ final class Pactor3Reader {
     /// A break-in: the control signal, four symbols and a short frame of level 1.
     private func turnover(_ s: Start) -> (level: Int, long: Bool, f: [UInt8])? {
         for d in [0, 10, -10, 20] { for turned in [false, true] {
-            let g = cells(s, turned ? [12, 5] : [5, 12], 24, 56, two: false, at: d); guard g.q > 0.3 else { continue }
+            let g = cells(s, turned ? [12, 5] : [5, 12], 24, 56, two: false, at: d); guard g.q > 0.3 else { continue }; clear = g.q
             if let f = Self.field(Self.soft(g.z, 56, 0), 0, false) { return (0, false, f) }
         } }
         return nil
