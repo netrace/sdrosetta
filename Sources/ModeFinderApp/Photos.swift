@@ -32,7 +32,7 @@ enum Photos {
         }
         // `--live`: listens to the input chosen in the preferences and records 5 s of it: the length of the file says whether the sound really arrives
         if a.contains("--live") {
-            for t in [3.0, 8] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { print("listening", model.listening, "level", model.level, model.message ?? ""); model.record(); fflush(stdout) } }
+            for t in [3.0, 8] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { print("listening", model.listening, model.message ?? ""); model.record(); fflush(stdout) } }
             return
         }
         // `--info`: About window and general settings; with `--listen` the listening settings and the window with its toolbar
