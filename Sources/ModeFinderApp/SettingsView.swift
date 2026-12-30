@@ -1,5 +1,6 @@
 import SwiftUI
 import ModeCore
+import AppCore
 
 /// Settings window (⌘,).
 struct SettingsView: View {

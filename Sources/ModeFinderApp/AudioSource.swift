@@ -1,28 +1,38 @@
 import AVFoundation
-
-enum ChannelChoice: String, CaseIterable, Identifiable {
-    case mix = "Mix", left = "Sinistro", right = "Destro"
-    var id: String { rawValue }
-}
+import AppCore
 
 /// Capture from any audio input (radio USB card, line-in, Loopback…).
-final class AudioSource: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+final class AudioSource: NSObject, SoundIn, AVCaptureAudioDataOutputSampleBufferDelegate {
     let queue: DispatchQueue
     var channel = ChannelChoice.mix                  // used only on `queue`
     var onSamples: (([Float], Double) -> Void)?      // called on `queue`
     private var session: AVCaptureSession?
 
-    init(queue: DispatchQueue) { self.queue = queue }
+    var onChange: (() -> Void)?, onFault: ((String?) -> Void)?
+    init(queue: DispatchQueue) {
+        self.queue = queue; super.init()
+        for n in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.onChange?() }
+        }
+        NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: nil, queue: .main) { [weak self] n in
+            self?.onFault?((n.userInfo?[AVCaptureSessionErrorKey] as? Error)?.localizedDescription)
+        }
+    }
+    var usual: String? { AVCaptureDevice.default(for: .audio)?.uniqueID }
+    var allowed: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+    func ask(_ f: @escaping (Bool) -> Void) { AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { f(ok) } } }
+    func inputs() -> [SoundInput] { Self.devices().map { SoundInput(id: $0.uniqueID, name: $0.localizedName) } }
 
-    static func devices() -> [AVCaptureDevice] {
+    private static func devices() -> [AVCaptureDevice] {
         var kinds: [AVCaptureDevice.DeviceType] = [.builtInMicrophone, .externalUnknown]      // the names before macOS 14
         if #available(macOS 14, *) { kinds = [.microphone, .external] }
         return AVCaptureDevice.DiscoverySession(deviceTypes: kinds, mediaType: .audio, position: .unspecified).devices
             .filter { !$0.localizedName.hasPrefix("CADefaultDeviceAggregate") }     // service device created by macOS for the app itself
     }
 
-    func start(_ device: AVCaptureDevice) throws {
+    func start(_ id: String) throws -> Bool {
         stop()
+        guard let device = AVCaptureDevice(uniqueID: id) else { return false }
         let s = AVCaptureSession(), input = try AVCaptureDeviceInput(device: device), out = AVCaptureAudioDataOutput()
         guard s.canAddInput(input), s.canAddOutput(out) else {
             throw NSError(domain: "CWDecoder", code: 1, userInfo: [NSLocalizedDescriptionKey: "Ingresso audio non utilizzabile"])
@@ -33,6 +43,7 @@ final class AudioSource: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate 
         out.setSampleBufferDelegate(self, queue: queue)
         session = s
         DispatchQueue.global(qos: .userInitiated).async { s.startRunning() }
+        return true
     }
 
     func stop() {
@@ -50,16 +61,6 @@ final class AudioSource: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate 
         let ch = max(1, Int(asbd.mChannelsPerFrame)), bytes = CMBlockBufferGetDataLength(bb)
         var raw = [Float](repeating: 0, count: bytes / 4)
         guard CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: raw.count * 4, destination: &raw) == noErr else { return }
-        onSamples?(AudioSource.mono(raw, channels: ch, pick: channel), asbd.mSampleRate)
-    }
-
-    static func mono(_ x: [Float], channels ch: Int, pick: ChannelChoice) -> [Float] {
-        if ch == 1 { return x }
-        let n = x.count / ch
-        switch pick {
-        case .left: return (0..<n).map { x[$0 * ch] }
-        case .right: return (0..<n).map { x[$0 * ch + 1] }
-        case .mix: return (0..<n).map { i in (0..<ch).reduce(Float(0)) { $0 + x[i * ch + $1] } / Float(ch) }
-        }
+        onSamples?(channel.mono(raw, channels: ch), asbd.mSampleRate)
     }
 }

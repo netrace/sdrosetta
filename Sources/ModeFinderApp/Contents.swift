@@ -1,5 +1,6 @@
 import SwiftUI
 import ModeCore
+import AppCore
 
 func copy(_ s: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
 
@@ -30,34 +31,6 @@ struct Empty: View {
 
 // MARK: texts
 
-/// The text of a signal: it stays even when the signal is no longer heard.
-struct TextEntry: Identifiable, Equatable {
-    var id: Int, mode: String, hz: Double, kHz: Double?, first: String, last: Double
-    var text: String, qso: Qso, hell: HellImage?, certain: Bool
-}
-final class TextBook: ObservableObject {
-    @Published private(set) var list: [TextEntry] = []
-    func update(_ s: [Signal], kHz: (Double) -> Double?, stamp: (Double) -> String) {
-        var l = list
-        // Olivia has its own continuous reader: see `put`
-        for g in s where (!g.log.isEmpty || g.hell != nil) && !Self.streamed(g.hit.mode) {
-            if let i = l.firstIndex(where: { $0.id == g.id }) {
-                l[i].text = g.log; l[i].qso = g.qso; l[i].hell = g.hell; l[i].last = g.last; l[i].mode = g.hit.mode
-            } else { l.append(TextEntry(id: g.id, mode: g.hit.mode, hz: g.hit.center, kHz: kHz(g.hit.center), first: stamp(g.first), last: g.last, text: g.log, qso: g.qso, hell: g.hell, certain: g.hit.certainty == .verified)) }
-        }
-        if l.count > 200 { l.removeFirst(l.count - 200) }
-        if l != list { list = l }
-    }
-    static func streamed(_ mode: String) -> Bool { Streamed.has(mode) }
-    /// A growing text: same `id`, more characters.
-    func put(_ r: Reading, kHz: Double?, first: String) {
-        var q = Qso(); q.from = r.from; if r.forced { q = Qso.parse(String(r.text.suffix(260))) }
-        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i].mode = r.mode; list[i].hz = r.freq; list[i].text = r.text; list[i].qso = q }
-        else { list.append(TextEntry(id: r.id, mode: r.mode, hz: r.freq, kHz: kHz, first: first, last: r.start, text: r.text, qso: q, hell: nil, certain: r.checked)) }
-    }
-    func clear() { list = [] }
-    var text: String { list.map { "\($0.first)  \($0.mode)  \(num($0.hz)) Hz\n\($0.text)" }.joined(separator: "\n\n") }
-}
 struct TextsPage: View {
     @ObservedObject var texts: TextBook
     @ObservedObject var model: Model
@@ -172,39 +145,6 @@ struct SpeechPicker: View {
 
 // MARK: images
 
-/// An SSTV or fax image, even half done. The engine sends it again with the same `id` and more rows.
-struct Picture: Identifiable, Equatable {
-    var id: Int, mode: String, when: String, kHz: Double?
-    var width: Int, height: Int, rows: Int, color: Bool, pixels: [UInt8], done: Bool
-    static func == (a: Picture, b: Picture) -> Bool { a.id == b.id && a.rows == b.rows && a.done == b.done && a.height == b.height }
-
-    /// Rows not yet received stay out: what was not received is not drawn.
-    var image: CGImage? {
-        let n = color ? 3 : 1, h = min(rows, pixels.count / max(1, width * n))
-        guard width > 0, h > 0, let p = CGDataProvider(data: Data(pixels[0..<(width * h * n)]) as CFData) else { return nil }
-        return CGImage(width: width, height: h, bitsPerComponent: 8, bitsPerPixel: 8 * n, bytesPerRow: width * n, space: color ? CGColorSpace(name: CGColorSpace.sRGB)! : CGColorSpaceCreateDeviceGray(),
-                       bitmapInfo: CGBitmapInfo(rawValue: 0), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-}
-final class ImageBook: ObservableObject {
-    @Published private(set) var list: [Picture] = []
-    @Published var picked: Int?          // nil = the last one
-    @Published var problem: String?
-    private(set) var total = 0
-    func put(_ p: Picture) {
-        if let i = list.firstIndex(where: { $0.id == p.id }) { list[i] = p } else { list.append(p); total += 1; if list.count > 40 { list.removeFirst() } }
-    }
-    func clear() { list = []; picked = nil; total = 0 }
-    var current: Picture? { list.first { $0.id == picked } ?? list.last }
-    func save(_ p: Picture) {
-        let s = NSSavePanel(); s.allowedContentTypes = [.png]; s.nameFieldStringValue = "\(p.mode) \(p.when.replacingOccurrences(of: ":", with: "")).png"
-        guard s.runModal() == .OK, let u = s.url, let c = p.image else { return }
-        do {
-            guard let d = NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:]) else { return }
-            try d.write(to: u); problem = nil
-        } catch { problem = error.localizedDescription }
-    }
-}
 struct ImagesPage: View {
     @ObservedObject var images: ImageBook
     var body: some View {

@@ -1,7 +1,8 @@
 import SwiftUI
 import ModeCore
+import AppCore
 
-@main enum Start { static func main() { if #available(macOS 14, *), !Old.pretend { ModeFinderApp.main() } else { OlderApp.main() } } }
+@main enum Start { static func main() { Machine.host = MacHost(); if #available(macOS 14, *), !Old.pretend { ModeFinderApp.main() } else { OlderApp.main() } } }
 
 /// Everything that lives as long as the app.
 final class Whole: ObservableObject {

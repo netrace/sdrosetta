@@ -1,11 +1,12 @@
 import SwiftUI
 import WebKit
 import ModeCore
+import AppCore
 
 /// Listens to a WebSDR through its own web page, shown in a window: the page is the original one and does all the receiving,
 /// SDRosetta only takes the sound it plays, as a virtual audio cable would. This is on purpose: the author of WebSDR does not allow
 /// its audio code to be reused or its protocol to be rebuilt, and suggests feeding the page's sound to a decoding program.
-final class PageRadio: NSObject, NetRadio, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate, NSWindowDelegate {
+final class PageRadio: NSObject, PageSource, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate, NSWindowDelegate {
     var onSamples: (([Float], Double) -> Void)?, onState: ((KiwiSource.State) -> Void)?
     /// The user tuned on the page itself.
     var onTune: ((KiwiTune) -> Void)?

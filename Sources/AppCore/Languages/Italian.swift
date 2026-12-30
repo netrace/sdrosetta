@@ -1,5 +1,5 @@
 /// Italian: the source language.
-func italiano(_ k: T) -> String {
+package func italiano(_ k: T) -> String {
     switch k {
     // pages and window
     case .contents: "Contenuti"

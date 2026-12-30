@@ -1,5 +1,6 @@
 import SwiftUI
 import ModeCore
+import AppCore
 
 /// What is shown in the centre of the window.
 enum Page: String, CaseIterable, Identifiable {

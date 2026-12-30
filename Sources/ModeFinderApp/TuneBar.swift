@@ -2,6 +2,7 @@ import SwiftUI
 import IOKit
 import IOKit.usb
 import ModeCore
+import AppCore
 
 /// Tuning, always in sight above the waterfall: the receiver's own controls, or the frequency read on the user's radio when the sound comes from a card.
 struct TuneBar: View {

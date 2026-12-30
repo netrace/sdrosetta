@@ -2,33 +2,33 @@ import Foundation
 
 /// Interface languages. To add one: an entry here, a file in `Languages/` like `English.swift`
 /// and its line in `text` and `core`. If a text is missing the compiler stops and says which.
-enum Lang: String, CaseIterable, Identifiable {
+package enum Lang: String, CaseIterable, Identifiable {
     case it, en
-    var id: String { rawValue }
-    var name: String { switch self { case .it: "Italiano"; case .en: "English" } }
-    var locale: Locale { switch self { case .it: Locale(identifier: "it_IT"); case .en: Locale(identifier: "en_GB") } }
-    func text(_ k: T) -> String { switch self { case .it: italiano(k); case .en: inglese(k) } }
+    package var id: String { rawValue }
+    package var name: String { switch self { case .it: "Italiano"; case .en: "English" } }
+    package var locale: Locale { switch self { case .it: Locale(identifier: "it_IT"); case .en: Locale(identifier: "en_GB") } }
+    package func text(_ k: T) -> String { switch self { case .it: italiano(k); case .en: inglese(k) } }
     /// Texts that arrive already written in Italian from the engine (mode details, errors, countries).
-    var core: CoreWords? { switch self { case .it: nil; case .en: ingleseMotore } }
+    package var core: CoreWords? { switch self { case .it: nil; case .en: ingleseMotore } }
 
     /// The one in use: only `Prefs` changes it.
-    static var now = Lang.it
+    package static var now = Lang.it
 }
 
 /// Text `k` in the chosen language; the arguments take the place of %@, in order or with %1$@.
-func tr(_ k: T, _ a: CVarArg...) -> String {
+package func tr(_ k: T, _ a: CVarArg...) -> String {
     let s = Lang.now.text(k)
     return a.isEmpty ? s : String(format: s, arguments: a.map { $0 as? String ?? "\($0)" })
 }
 
 /// Translation of the engine's texts: whole sentences, plus those with variable parts ($1, $2…).
-struct CoreWords {
-    let words: [String: String], patterns: [(NSRegularExpression, String)]
+package struct CoreWords {
+    package let words: [String: String], patterns: [(NSRegularExpression, String)]
     /// Pairs and not a dictionary: a text written twice by mistake would close the app (it happened in 3.0, in English only).
-    init(_ w: KeyValuePairs<String, String>, _ p: [(String, String)]) {
+    package init(_ w: KeyValuePairs<String, String>, _ p: [(String, String)]) {
         words = Dictionary(w.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a }); patterns = p.map { (try! NSRegularExpression(pattern: "^" + $0.0 + "$"), $0.1) }
     }
-    func read(_ s: String) -> String {
+    package func read(_ s: String) -> String {
         if let w = words[s] { return w }
         for (r, out) in patterns {
             guard let m = r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { continue }
@@ -41,17 +41,17 @@ struct CoreWords {
 }
 private var known: [String: String] = [:], knownLang = Lang.it
 /// A text from the engine in the chosen language. Used only from the interface thread.
-func core(_ s: String) -> String {
+package func core(_ s: String) -> String {
     guard let c = Lang.now.core, !s.isEmpty else { return s }
     if knownLang != Lang.now || known.count > 500 { known = [:]; knownLang = Lang.now }
     if let k = known[s] { return k }
     let r = c.read(s); known[s] = r; return r
 }
 /// A number written as is customary in the chosen language.
-func num(_ v: Double, _ digits: Int = 0) -> String { v.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Lang.now.locale)) }
+package func num(_ v: Double, _ digits: Int = 0) -> String { v.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Lang.now.locale)) }
 
 /// All the interface texts. The words are in `Languages/`, one line per text.
-enum T: CaseIterable {
+package enum T: CaseIterable {
     // pages and window
     case contents, messages, texts, voice, planes, images, signals, newItems, stations, showStations, hideStations, gripFall, gripSide
     case gripBook, fallLabel, showSignal

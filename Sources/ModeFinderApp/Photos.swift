@@ -1,5 +1,6 @@
 import SwiftUI
 import ModeCore
+import AppCore
 
 /// Only in test copies: `--photos FOLDER --span 1300,1450 [--as CW]` tries the band selector by itself.
 /// The app sends mouse events to its own window and saves its drawing, without touching the screen or other programs.

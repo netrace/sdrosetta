@@ -1,42 +1,6 @@
 import SwiftUI
 import ModeCore
-
-/// A printed frame, numbered like NAVTEX bulletins.
-struct AirEntry: Identifiable {
-    let id: Int, stamp: String, kHz: Double?, msg: HfdlMessage
-    var top: String { "ZCZC \(String(format: "%03d", id))  \(stamp)" + (kHz.map { String(format: "  %.0f KHZ", $0) } ?? "") + "  \(msg.rate) BPS" }
-    var text: String { "\(top)\n\(msg.text)\nNNNN" }
-}
-
-/// Aircraft log. It stays when the frequency changes: only CLR empties it.
-final class AirBook: ObservableObject {
-    enum Page: String, CaseIterable { case traffic = "TRAFFIC", ground = "GND FREQ" }
-    @Published private(set) var log: [AirEntry] = []
-    @Published private(set) var fleet: [HfdlFlight] = []
-    @Published private(set) var ground: [HfdlStation] = []
-    @Published var page = Page.traffic
-    @Published var only: Int?            // shows only this aircraft's messages
-    @Published var problem: String?
-    private var serial = 0
-
-    func add(_ m: HfdlMessage, stamp: String, kHz: Double?, fleet f: [HfdlFlight], ground g: [HfdlStation]) {
-        serial += 1; log.append(AirEntry(id: serial, stamp: stamp, kHz: kHz, msg: m)); if log.count > 2000 { log.removeFirst(200) }
-        fleet = f.sorted { $0.last > $1.last }; ground = g.sorted { $0.last > $1.last }
-        if let o = only, !f.contains(where: { $0.id == o }) { only = nil }
-    }
-    func clear() { log = []; fleet = []; ground = []; only = nil; serial = 0 }
-    var shown: [AirEntry] {
-        guard let f = fleet.first(where: { $0.id == only }) else { return log }
-        let k = [f.icao, f.reg, f.flight, f.code].compactMap { $0 }
-        return log.filter { e in k.contains { e.msg.text.contains($0) } }
-    }
-    var text: String { shown.map(\.text).joined(separator: "\n\n") }
-    func save() {
-        let p = NSSavePanel(); p.allowedContentTypes = [.plainText]; p.nameFieldStringValue = "HFDL LOG.txt"
-        guard p.runModal() == .OK, let u = p.url else { return }
-        do { try (text + "\n").write(to: u, atomically: true, encoding: .utf8); problem = nil } catch { problem = error.localizedDescription.uppercased() }
-    }
-}
+import AppCore
 
 /// Cockpit display colours: white titles, cyan labels, green data, magenta position, amber warnings.
 private enum Ink {

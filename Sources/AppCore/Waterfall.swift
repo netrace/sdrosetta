@@ -1,13 +1,17 @@
-import SwiftUI
+import Foundation
+import Combine
+import ModeCore
 
 /// Waterfall: time from top to bottom, frequency horizontally.
-final class Waterfall: ObservableObject {
-    static let rows = 160
-    @Published private(set) var image: CGImage?
-    private var px: [UInt32] = [], width = 0
+package final class Waterfall: ObservableObject {
+    package static let rows = 160
+    /// Changes with every new line. `px`: rows from the top, one RGBX pixel per number, little-endian.
+    @Published package private(set) var frame = 0
+    package private(set) var px: [UInt32] = []
+    package private(set) var width = 0
     private var floorDB: Float = -60
 
-    func add(_ new: [([Float], Float)]) {
+    package func add(_ new: [([Float], Float)]) {
         guard let w = new.first?.0.count else { return }
         if w != width { width = w; px = Array(repeating: 0xFF10_0808, count: w * Self.rows) }
         for (r, med) in new {
@@ -15,13 +19,7 @@ final class Waterfall: ObservableObject {
             let line = r.map { Self.color(($0 - floorDB - 3) / 32) }
             px.removeLast(w); px.insert(contentsOf: line, at: 0)
         }
-        let data = px.withUnsafeBytes { Data($0) } as CFData
-        image = CGDataProvider(data: data).flatMap {
-            CGImage(width: w, height: Self.rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                    provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        }
+        frame += 1
     }
     private static func color(_ v: Float) -> UInt32 {
         let x = max(0, min(1, v))
