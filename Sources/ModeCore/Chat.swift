@@ -18,75 +18,90 @@ public enum Streamed {
     private static func sign(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "/" }
     /// The text without its last word, if nothing follows it: while a text grows that word may be cut, and a cut callsign often looks like a good one.
     static func closed(_ t: String) -> String { t.last.map(sign) == true ? String(t[..<(t.lastIndex { !sign($0) }.map { t.index(after: $0) } ?? t.startIndex)]) : t }
-    /// Who has transmitted, from every "DE callsign", the last one at the end, and how many times each callsign is in the text. Only whole callsigns count: neither the last word
-    /// while nothing follows it (`ended`: the station had finished it) nor one that touches a hole in the reading ("·", " … "). Between "DE" and the callsign there must be no hole:
-    /// others may have been named in there. Before "DE" there may be one: the callsign is whole all the same.
+    /// Who has transmitted, from every "DE callsign", the last one at the end, and how many times each callsign is in the text. A callsign counts only if something received shows
+    /// that it is whole: no hole in the reading ("·" one character, " … " nobody knows how much) touches it, and a sign follows it, or an end that was heard (`ended`).
+    /// Between "DE" and the callsign at most one "·": alone, or inside the same callsign sent just before. Never " … ": others may have been named in there. Before "DE" a hole does no harm.
     /// With `twice` the callsign must appear at least twice: without error correction one wrong letter makes another, valid but false. The last word then needs nothing after it,
     /// since it only counts if it is the same as one already there.
     public static func heard(_ text: String, ended: Bool = false, twice: Bool = false) -> [(call: String, times: Int)] {
-        var t = text.uppercased(); if ended || twice { while t.hasSuffix(" … ") { t.removeLast(3) } } else { t = closed(t) }
-        let c = Array(t); var w: [(text: String, whole: Bool, gap: Bool)] = [], i = 0, gap = false       // `gap`: a hole between this word and the one before
-        func hole(_ k: Int, _ step: Int) -> Bool { c.indices.contains(k) && ("·…".contains(c[k]) || c[k] == " " && c.indices.contains(k + step) && c[k + step] == "…") }
+        var c = Array(text.uppercased()); if ended { while let l = c.last, "·… ".contains(l) { c.removeLast() } }      // noise after the end
+        var w: [(text: String, whole: Bool, far: Bool)] = [], i = 0, far = false      // `text` with its "·"; `far`: " … " between this word and the one before
+        func dot(_ k: Int) -> Bool { c.indices.contains(k) && c[k] == "·" }
+        /// " … ", or " […]" in place of a file, touches the word: the space before it was added by the reader. A received one makes two.
+        func torn(_ k: Int, _ step: Int) -> Bool { let n = c.indices.contains(k + step) && c[k + step] == "[" ? k + 2 * step : k + step; return c.indices.contains(k) && c[k] == " " && c.indices.contains(n) && c[n] == "…" }
         while i < c.count {
-            guard sign(c[i]) else { if "·…".contains(c[i]) { gap = true }; i += 1; continue }
-            var j = i; while j < c.count, sign(c[j]) { j += 1 }
-            w.append((String(c[i..<j]), !hole(i - 1, -1) && !hole(j, 1), gap)); i = j; gap = false
+            guard sign(c[i]) || dot(i) else { if c[i] == "…" { far = true }; i += 1; continue }
+            var j = i; while j < c.count, sign(c[j]) || dot(j) { j += 1 }
+            var a = i; let shut = !torn(j, 1) && (j < c.count || ended || twice), clear = !torn(i - 1, -1)
+            // "DE·CALL": the unread character is probably the space
+            if j - i > 2, c[i] == "D", c[i + 1] == "E", dot(i + 2) { w.append(("DE", true, far)); far = false; a = i + 2 }
+            let s = String(c[a..<j]); w.append((s, clear && shut && !s.contains("·"), far)); i = j; far = false
         }
+        /// The same callsign with one character unread, which may also be nothing.
+        func same(_ s: String, _ call: String) -> Bool { let p = s.split(separator: "·", omittingEmptySubsequences: false); return p.count == 2 && (s.count == call.count || s.count == call.count + 1) && call.hasPrefix(p[0]) && call.hasSuffix(p[1]) }
         var out: [(call: String, times: Int)] = []
-        for k in w.indices.dropFirst() where w[k - 1].text == "DE" && w[k].whole && !w[k].gap && SpokenCalls.valid(w[k].text) {
-            let s = w[k].text, n = w.filter { $0.whole && $0.text == s }.count; out.removeAll { $0.call == s }
-            if !twice || n > 1 { out.append((s, n)) }
+        for k in w.indices where w[k].text == "DE" || w[k].text.hasSuffix("·DE") {
+            var n = k + 1; guard n < w.count, !w[n].far else { continue }
+            if w[n].text.contains("·") {
+                let s = w[n].text; n += 1
+                guard n < w.count, !w[n].far, w[n].whole, s == "·" || same(s, w[n].text) else { continue }
+            }
+            guard w[n].whole, SpokenCalls.valid(w[n].text) else { continue }
+            let s = w[n].text, times = w.filter { $0.whole && $0.text == s }.count; out.removeAll { $0.call == s }
+            if !twice || times > 1 { out.append((s, times)) }
         }
         return out
     }
     /// Modes whose own reader says who transmits (SITOR-B has only the recogniser's text for that).
     public static func reports(_ m: String) -> Bool { has(m) && !m.hasPrefix("SITOR") }
     static func sender(_ t: String, ended: Bool = false, twice: Bool = false) -> String? { heard(t, ended: ended, twice: twice).last?.call }
-    /// Codes sent while there is nothing to write: after them a word is over, if nothing else comes.
-    static func idle(_ c: Int) -> Bool { c > 255 || [0, 2, 4, 10, 13].contains(c) }
     static func clean(_ c: Int) -> String { c == 13 ? "" : c == 10 ? "\n" : c >= 32 && c < 127 || c > 160 && c < 256 ? String(UnicodeScalar(UInt32(c))!) : "" }
 }
 
-/// When a station has finished its last word although no other sign follows: the transmission is over, or it has gone on for a while with nothing to write.
-/// Not at the first idle: whoever types by hand pauses inside words too.
-struct Rest {
-    static let pause = 5.0
-    private var size = -1, since = 0.0
+/// Whether the station closed its last word with a sign that is not in the text: the end of a line or of the transmission. Idle is no such sign, however long: whoever types pauses inside
+/// words too, and a signal lost during a pause looks the same as one that has finished.
+struct Closing {
     private(set) var ended = false
-    /// `now` in seconds of audio, `size` of the text. True when it has just become so.
-    mutating func push(_ size: Int, idle: Bool, over: Bool = false, now: Double) -> Bool {
-        if size != self.size { self.size = size; since = now }
-        let was = ended; ended = size > 0 && idle && (over || now - since >= Self.pause); return ended && !was
+    private var lost = false                   // something was not read after the last letter
+    /// `c`: code received; nil, one or more could not be read.
+    mutating func push(_ c: Int?) {
+        guard let c else { lost = lost || !ended; return }
+        if c == 4 || c == 13 { ended = !lost } else if c < 256, !Streamed.clean(c).isEmpty { ended = false; lost = false }
     }
 }
 
 /// Convolutional code (K=7) read in pieces: a bit of the past is decoded again and the bits far from the end are kept.
 struct ConvStream {
-    private var s: [Float] = [], begun = false
+    private var s: [Float] = [], begun = false, level: Float = 0
     init() {}
-    /// New certain bits and quality of the stretch; with `end` all of them come out.
-    mutating func push(_ x: [Float], end: Bool = false) -> (bits: [UInt8], fit: Float) {
+    /// New certain bits and quality of the stretch; with `end` all of them come out. `blank`: there was hardly any signal under that bit, the code made it up.
+    mutating func push(_ x: [Float], end: Bool = false) -> (bits: [UInt8], fit: Float, blank: [Bool]) {
         s += x; let head = begun ? 80 : 0, tail = end ? 0 : 50
-        guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1) }
-        let n = s.count / 2, v = Stanag.viterbi(Array(s[..<(2 * n)])); guard !v.bits.isEmpty else { return ([], 1) }
-        let out = Array(v.bits[head..<(n - tail)]); s.removeFirst(2 * max(0, n - tail - 80)); begun = true
-        return (out, v.fit)
+        guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1, []) }
+        let n = s.count / 2, v = Stanag.viterbi(Array(s[..<(2 * n)])); guard !v.bits.isEmpty else { return ([], 1, []) }
+        let out = Array(v.bits[head..<(n - tail)])
+        // a bit depends on the pairs around it: if half of them are far weaker than usual, it is not known
+        let now = s.reduce(0) { $0 + abs($1) } / Float(s.count); level = level == 0 ? now : max(0.9 * level + 0.1 * now, now)
+        var low = [0]; low.reserveCapacity(s.count + 1); for v in s { low.append(low.last! + (abs(v) < 0.3 * level ? 1 : 0)) }
+        let blank = (head..<(n - tail)).map { k -> Bool in let a = 2 * max(0, k - 4), b = min(s.count, 2 * (k + 8)); return 2 * (low[b] - low[a]) >= b - a }
+        s.removeFirst(2 * max(0, n - tail - 80)); begun = true
+        return (out, v.fit, blank)
     }
 }
 /// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros.
 struct MfskText {
-    private var reg = 1
-    private(set) var idle = false              // the last code read was no letter
-    mutating func push(_ bits: [UInt8], secondary: Bool = false) -> (text: String, good: Int, bad: Int) {
+    private var reg = 1, hole = false
+    private(set) var closing = Closing()
+    mutating func push(_ bits: [UInt8], blank: [Bool] = []) -> (text: String, good: Int, bad: Int) {
         var t = "", good = 0, bad = 0
-        for b in bits {
-            reg = (reg << 1 | Int(b)) & 0xFFFFFF; if [0, 0xFFFF].contains(reg & 0xFFFF) { idle = true }
+        for (i, b) in bits.enumerated() {
+            reg = (reg << 1 | Int(b)) & 0xFFFFFF; if !blank.isEmpty, blank[i] { hole = true }
             if reg & 7 == 1 {
-                let c = Varicode.fromMfsk[reg >> 1]; reg = 1
-                if let c { idle = Streamed.idle(c); good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1 }
+                let c = hole ? nil : Varicode.fromMfsk[reg >> 1]; reg = 1; hole = false
+                closing.push(c); if let c { good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1; if !blank.isEmpty, !t.hasSuffix("·") { t += "·" } }
             }
         }
         return (t, good, bad)
     }
-    mutating func reset() { reg = 1 }
+    mutating func reset() { reg = 1; closing.push(nil) }
 }

@@ -4,7 +4,7 @@ import Foundation
 final class OliviaReader {
     let mode: String
     private let cont: Bool, n: Int, bps: Int, T: Double, spacing: Double, id: Int
-    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0, idle = false, rest = Rest()
+    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0, closing = Closing()
     private(set) var over = false
     var band: (Double, Double) { (f0, f0 + Double(n) * spacing) }
     private var L: Int { cont ? 32 : 64 }
@@ -44,27 +44,27 @@ final class OliviaReader {
         }
         return v.map { $0 / s }
     }
-    /// One block: text, quality, start corrected by an eighth of a symbol if needed, and whether it ends with no letter.
-    private func block(_ p: Double) -> (String, Float, Double, Bool) {
-        var top: (String, Float, Double, Bool) = ("", 0, p, false)
+    /// One block: text, quality, start corrected by an eighth of a symbol if needed, and codes (nil: not read).
+    private func block(_ p: Double) -> (String, Float, Double, [Int?]) {
+        var top: (String, Float, Double, [Int?]) = ("", 0, p, [])
         for d in [0, -0.125, 0.125] {
-            let soft = (0..<L).map { bits(p + (Double($0) + d) * T, f0) }; var q: Float = 0, s = "", none = false
-            for fb in 0..<bps { let c = Mfsk.char(fb, cont) { soft[$0][(fb + $0) % bps] }; q += c.q / Float(bps); s += c.q > 0.7 * limit ? Mfsk.letter(c.code, cont) : "·"; none = c.q > 0.7 * limit && c.code == 0 }
-            if q > top.1 * (d == 0 ? 1 : 1.03) { top = (s, q, p + d * T, none) }
+            let soft = (0..<L).map { bits(p + (Double($0) + d) * T, f0) }; var q: Float = 0, s = "", codes: [Int?] = []
+            for fb in 0..<bps { let c = Mfsk.char(fb, cont) { soft[$0][(fb + $0) % bps] }; q += c.q / Float(bps); let ok = c.q > 0.7 * limit && c.clear, l = ok ? Mfsk.letter(c.code, cont) : "·"; s += l; codes.append(!ok ? nil : l.isEmpty ? cont ? 0 : c.code : 32) }
+            if q > top.1 * (d == 0 ? 1 : 1.03) { top = (s, q, p + d * T, codes) }
         }
         return top
     }
     func push(_ x: [Float]) -> Reading? {
         buf += x; var new = false; let B = Double(L) * T
         while at + B + T < Double(base + buf.count), !over {
-            let (s, q, a, none) = block(at)
-            if q > limit { if bad > 0 { parts.append(" … ") }; parts.append(s); at = a + B; bad = 0; new = true; sum += q; count += 1; idle = none } else { at += B; bad += 1; over = Double(bad) * B > 10 * FS }
+            let (s, q, a, codes) = block(at)
+            if q > limit { if bad > 0 { parts.append(" … "); closing.push(nil) }; codes.forEach { closing.push($0) }; parts.append(s); at = a + B; bad = 0; new = true; sum += q; count += 1 } else { at += B; bad += 1; over = Double(bad) * B > 10 * FS }
         }
         let k = Int(at - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
         guard new || over, count > 0 else { return nil }
-        let text = parts.joined(); _ = rest.push(text.count, idle: idle, over: over, now: Double(base + buf.count) / FS); let ended = rest.ended
-        var r = Reading(id: id, mode: mode, start: first / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: nil, text: text, from: Streamed.sender(text, ended: ended), to: nil, grid: nil)
-        r.checked = sum / Float(count) > limit + 0.08; r.done = over; r.ended = ended
+        let text = parts.joined()
+        var r = Reading(id: id, mode: mode, start: first / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: nil, text: text, from: Streamed.sender(text, ended: closing.ended), to: nil, grid: nil)
+        r.checked = sum / Float(count) > limit + 0.08; r.done = over; r.ended = closing.ended
         return r
     }
 }

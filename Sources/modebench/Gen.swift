@@ -80,14 +80,14 @@ func psk(_ f: Double, _ R: Double, _ dur: Double, mode: Int, _ r: inout RNG) -> 
         return Float(re * cos(p) - im * sin(p))
     }
 }
-func olivia(_ f: Double, _ n: Int, _ bw: Double, _ dur: Double, contestia: Bool, _ r: inout RNG) -> [Float] {
+func olivia(_ f: Double, _ n: Int, _ bw: Double, _ dur: Double, contestia: Bool, _ r: inout RNG, text: String? = nil) -> [Float] {
     let bps = n.trailingZeroBitCount, L = contestia ? 32 : 64, sh = contestia ? 5 : 13, key: UInt64 = contestia ? 0xEDB88320 : 0xE257E6D0291574EC
-    let sp = bw / Double(n), s = Array(quotes); var i = r.i(60), out: [Int] = []
-    while Double(out.count) / sp < dur {
+    let sp = bw / Double(n), s = Array(text ?? quotes); var i = text == nil ? r.i(60) : 0, out: [Int] = []
+    while text == nil ? Double(out.count) / sp < dur : i < s.count {
         var blk = [Int](repeating: 0, count: L)
         for fb in 0..<bps {
-            var c = Int(s[i % s.count].asciiValue!); i += 1
-            if contestia { c = c == 32 ? 59 : c - 32 }
+            var c = text != nil && i >= s.count ? 0 : Int(s[i % s.count].asciiValue!); i += 1
+            if contestia, c > 0 { c = c == 32 ? 59 : c - 32 }
             var neg = c >= L; if neg { c -= L }; if c.nonzeroBitCount & 1 == 1 { neg.toggle() }
             for t in 0..<L {
                 var m = (c & t).nonzeroBitCount & 1 == 1; if neg { m.toggle() }

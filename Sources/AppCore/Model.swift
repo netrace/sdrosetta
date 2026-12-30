@@ -199,7 +199,7 @@ package final class Model: ObservableObject {
             // a mode with its own reader: once that one gives a text to be trusted, the recogniser's (ten seconds at a time, cut at the edges) is not needed
             let own = Streamed.reports(g.hit.mode)
             if own, let t = texts.list.last(where: { $0.mode == g.hit.mode && $0.hz > g.hit.lo && $0.hz < g.hit.hi }), tally[t.id] != nil, !weak.contains(t.id) { continue }
-            let n = g.whole.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
+            let n = own ? Streamed.heard(g.whole).last?.times ?? 0 : g.whole.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
             guard n > 0 else { continue }
             let m = g.hit.mode, psk = m.hasPrefix("PSK")
             if own { early[Streamed.adif(m) + c] = Date() }

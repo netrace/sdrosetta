@@ -52,31 +52,26 @@ final class PactorReader {
 
     struct Packet { let step: Int, tone: Int, baud: Int, data: [UInt8], status: UInt8, breakIn: Bool, power: Float; var sure = false }
 
-    /// The packet was filled up with idle: there was nothing more to send.
-    static func filled(_ d: [UInt8], _ status: UInt8) -> Bool { status & 0x0C == 0 ? d.last == 0x1E : status & 0x0C == 4 && letters(d).last == 0x1E }
-    private static func letters(_ d: [UInt8]) -> [Int] {
-        var o: [Int] = [], v = 0, n = 0
-        for i in 0..<d.count * 8 {
-            v |= Int(d[i >> 3] >> (i & 7) & 1) << n; n += 1
-            if let c = codes[n << 16 | v] { o.append(c); v = 0; n = 0 } else if n > 15 { break }
-        }
-        return o
-    }
     /// Data → character codes. Nil: unknown compression.
     static func unpack(_ d: [UInt8], _ status: UInt8) -> [Int]? {
         switch status & 0x0C {
         case 0: return d.filter { $0 != 0x1E }.map(Int.init)
         case 4:
-            return letters(d).filter { $0 != 0x1E }.map { short[$0] ?? $0 }
+            var o: [Int] = [], v = 0, n = 0
+            for i in 0..<d.count * 8 {
+                v |= Int(d[i >> 3] >> (i & 7) & 1) << n; n += 1
+                if let c = codes[n << 16 | v] { if c != 0x1E { o.append(short[c] ?? c) }; v = 0; n = 0 } else if n > 15 { break }
+            }
+            return o
         default: return nil
         }
     }
-    static func show(_ c: [Int]) -> String { String(c.compactMap { c -> Character? in c == 13 || c == 0 || c == 7 ? nil : c == 10 ? "\n" : c >= 32 && c < 127 ? Character(UnicodeScalar(UInt8(c))) : accents[c] ?? "·" }) }
+    static func show(_ c: [Int]) -> String { String(c.indices.filter { !(c[$0] == 10 && $0 > 0 && c[$0 - 1] == 13) }.map { c[$0] }.compactMap { c -> Character? in c == 0 || c == 7 ? nil : c == 10 || c == 13 ? "\n" : c >= 32 && c < 127 ? Character(UnicodeScalar(UInt8(c))) : accents[c] ?? "·" }) }
 
     // MARK: search
     private var from = 80, packets: [Packet] = [], sessions: [Session] = [], ids = 7_500_000, calls: [(String, Double)] = []
     private struct Session {
-        let id: Int, start: Double; var tone: Double, last: Double, count = -1, codes: [Int] = [], prev: [Int] = [], from: String? = nil, to: String? = nil, baud = 100, odd = false, fresh = true, idle = false, closed = false, rest = Rest()
+        let id: Int, start: Double; var tone: Double, last: Double, count = -1, codes: [Int] = [], prev: [Int] = [], from: String? = nil, to: String? = nil, baud = 100, odd = false, fresh = true, ended = false, lost = false      // `ended`: the end of the link was heard, and nothing was lost after the last letter
     }
 
     /// `now` = time of the end of the audio given to the bank.
@@ -134,15 +129,13 @@ final class PactorReader {
         }
         for p in packets where p.sure { let t = time(p.step); if take(p, t) { hits.append(hit(ToneBank.hz(p.tone) + 100)) } }
         packets.removeAll { b.end - $0.step > 12_000 }
-        for i in sessions.indices {
-            let still = sessions[i].rest.push(sessions[i].codes.count, idle: sessions[i].idle || sessions[i].closed, over: sessions[i].closed, now: now)
-            if sessions[i].from == nil { sessions[i].from = Streamed.sender(Self.show(sessions[i].codes), ended: sessions[i].rest.ended) }
-            guard sessions[i].fresh || still else { continue }
+        for i in sessions.indices where sessions[i].fresh {
+            if sessions[i].from == nil { sessions[i].from = Streamed.sender(Self.show(sessions[i].codes), ended: sessions[i].ended) }
             sessions[i].fresh = false; let s = sessions[i]; guard !s.codes.isEmpty else { continue }
             let plain = s.codes.filter { $0 >= 32 && $0 < 127 || $0 == 10 || $0 == 13 || Self.accents[$0] != nil }.count, clear = plain * 10 >= s.codes.count * 9
             var r = Reading(id: s.id, mode: Self.mode, start: s.start, freq: s.tone, snr: nil, text: clear ? Self.show(s.codes) : "", from: s.from, to: s.to, grid: nil)
-            r.detail = "\(s.baud) baud, " + (s.odd ? "compressione sconosciuta" : clear ? "CRC corretto" : "dati compressi o binari, CRC corretto"); r.done = false; r.ended = s.rest.ended; if clear { reads.append(r) }
-            if now - s.last < 3 { hits.append({ var h = hit(s.tone); h.detail = r.detail; return h }()) }
+            r.detail = "\(s.baud) baud, " + (s.odd ? "compressione sconosciuta" : clear ? "CRC corretto" : "dati compressi o binari, CRC corretto"); r.done = false; r.ended = s.ended; if clear { reads.append(r) }
+            hits.append({ var h = hit(s.tone); h.detail = r.detail; return h }())
         }
         sessions.removeAll { now - $0.last > 60 }
         return (hits, reads)
@@ -157,9 +150,9 @@ final class PactorReader {
         let f = ToneBank.hz(p.tone) + 100
         let i: Int
         if let k = sessions.firstIndex(where: { abs($0.tone - f) <= 40 }) { i = k } else { ids += 1; sessions.append(Session(id: ids, start: t, tone: f, last: t)); i = sessions.count - 1 }
-        sessions[i].last = max(t, sessions[i].last); sessions[i].baud = p.baud; sessions[i].fresh = true
+        if t - sessions[i].last > 2 { sessions[i].lost = true }; sessions[i].last = max(t, sessions[i].last); sessions[i].baud = p.baud; sessions[i].fresh = true
         if p.status & 0x80 != 0 {
-            sessions[i].closed = true
+            if !sessions[i].lost { sessions[i].ended = true }
             // end of the link: callsign backwards, at 200 baud with each bit doubled
             var b = p.data; if p.baud == 200 { b = stride(from: 0, to: b.count - 1, by: 2).map { k in (0..<8).reduce(UInt8(0)) { v, j in v | ((UInt16(p.data[k + 1]) << 8 | UInt16(p.data[k])) >> UInt16(2 * j) & 1 == 1 ? 1 << UInt8(j) : 0) } } }
             let c = String(b.reversed().compactMap { $0 >= 47 && $0 < 91 ? Character(UnicodeScalar($0)) : nil }).drop { $0 == "U" && b.last == 0x55 }
@@ -167,13 +160,15 @@ final class PactorReader {
             return true
         }
         guard let c = Self.unpack(p.data, p.status) else { sessions[i].odd = true; return true }
-        sessions[i].odd = false; sessions[i].closed = false; sessions[i].idle = Self.filled(p.data, p.status)
+        sessions[i].odd = false
         let n = Int(p.status & 3)
         if n == sessions[i].count, !p.breakIn || sessions[i].prev == c {
             // repetition; it may carry more if the speed has changed
             let old = sessions[i].prev; if c.count > old.count, Array(c.prefix(old.count)) == old { sessions[i].codes += c[old.count...]; sessions[i].prev = c }
+            if sessions[i].prev == c { sessions[i].lost = false }
             return true
         }
+        if !c.isEmpty { sessions[i].ended = false; sessions[i].lost = false }
         if p.breakIn, sessions[i].codes.last.map({ $0 != 10 && $0 != 13 }) ?? false { sessions[i].codes.append(10) }
         // the caller's first packet: level, its callsign, new line
         if sessions[i].codes.isEmpty, let cr = c.firstIndex(of: 13), cr > 3 {

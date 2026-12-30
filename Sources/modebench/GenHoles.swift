@@ -1,0 +1,191 @@
+import Foundation
+@testable import ModeCore
+
+/// `--holes [--only MODE] [--base N] [-v]`: a known callsign in a known text, damaged at every place, not at chosen ones. Two questions each time: is a cut callsign ever listed, even for a moment?
+/// Is the whole one listed when, and only when, something received shows that it is whole? The callsign stays valid without its last one or two letters. Exit code 1 if one answer is wrong.
+/// `--base`: other noise, and the signal is lost at other instants. `--weak`: weak and fading signals instead, how many right and wrong callsigns the list would take.
+func holesBench() {
+    let only = opt("--only"), talk = args.contains("-v"); var wrong = 0
+    func want(_ m: String) -> Bool { only == nil || m.contains(only!) }
+    let modes = ["MFSK16", "MFSK32", "THOR 16", "DominoEX 16", "MT63-1000S", "MT63-1000L", "PSK125R", "PSK250R", "Olivia 8/250", "Olivia 16/500", "Contestia 8/500"].filter(want)
+    if args.contains("--weak") { weakList(modes, talk); return }
+    if want("text") { wrong += textHoles(talk) }
+    if want("PACTOR-1") { wrong += pactorHoles(talk) }
+    if want("PACTOR-3") { wrong += pactor3Holes(talk) }
+    if !modes.isEmpty { wrong += idleHoles(modes, talk) }
+    print(wrong == 0 ? "holes: all as they must be" : "holes: \(wrong) WRONG"); if wrong > 0 { exit(1) }
+}
+private let C = "OH1TST", turn = opt("--base").flatMap(Int.init) ?? 0
+private func names(_ t: String, _ ended: Bool = false, _ twice: Bool = false) -> Set<String> { Set(Streamed.heard(t, ended: ended, twice: twice).map(\.call)) }
+
+// MARK: the text alone
+/// Must the callsign be listed? Written apart from the code it judges: the forms in which "DE" and a whole callsign, followed by something, may be read.
+private let forms: [String] = {
+    var o = ["DE \(C) ", "DE· \(C) ", "DE·\(C) \(C) "]; let c = Array(C)
+    for i in c.indices { o.append("DE " + String(c[..<i]) + "·" + String(c[(i + 1)...]) + " \(C) ") }
+    for i in 0...c.count { o.append("DE " + String(c[..<i]) + "·" + String(c[i...]) + " \(C) ") }
+    return o
+}()
+private func must(_ t: String) -> Bool {
+    forms.contains { f in var from = t.startIndex
+        while let r = t.range(of: f, range: from..<t.endIndex) { if r.lowerBound == t.startIndex || !(t[t.index(before: r.lowerBound)].isLetter || t[t.index(before: r.lowerBound)].isNumber), !t[r.upperBound...].hasPrefix("…") { return true }; from = t.index(after: r.lowerBound) }
+        return false }
+}
+private func textHoles(_ talk: Bool) -> Int {
+    var bad = 0, n = 0, listed = 0
+    func say(_ s: String) { bad += 1; print("  text: " + s) }
+    // the cases decided by the pm on ticket #5
+    for (t, yes) in [("DE· X X PSE", true), ("DE· X PSE", true), ("DE ·X X PSE", true), ("DE·X X PSE", true), ("DE OH·TST X PSE", true), ("DE … X PSE", false), ("DE … X X PSE", false), ("DE OH1T … X PSE", false), ("DE OH1T … X X PSE", false),
+                     ("D· X X PSE", false), ("DE ·X PSE", false), ("DE·X PSE", false), ("DE OH·TST PSE", false), ("DE IK·TST X PSE", false), ("DE·· X X PSE", false), ("DE· ·X X PSE", false), ("DE OH·T·T X PSE", false), ("DE X", false), ("DE X\n", true), ("DE X  … ", true), ("DE X … ", false), ("DE X […]\n", false), ("DE X\n[…]\n", true)] {
+        n += 1; let s = "CQ " + t.replacingOccurrences(of: "X", with: C), g = names(s); if g != (yes ? [C] : []) { say("“\(s)” gives \(g.sorted()), must \(yes ? "" : "not ")be listed") }
+    }
+    for s in ["CQ DE \(C) \(C) PSE K", "CQ DE \(C) PSE K", "CQ CQ DE \(C) K THE QUICK BROWN DE \(C) \(C) K", "IK0TST DE \(C) \(C) K "] {
+        let c = Array(s)
+        for (mark, sizes) in [("·", [0, 1]), ("··", [2]), (" … ", [0, 1, 2, 3, 4, 5, 6, 9])] { for size in sizes { for at in 0...(c.count - size) {
+            let got = String(c[..<at]) + mark + String(c[(at + size)...]), g = Array(got), m = Array(mark); n += 1
+            // it grows a character at a time, with the mark in one piece as the readers write it
+            var seen = Set<String>(); for k in 1...g.count where k <= at || k >= at + m.count { let now = names(String(g[..<k])); seen.formUnion(now); if now != names(String(g[..<k]) + "") { say("not steady") } }
+            let yes = must(got), last = names(got); if yes { listed += 1 }
+            if !seen.isSubset(of: [C]) { say("CUT in “\(got)”: \(seen.sorted())") }
+            if yes != last.contains(C) { say("“\(got)” \(yes ? "LOST" : "listed, and must not be")") }
+            if names(got, false, true) != [] , !last.contains(C) { say("“\(got)” listed because it is there twice") }
+        } } }
+    }
+    // the end was heard: the last word is whole; not if a hole touches it
+    for (t, yes) in [("CQ DE \(C)", true), ("CQ DE \(C) … ", true), ("CQ DE \(C)·", true), ("CQ DE ·\(C)", false), ("CQ DE … \(C)", false)] { n += 1; if names(t, true) != (yes ? [C] : []) { say("“\(t)” at the end: must \(yes ? "" : "not ")be listed") } }
+    print("text: \(n) cases, \(listed) to be listed, \(bad) wrong"); return bad
+}
+
+// MARK: signals
+/// Every callsign that the list would take, by both ways: the reader of the mode and the recogniser. Asked at every step, as the app does.
+private func listed(_ x: [Float]) -> (calls: Set<String>, text: String) {
+    let d = ModeDetector(sampleRate: fs); var seen = Set<String>(), texts: [Int: String] = [:]
+    d.onRead = { r in texts[r.id] = r.text; if r.checked, let c = r.from { seen.insert(c); seen.formUnion(names(r.text, r.ended, r.twice)) } }
+    for k in stride(from: 0, to: x.count, by: 20_000) { d.process(Array(x[k..<min(x.count, k + 20_000)])); for s in d.signals where s.hit.certainty > .described { if let c = s.qso.from { seen.insert(c) } } }
+    return (seen, texts.sorted { $0.key < $1.key }.map(\.value).joined(separator: " | "))
+}
+/// The reader alone, opened as the detector does: a hundred times quicker than the whole recognition.
+private func followed(_ m: String, _ width: Double, _ x: [Float]) -> (calls: Set<String>, text: String) {
+    var seen = Set<String>(), texts: [Int: String] = [:], live: LiveText?, from = 0, id = 0
+    for k in stride(from: 20_000, through: x.count, by: 20_000) {
+        var r: Reading?
+        if let l = live { r = l.push(Array(x[(k - 20_000)..<k])) }
+        else if k - from >= 60_000 {
+            let h = Hit(mode: m, lo: 1500 - width / 2, hi: 1500 + width / 2, certainty: .verified, score: 1), a = Array(x[max(from, k - 480_000)..<k]); id += 1
+            live = ToneReader.plan(m) != nil ? ToneReader.open(h, id: id, audio: a, now: k) : Multi.handles(m) || m.hasPrefix("MT63") ? Multi.reader(h, id: id, audio: a, now: k) : OliviaReader(h, id: id, audio: a, now: k); r = live?.push([])
+        }
+        if let r { texts[r.id] = r.text; if r.checked, let c = r.from { seen.insert(c); seen.formUnion(names(r.text, r.ended, r.twice)) } }
+        if live?.over == true { live = nil; from = k }
+    }
+    return (seen, texts.sorted { $0.key < $1.key }.map(\.value).joined(separator: " | "))
+}
+private func noisy(_ x: [Float], after: Double, _ seed: UInt64) -> [Float] {
+    var r = RNG(s: seed + UInt64(turn) * 100), y = [Float](repeating: 0, count: 8000) + x + [Float](repeating: 0, count: Int(after * fs))
+    let p = x.filter { $0 != 0 }, g = 0.2 / max(1e-9, (p.reduce(0) { $0 + $1 * $1 } / Float(max(1, p.count))).squareRoot()); for i in y.indices { y[i] = g * y[i] + 0.01 * Float(r.g()) }
+    return y
+}
+private struct Trial { let name: String, x: [Float], yes: Bool?, apart: Bool }
+/// `yes`: must it be listed at the end (nil: either); `apart`: a cut caused by a lost PACTOR packet without a mark, ticket #6.
+private func judge(_ title: String, _ all: [Trial], _ talk: Bool, _ hear: @escaping ([Float]) -> (calls: Set<String>, text: String)) -> Int {
+    var bad = 0, apart = 0; let l = NSLock()
+    DispatchQueue.concurrentPerform(iterations: all.count) { i in
+        let t = all[i], g = hear(t.x), cut = !g.calls.isSubset(of: [C]), lost = t.yes == true && !g.calls.contains(C), extra = t.yes == false && g.calls.contains(C)
+        l.lock(); defer { l.unlock() }
+        if talk || cut || lost || extra { print("  \(title) \(t.name): \(cut ? t.apart ? "cut, ticket #6 " : "CUT " : "")\(lost ? "LOST " : "")\(extra ? "listed, and must not be " : "")\(g.calls.sorted()) “\(g.text.replacingOccurrences(of: "\n", with: "¶"))”") }
+        if cut, t.apart { apart += 1 } else if cut || lost || extra { bad += 1 }
+    }
+    print("\(title): \(all.count) signals, \(bad) wrong\(apart > 0 ? ", \(apart) cut by lost packets with no mark (ticket #6)" : "")"); return bad
+}
+/// One packet for each piece; nil, a lost one. "\u{4}" as a piece: the end of the link.
+private func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false) -> [Float] {
+    var b: [(Bool?, Double)] = [], inv = false
+    for (i, s) in p.enumerated() { for _ in 0..<(fec ? 2 : 1) {
+        if let s {
+            var d = pactorPacket(Array(s.utf8)[...], 8, i + 1, huff: huff).d
+            if s == "\u{4}" { d = Array(C.utf8.reversed()) + [15, 15, UInt8(0x80 | (i + 1) & 3)]; let c = Fsk.crc(d[...]); d += [UInt8(c & 255), UInt8(c >> 8)] }
+            b += pactorBits([0x55] + d, 10, inv)
+        } else { b.append((nil, 960)) }
+        if !fec { b.append((nil, 290)) }; inv.toggle()
+    } }
+    return fskWave(b, fc: 1500, shift: 200)
+}
+private func pactorHoles(_ talk: Bool) -> Int {
+    var all: [Trial] = []
+    for huff in [false, true] { for k in 3...6 {
+        let a = String(C.prefix(k)), z = String(C.dropFirst(k)) + " ", kind = huff ? "Huffman" : "ASCII"
+        func add(_ n: String, _ p: [String?], _ yes: Bool?, apart: Bool = false, fec: Bool = false) { all.append(Trial(name: "\(kind), \(n), \(k) letters", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE "] + p, huff: huff, fec: fec), after: 8, 3), yes: yes, apart: apart)) }
+        let rest: [String?] = [z, C + " ", "PSE K"]
+        for idle in [0, 1, 4, 24] { for gone in idle > 1 ? [0, 6] : [0, 1, 2, 3, 4, 5, 6, 8, 10] { add("idle \(idle) packets then \(gone) lost", [a] + [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, idle == 0 && gone == 3 ? nil : true) } }      // the fourth packet after has the same number and is taken for a repetition: ticket #6
+        if k < 6 { add("then nothing", [a, "", ""], false); add("a packet with letters lost", [a, nil, " PSE K"], nil, apart: true) }
+        add("broadcast", [a] + rest, true, fec: true)
+        for gone in 1...3 where k < 6 { add("\(gone) lost, then the end of the link", [a] + [String?](repeating: nil, count: gone) + ["\u{4}", "\u{4}"], nil) }
+    }
+        all.append(Trial(name: "the end of the link right after", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "\u{4}", "\u{4}"], huff: huff), after: 8, 3), yes: true, apart: false))
+        all.append(Trial(name: "idle, then nothing", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "", ""], huff: huff), after: 70, 3), yes: false, apart: false))
+        all.append(Trial(name: "new line", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C + "\r", "", ""], huff: huff), after: 8, 3), yes: true, apart: false))
+    }
+    return judge("PACTOR-1", all, talk) { x in
+        let d = ArqReaders(); var seen = Set<String>(), text = ""
+        for i in stride(from: 0, to: x.count, by: 4000) { let e = min(x.count, i + 4000); for g in d.push(Array(x[i..<e]), now: Double(e) / fs).reads where g.to == nil || !g.text.isEmpty { text = g.text; if let c = g.from { seen.insert(c); seen.formUnion(names(g.text, g.ended)) } } }
+        return (seen, text)
+    }
+}
+private func pactor3Holes(_ talk: Bool) -> Int {
+    var all: [Trial] = []
+    // a packet of level 1 carries five characters
+    func five(_ s: String?) -> [String?] { guard let s, s.count > 5 else { return [s] }; return [String(s.prefix(5)), String(s.dropFirst(5))] }
+    for k in 3...6 {
+        let a = String(C.prefix(k)), z = String(C.dropFirst(k)) + " "
+        func add(_ n: String, _ p: [String?], _ yes: Bool?, apart: Bool = false, turns: Set<Int> = []) { all.append(Trial(name: "\(n), \(k) letters", x: noisy(GenPactor3.make("", level: 0, long: false, pieces: (["CQ", " DE ", a] + p).flatMap(five), turns: turns).x, after: 8, 5), yes: yes, apart: apart)) }
+        let rest: [String?] = [z, C, " PSE ", "K"]
+        for idle in [0, 1, 4, 24] { for gone in idle == 1 ? [0, 1, 2, 3, 4, 5, 6, 8, 10] : [0, 6] { add("idle \(idle) packets then \(gone) lost", [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, true) } }
+        if k < 6 { add("a packet with letters lost", [nil, " PSE ", "K"], nil, apart: true) }
+        else { add("idle, then nothing", ["", ""], false); add("new line", ["\r", ""], true); add("the other station takes over", ["RR ", "K"], true, turns: [4]) }
+    }
+    return judge("PACTOR-3", all, talk) { x in
+        let d = Pactor3Reader(); var seen = Set<String>(), text = ""
+        for i in stride(from: 0, to: x.count, by: 20000) { let e = min(x.count, i + 20000); for g in d.push(Array(x[i..<e]), now: Double(e) / fs).reads { text = g.text; if let c = g.from { seen.insert(c); seen.formUnion(names(g.text, g.ended)) } } }
+        return (seen, text)
+    }
+}
+private func wave(_ m: String, _ t: String) -> [Float] {
+    var r = RNG(s: 7)
+    if m.hasPrefix("MT63") { return mt63(1000, long: m.hasSuffix("L"), 1500, t) }
+    if m.hasPrefix("PSK") { return pskR(m, 1500, t) }
+    if m.hasPrefix("Olivia") || m.hasPrefix("Contestia") { let p = m.split(separator: " ")[1].split(separator: "/").map { Int($0)! }; return olivia(1500, p[0], Double(p[1]), 0, contestia: m.hasPrefix("C"), &r, text: t) }
+    return ChatTx.wave(m, ChatTx.make(m, m.hasPrefix("Domino") ? t.replacingOccurrences(of: "\0", with: "\u{100}") : t), center: 1500)
+}
+/// The modes with their own reader: whoever types stops inside the callsign and the program sends idle; then the rest arrives, or the signal is lost for a while, or for good.
+private func idleHoles(_ modes: [String], _ talk: Bool) -> Int {
+    var bad = 0, whole: [Trial] = []
+    for m in modes {
+        let head = "CQ CQ CQ THE QUICK BROWN FOX DE ", one = Double(wave(m, head + String(repeating: "\0", count: 100)).count - wave(m, head).count) / 100 / fs; var all: [Trial] = []
+        for secs in [1.0, 5, 30, 90] { for k in 3...6 where secs < 90 || k == 4 {
+            let idle = String(repeating: "\0", count: max(1, Int((secs / one).rounded(.up)))), a = head + C.prefix(k) + idle, tail = String(C.dropFirst(k)) + " \(C) \(C) PSE K THE QUICK BROWN FOX "
+            let full = wave(m, a + tail), cut = min(full.count, wave(m, head + C.prefix(k)).count + Int((secs + 0.13 * Double(turn)) * fs)), name = "\(k) letters, idle \(Int(secs)) s"
+            all.append(Trial(name: name, x: noisy(full, after: 15, 5), yes: !m.hasPrefix("Domino"), apart: false))      // DominoEX has no error check: it never gives callsigns
+            for lost in secs < 90 ? [3.0, 12] : [12] { var x = full; for i in max(0, cut - Int(fs * min(secs, 2)))..<min(x.count, cut + Int(lost * fs)) { x[i] = 0 }; all.append(Trial(name: name + ", \(Int(lost)) s lost", x: noisy(x, after: 15, 5), yes: nil, apart: false)) }
+            all.append(Trial(name: name + ", then nothing", x: noisy(Array(full[..<cut]), after: 45, 5), yes: nil, apart: false))
+        } }
+        let heard = m.hasPrefix("THOR") || m.hasPrefix("Domino") ? "DominoEX / THOR " + m.split(separator: " ")[1] : m, name = m.split(separator: " ").last!, size = Double(name.split(separator: "/").last!) ?? 0, width = m.hasPrefix("MT63") ? 1000 : m.hasPrefix("PSK") ? 200 : ToneReader.plan(heard).map { Double($0.tones) * $0.spacing } ?? size
+        bad += judge(m, all, talk) { followed(heard, width, $0) }
+        // by the whole recognition, which has texts of its own: the two faults of ticket #4
+        whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes, apart: false) }
+    }
+    bad += judge("recogniser", whole, talk) { listed($0) }
+    return bad
+}
+private func weakList(_ modes: [String], _ talk: Bool) {
+    let dbs: [String: [Double]] = ["MFSK": [-6, -9, -11], "THOR": [-6, -8, -10], "Domi": [-3, -6, -8], "MT63": [0, -4, -6], "PSK1": [0, -4, -6], "PSK2": [3, -1, -3], "Oliv": [-8, -11, -13], "Cont": [-6, -8, -10]], n = opt("--tries").flatMap(Int.init) ?? 2, l = NSLock()
+    let all = modes.flatMap { m in (0..<6 * n).map { (m, $0) } }; var right: [String: Int] = [:], bad = right, missed = right
+    DispatchQueue.concurrentPerform(iterations: all.count) { i in
+        let (m, q) = all[i]; var r = RNG(s: UInt64(q * 31 + 9 + turn * 1000))
+        let s = wave(m, String(repeating: "X", count: q % 3) + " CQ CQ DE \(C) \(C) \(C) PSE K THE QUICK BROWN FOX JUMPS OVER DE \(C) \(C) K "), x = channel(s, pre: 2 + r.u(), total: Double(s.count) / fs + 15, Chan(snr: dbs[String(m.prefix(4))]![q % 3], fade: q % 6 > 2, filter: nil), &r), g = listed(x)
+        l.lock(); defer { l.unlock() }
+        if g.calls.contains(C) { right[m, default: 0] += 1 } else if g.text.uppercased().contains("DE \(C) ") { missed[m, default: 0] += 1 }
+        bad[m, default: 0] += g.calls.subtracting([C]).count
+        if talk { print(m, q, g.calls.sorted(), g.text.replacingOccurrences(of: "\n", with: "¶")) }
+    }
+    for m in modes { print("\(m): of \(6 * n) signals \(right[m] ?? 0) with the callsign listed, \(missed[m] ?? 0) with it in the text only, \(bad[m] ?? 0) wrong callsigns") }
+    print("all: \(right.values.reduce(0, +)) right, \(missed.values.reduce(0, +)) in the text only, \(bad.values.reduce(0, +)) wrong")
+}

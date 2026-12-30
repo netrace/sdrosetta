@@ -66,7 +66,7 @@ public struct Qso: Equatable, Sendable {
     }
 
     /// Joins two text windows that overlap in time, hooking them at the longest common stretch.
-    static func stitch(_ old: String, _ new: String) -> String {
+    static func stitch(_ old: String, _ new: String, hole: Bool = false) -> String {
         if old.isEmpty { return new }; if new.isEmpty { return old }
         let a = Array(old), n = Array(new), from = max(0, a.count - n.count - 25), t = Array(a[from...])
         var row = [Int](repeating: 0, count: n.count + 1), best = (len: 0, t: 0, n: 0)
@@ -81,7 +81,7 @@ public struct Qso: Equatable, Sendable {
         }
         let out: [Character]
         if best.len >= min(5, max(3, n.filter { !$0.isWhitespace }.count / 2)) {     // slow CW gives few letters per window, with cut edges
-            out = Array(a[..<(from + best.t)]) + n[best.n...] } else { out = a + [" "] + n }
+            out = Array(a[..<(from + best.t)]) + n[best.n...] } else { out = a + (hole ? " … " : " ") + n }
         return String(out.suffix(1200))
     }
 }

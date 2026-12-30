@@ -256,7 +256,7 @@ final class MilMessage {
         bad = noise > (plan.rate == 75 ? 0.93 : 0.85) ? bad + 1 : 0
         if ended || bad > 2 { finish() } else if bits.count != had { read() }
     }
-    private func add(_ v: (bits: [UInt8], fit: Float)) {
+    private func add(_ v: (bits: [UInt8], fit: Float, blank: [Bool])) {
         guard !v.bits.isEmpty else { return }
         blocks += 1; if v.fit > 0.92 { good += 1 }
         bits += v.bits

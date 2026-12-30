@@ -21,10 +21,12 @@ public struct Signal: Identifiable, Sendable {
     /// Text that is not amateur traffic: it is shown as it is and never goes through `Qso`, not even later, or its callsigns would end up in the list.
     mutating func show(_ t: String) { log = t; plain = true; qso = Qso(); whole = "" }
     mutating func replace(_ t: String) { if t != log { log = t; grown = last }; parse() }
-    mutating func read(_ t: String) { if !t.isEmpty { let n = Qso.stitch(log, t); if n != log { log = n; grown = last } }; parse() }
+    mutating func read(_ t: String) { if !t.isEmpty { let n = Qso.stitch(log, t, hole: Streamed.reports(hit.mode)); if n != log { log = n; grown = last } }; parse() }
     /// Who transmits is taken from whole words only. The last word is whole when something follows it, or when the signal goes on without letters for longer than a window.
     private mutating func parse() {
         guard !log.isEmpty, !plain else { return }
+        // a mode with its own reader: idle says nothing, and between two windows with nothing in common there is a hole
+        if Streamed.reports(hit.mode) { qso = Qso.parse(String(log.suffix(260))); whole = String(log.suffix(260)); qso.from = Streamed.sender(whole); return }
         let w = last - grown > ModeDetector.window ? log : Streamed.closed(log)
         qso = Qso.parse(String(log.suffix(260))); if w != log { qso.from = Qso.parse(String(w.suffix(260))).from }
         whole = w

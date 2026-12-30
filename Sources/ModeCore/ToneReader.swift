@@ -157,7 +157,7 @@ final class ToneReader: LiveText {
         if best.3 == 1 { skip = 1 }
         return true
     }
-    private var rest = Rest(), skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
+    private var ended = false, hole = false, skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
     /// DominoEX: from which tone the band begins. Until the outermost tones have been heard it can change.
     private func edge() -> Int {
         let miss = (0...2 * Self.g).map { s in rows[0..<solid].reduce(Float(0)) { $0 + $1.max()! - $1[s..<s + 18].max()! } }, now = path?.shift ?? Self.g, b = miss.indices.min { miss[$0] < miss[$1] }!
@@ -178,11 +178,11 @@ final class ToneReader: LiveText {
         if locked ? now - heard > 40 * FS : now - max(lost, floorAt) > 6 * FS { over = true }
         if over { words.pause() }
         sent = words.text
-        let still = rest.push(sent.count, idle: words.idle, over: over, now: now / FS)
-        guard sent != before || over || still, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let fit = fits / Float(max(1, count))
-        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, ended: rest.ended, twice: !fec || fit < 0.93), to: nil, grid: nil)
-        r.checked = fec && fit > 0.9; r.done = over; r.ended = rest.ended; r.twice = !fec || fit < 0.93
+        let shut = words.ended
+        guard sent != before || over || shut != ended, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let fit = fits / Float(max(1, count)); ended = shut
+        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, ended: ended, twice: !fec || fit < 0.93), to: nil, grid: nil)
+        r.checked = fec && fit > 0.9; r.done = over; r.ended = ended; r.twice = !fec || fit < 0.93
         return r
     }
     private func read(end: Bool) {
@@ -195,7 +195,8 @@ final class ToneReader: LiveText {
                 let span = (bps - 1) * depth, v = conv.push(c, end: end); guard !v.bits.isEmpty else { return }
                 fits += v.fit; count += 1
                 let sure: Float = v.fit > 0.97 ? 1.5 : v.fit < 0.86 ? -1 : 0
-                Self.letters(v.bits, &reg) { c, i in if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
+                var from = 0; Self.letters(v.bits, &reg) { got, i in let c = hole || v.blank[from...i].contains(true) ? -1 : got; hole = false; from = i + 1; if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
+                if from < v.blank.count, v.blank[from...].contains(true) { hole = true }
                 made += v.bits.count
             }
             if let p = picture { floorAt = p; lost = p; locked = false }

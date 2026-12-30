@@ -148,7 +148,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
     }
 
     /// An Olivia or Contestia character: place of the strongest Walsh coefficient and share of energy it collects.
-    static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float) {
+    static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float, clear: Bool) {
         let L = cont ? 32 : 64, shift = cont ? 5 : 13, key: UInt64 = cont ? 0xEDB88320 : 0xE257E6D0291574EC
         var v = [Float](repeating: 0, count: L)
         for t in 0..<L { let s = bit(t); v[t] = (key >> UInt64((fb * shift + t) & (L - 1))) & 1 == 1 ? -s : s }
@@ -156,7 +156,9 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         var m: Float = 0, k = 0, e: Float = 1e-20
         for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
         // in Olivia's transform each one bit of the index inverts the sign (confirmed on a real signal: "SP6SG de M1VPN SK")
-        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e)
+        // if half of the block was lost two sequences match equally well: the letter is not known
+        var next: Float = 0; for i in 0..<L where i != k { next = max(next, abs(v[i])) }
+        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e, next * next < 0.55 * m * m)
     }
     static func letter(_ c: Int, _ cont: Bool) -> String {
         if cont { return c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }
@@ -188,7 +190,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                     while at + L <= sym.count {
                         for fb in 0..<bps {
                             let c = char(fb, cont) { soft[at + $0][(fb + $0) % bps] }
-                            tot += Double(c.q); cnt += 1; text += c.q > (cont ? 0.25 : 0.18) ? letter(c.code, cont) : ""
+                            tot += Double(c.q); cnt += 1; text += c.q > (cont ? 0.25 : 0.18) && c.clear ? letter(c.code, cont) : "·"
                         }
                         at += L
                     }
