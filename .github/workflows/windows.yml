@@ -93,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["scene.wav", "--codes", "--voices", "--frequencies", "--ftsens", "--seeds 1 --base 900", "--traps --seeds 1 --base 40"]
+        what: ["scene.wav", "--codes", "--voices", "--frequencies", "--ftsens", "--seeds 1 --base 900 --part 1/6", "--seeds 1 --base 900 --part 2/6", "--seeds 1 --base 900 --part 3/6", "--seeds 1 --base 900 --part 4/6", "--seeds 1 --base 900 --part 5/6", "--seeds 1 --base 900 --part 6/6", "--traps --seeds 1 --base 40 --part 1/2", "--traps --seeds 1 --base 40 --part 2/2"]
     steps:
       - uses: actions/download-artifact@v4
         with: { path: all }

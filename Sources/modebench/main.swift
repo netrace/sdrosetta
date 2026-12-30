@@ -354,6 +354,10 @@ if let s = opt("--snr") { conds = s.split(separator: ",").map { ("\($0) dB", Cha
 if args.contains("--traps") { cases = [] }
 if !args.contains("--traps") && !args.contains("--all") { traps = [] }
 if let o = only { cases = cases.filter { $0.name.contains(o) }; traps = traps.filter { $0.name.contains(o) } }
+// --part 2/6: one case in six, for several computers sharing the work
+if let p = opt("--part")?.split(separator: "/").compactMap({ Int($0) }), p.count == 2, p[1] > 0 {
+    cases = cases.enumerated().filter { $0.offset % p[1] == p[0] - 1 }.map(\.element); traps = traps.enumerated().filter { $0.offset % p[1] == p[0] - 1 }.map(\.element)
+}
 
 func hash(_ s: String) -> UInt64 { s.utf8.reduce(14695981039346656037) { ($0 ^ UInt64($1)) &* 1099511628211 } }
 let lock = NSLock()
