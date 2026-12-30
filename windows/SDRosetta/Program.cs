@@ -24,6 +24,7 @@ static class Program
     public static void Told(Exception e)
     {
         if (Option("--photos") is { } f) { Directory.CreateDirectory(f); File.WriteAllText(Path.Combine(f, "error.txt"), e.ToString()); Environment.Exit(2); }
+        if (Trial) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "SDRosetta-error.txt"), e.ToString()); Environment.Exit(2); }
         MessageBox(0, e.Message, "SDRosetta", 0x10);
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")] static extern int MessageBox(nint owner, string text, string title, uint kind);

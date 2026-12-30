@@ -150,11 +150,13 @@ sealed class Rows<T> where T : class
         View.ContainerContentChanging += (_, a) =>
         {
             if (a.InRecycleQueue || a.ItemContainer.ContentTemplateRoot is not Grid g) return; if (g.Children.Count == 0) g.Children.Add(make());
-            fill((FrameworkElement)g.Children[0], (T)a.Item); dress?.Invoke(a.ItemContainer, (T)a.Item); a.Handled = true;
+            fill((FrameworkElement)g.Children[0], (T)a.Item); dress?.Invoke(a.ItemContainer, (T)a.Item); AutomationProperties.SetName(a.ItemContainer, string.Join(", ", Words(g).Where(s => s.Length > 0 && (s[0] < '\uE000' || s[0] > '\uF8FF')))); a.Handled = true;
         };
         View.SelectionChanged += (_, _) => { if (!changing && View.SelectedItem is T t) Chosen?.Invoke(t); };
         View.DoubleTapped += (_, _) => { if (View.SelectedItem is T t) Opened?.Invoke(t); };
     }
+    /// What a screen reader says of a row: the words in it, without the drawings.
+    static IEnumerable<string> Words(UIElement e) => e.Visibility != Visibility.Visible ? [] : e switch { TextBlock t => [t.Text], Panel p => p.Children.SelectMany(Words), _ => [] };
     public T? Selected => View.SelectedItem as T;
     public IEnumerable<T> Items => all.OfType<T>();
     public int Count => all.Count;

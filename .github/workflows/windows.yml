@@ -132,6 +132,9 @@ jobs:
             if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
           }
           if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 28 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+      - name: Use the window with mouse and keyboard
+        shell: powershell
+        run: windows\use.ps1 app\SDRosetta.exe "$PWD\all\bench\scene.wav" "$PWD\photos\used"; exit $LASTEXITCODE
       # a voice made by Windows itself, read by the real Whisper: model downloaded once and kept
       - uses: actions/cache@v4
         with: { path: models, key: whisper-small-q5_1 }
