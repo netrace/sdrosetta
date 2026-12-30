@@ -66,7 +66,8 @@ func faults() -> [String] {
         guard let c = t.qso.from else { continue }
         seen += 1
         let l = m.book.list.filter { $0.call == c && ($0.submode ?? $0.mode).uppercased() == t.mode.uppercased() && StationBook.band($0.kHz) == StationBook.band(t.kHz) }
-        let n = t.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
+        // the same station may have more than one text: the one that repeats it most counts
+        let n = m.texts.list.filter { $0.mode == t.mode && $0.qso.from == c }.map { $0.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count }.max() ?? 0
         if l.count != 1 { bad.append("\(t.mode) \(num(t.hz)) Hz: From is in the list \(l.count) times") }
         else if l[0].sure != (n > 1) { bad.append("\(t.mode) \(num(t.hz)) Hz: read \(n) times, but sure is \(l[0].sure)") }
     }
