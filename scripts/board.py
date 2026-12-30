@@ -1,6 +1,6 @@
 """The team's board: tickets are public issues of the project with the label `team`, their column is a label, and the issue "The team's board" is the kanban.
 
-  board.py new WHO bug|feature AREA P1|P2|P3 "TITLE" FILE     opens a ticket (FILE: what was done, seen, expected)
+  board.py new WHO bug|feature|idea AREA P1|P2|P3 "TITLE" FILE     opens a ticket (FILE: what was done, seen, expected)
   board.py list [COLUMN] | show N | mine WHO                  reads
   board.py say N WHO FILE                                     writes a comment, signed by the role
   board.py move N COLUMN | set N AREA P?                      moves or sorts it
@@ -18,8 +18,8 @@ import datetime, glob, json, os, re, shutil, subprocess, sys, time
 R, ME, CODE = "netrace/sdrosetta", "netrace", os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # a worktree has its own copy of this file: the main folder is where the shared .git lives
 CODE = os.path.dirname(subprocess.run(["git", "-C", CODE, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True).stdout.strip())
-COLUMNS = ["new", "ready", "doing", "review", "testing", "done", "parked", "owner"]
-NAMES = {"new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "done": "Done", "parked": "Parked", "owner": "Waiting for IU2VTP"}
+COLUMNS = ["idea", "new", "ready", "doing", "review", "testing", "done", "parked", "owner"]
+NAMES = {"idea": "Ideas", "new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "done": "Done", "parked": "Parked", "owner": "Waiting for IU2VTP"}
 AREAS = ["dsp", "vhf", "core", "mac", "windows", "bench", "docs"]
 HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Armando", "Germano")}
 LOCK = os.path.join(CODE, ".build", "team.lock")
@@ -76,7 +76,7 @@ def draw():
     t = tickets() + tickets("closed", 40); out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; what is published is decided by IU2VTP.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
         l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
-        if not l and c in ("parked", "owner"): continue
+        if not l and c in ("idea", "parked", "owner"): continue
         out += [f"## {NAMES[c]} ({len(l)})", ""] + ([f"- {'**P1** ' if 'P1' in tags(x) else ''}#{x['number']} {x['title']} · {', '.join(y for y in tags(x) if y not in COLUMNS + ["team", "P1"])}" for x in l[:15]] or ["–"]) + [""]
     body = clean("\n".join(out)); there = json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "board", "--json", "number,body"))
     if not there: url = gh("issue", "create", "-R", R, "--title", "The team's board", "--label", "board", "--body-file", "-", input=body); gh("issue", "pin", url, "-R", R)
@@ -86,8 +86,8 @@ def main(a):
     if not a: sys.exit(__doc__)
     c, a = a[0], a[1:]; changed = True
     if c == "new":
-        who, kind, area, prio, title, f = a; pick(kind, ["bug", "feature"], "kind"); kind = {"feature": "enhancement"}.get(kind, kind); pick(area, AREAS, "area"); pick(prio, ["P1", "P2", "P3"], "priority")
-        print(gh("issue", "create", "-R", R, "--title", clean(title), "--body-file", "-", "--label", f"team,new,{kind},{area},{prio},from {who}", input=clean(f"_{HELLO.get(who, 'Opened by the AI team that works on SDRosetta.')}_\n\n{open(f, encoding='utf-8').read()}")))
+        who, kind, area, prio, title, f = a; pick(kind, ["bug", "feature", "idea"], "kind"); first = "idea" if kind == "idea" else "new"; kind = {"feature": "enhancement", "idea": "enhancement"}.get(kind, kind); pick(area, AREAS, "area"); pick(prio, ["P1", "P2", "P3"], "priority")
+        print(gh("issue", "create", "-R", R, "--title", clean(title), "--body-file", "-", "--label", f"team,{first},{kind},{area},{prio},from {who}", input=clean(f"_{HELLO.get(who, f'Opened by the AI team that works on SDRosetta ({who}).')}_\n\n{open(f, encoding='utf-8').read()}")))
     elif c == "list": changed = False; [print(line(t)) for t in tickets() if not a or column(t) == a[0]]
     elif c == "mine": changed = False; [print(line(t)) for t in tickets("all") if f"from {a[0]}" in tags(t)]
     elif c == "show":
@@ -107,9 +107,9 @@ def main(a):
     elif c == "verdict":
         n, k, yes, f = number(a[0]), pick(a[1], ["review", "test"], "verdict"), pick(a[2], ["yes", "no"], "answer"), a[3]
         say(n, f"verdict {k}", f"{yes} {git('rev-parse', branch(n))}\n\n{open(f, encoding='utf-8').read()}"); move(n, "doing" if yes == "no" else "testing")
+        if yes == "no" and sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in ticket(n)["comments"]) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
     elif c == "merge": changed = False; merge(number(a[0]))
     elif c == "drop": changed = False; drop(number(a[0]))
-        if yes == "no" and sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in ticket(n)["comments"]) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
     elif c == "coe":
         changed = False; d = os.path.join(CODE, ".claude", "coe"); k = 1 + max([int(os.path.basename(f)[:3]) for f in glob.glob(d + "/[0-9][0-9][0-9]-*.md")] or [0])
         p = os.path.join(d, f"{k:03}-{re.sub('[^a-z0-9]+', '-', a[0].lower()).strip('-')[:50]}.md"); s = open(d + "/TEMPLATE.md", encoding="utf-8").read().replace("{N}", f"{k:03}").replace("{TITLE}", clean(a[0])).replace("{DATE}", datetime.date.today().isoformat())
