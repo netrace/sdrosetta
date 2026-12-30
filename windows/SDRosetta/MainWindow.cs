@@ -33,10 +33,10 @@ sealed class MainWindow : Window
     readonly Button listen = new() { MinWidth = 96, FontWeight = FontWeights.SemiBold }, receiver = new(), down = new() { Content = "−" }, up = new() { Content = "+" }, record = new();
     readonly ComboBox input = new() { Width = 260 }, mode = new() { Width = 84 }; readonly TextBox frequency = new() { Width = 120, FontFamily = new("Consolas"), FontSize = 16 };
     readonly TextBlock kHz = Plain("kHz"), status = Plain(""), meterText = Plain(""); readonly ToggleButton hear = new() { Content = "🔊" }; readonly Slider volume = new() { Width = 100, Maximum = 1 }; readonly ProgressBar meter = new() { Width = 110, Height = 8, Minimum = -100, Maximum = 0 };
-    readonly TabControl tabs = new(); readonly ListView signals = new(), messages = new(), stations = new(); readonly StackPanel texts = new(); readonly TextBox planes = Mono(); readonly ListBox pictures = new() { Width = 170 }; readonly Image picture = new() { Stretch = Stretch.Uniform };
+    readonly ListBox tabs = new() { BorderThickness = new(0), Background = Brushes.Transparent, Margin = new(0, 0, 0, 4) }; readonly Grid pages = new(); readonly Table signals = new(), messages = new() { SelectionMode = SelectionMode.Extended }, stations = new(); readonly StackPanel texts = new(); readonly TextBox planes = Mono(); readonly ListBox pictures = new() { Width = 170 }; readonly Image picture = new() { Stretch = Stretch.Uniform };
     readonly Dictionary<int, WriteableBitmap> images = []; readonly Dictionary<int, (TextBlock head, TextBox body)> blocks = [];
     readonly Border bandBar = new() { Padding = new(8), Visibility = Visibility.Collapsed }; readonly TextBlock bandWhere = Plain(""), bandState = Plain(""); readonly ComboBox bandMode = new() { Width = 170 }; readonly Button bandGo = new(), bandClose = new() { Content = "✕" }; readonly TextBox bandText = Mono();
-    readonly CheckBox onlyCQ = new(), unknown = new(), clips = new(), report = new(), digital = new(); readonly TextBox call = new() { Width = 140 }, grid = new() { Width = 140 }; readonly ComboBox language = new() { Width = 160 }, look = new() { Width = 160 }; readonly GroupBox book = new();
+    readonly CheckBox onlyCQ = new(), unknown = new(), clips = new(), report = new(), digital = new(); readonly TextBox call = new() { Width = 140 }, grid = new() { Width = 140 }; readonly ComboBox language = new() { Width = 160 }, look = new() { Width = 160 }; readonly TextBlock bookTitle = new() { FontWeight = FontWeights.SemiBold, Margin = new(10, 4, 0, 4) }; readonly Dictionary<string, JsonNode> last = [];      // what was said last, to be shown again in another language
     readonly TextBox voice = Mono(); readonly ComboBox speechUse = new() { Width = 200 }; readonly Button speechGet = new() { HorizontalAlignment = HorizontalAlignment.Left }; readonly TextBlock speechNote = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new(0, 8, 0, 0) };
     Receivers? receivers;
 
@@ -59,7 +59,7 @@ sealed class MainWindow : Window
         speech.Offer(); Devices(); watch.Tick += (_, _) => Devices(); watch.Start();
         if (Program.Option("--language") is { } l) engine.Do("language", l);
         if (Program.Option("--look") is { } k) engine.Do("look", k);
-        if (Program.Option("--file") is { } f) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
+        if (Program.Option("--file") is { } f && Program.Option("--model") == null) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
         if (Program.Option("--photos") is { } p) Loaded += (_, _) => Photos(p);       // not before: only then what follows a wait comes back to this thread
         Closed += (_, _) => { watch.Stop(); sound.Dispose(); engine.Close(); };
     }
@@ -73,14 +73,17 @@ sealed class MainWindow : Window
     // MARK: layout
     static StackPanel Row(params UIElement[] l) { var p = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var e in l) { if (e is FrameworkElement f) { f.Margin = new(0, 0, 8, 0); f.VerticalAlignment = VerticalAlignment.Center; } p.Children.Add(e); } return p; }
     static DockPanel Dock(UIElement top, UIElement rest) { var p = new DockPanel(); DockPanel.SetDock(top, System.Windows.Controls.Dock.Top); p.Children.Add(top); p.Children.Add(rest); return p; }
-    void Column(GridView v, string key, string path, double w, bool bold = false)
+    void Column(Table v, string key, string path, double w, bool bold = false, bool right = false, string? weight = null, string? shade = null) { var c = v.Column(path, w, bold, right, weight, shade); if (key != "") Say(key, s => c.Text = s); }
+    /// A page and its name in the row above; `empty`: what is said while there is nothing to show.
+    void Page(string key, UIElement e, string? empty = null)
     {
-        var t = new FrameworkElementFactory(typeof(TextBlock)); t.SetBinding(TextBlock.TextProperty, new Binding(path)); t.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
-        if (bold) t.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        if (path == "Text") t.SetBinding(TextBlock.FontWeightProperty, new Binding("Weight"));
-        var c = new GridViewColumn { Width = w, CellTemplate = new DataTemplate { VisualTree = t } }; Say(key, s => c.Header = s); v.Columns.Add(c);
+        var name = new TextBlock(); Say(key, s => name.Text = s); var t = new ListBoxItem { Content = name, Name = key, Padding = new(12, 6, 12, 6) }; var g = new Grid { Visibility = Visibility.Collapsed }; g.Children.Add(e); t.Tag = g; pages.Children.Add(g); tabs.Items.Add(t);
+        if (empty == null) return;
+        var a = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center }; var b = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Opacity = 0.7, Margin = new(0, 6, 0, 0) };
+        Say(empty, s => a.Text = s); Say(empty + "Text", s => b.Text = s); var hint = new StackPanel { MaxWidth = 460, Margin = new(20), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false }; hint.Children.Add(a); hint.Children.Add(b); g.Children.Add(hint); hints[key] = hint;
     }
-    TabItem Page(string key, UIElement e) { var t = new TabItem { Content = e, Name = key }; Say(key, s => t.Header = s); tabs.Items.Add(t); return t; }
+    readonly Dictionary<string, UIElement> hints = [];
+    void Hint(string page, bool on) => hints[page].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
 
     UIElement Build()
     {
@@ -91,33 +94,35 @@ sealed class MainWindow : Window
         Say("bandClose", s => bandClose.ToolTip = s); bandText.MaxHeight = 90;
         bandBar.Child = Dock(Row(bandWhere, bandMode, bandGo, bandClose, bandState), bandText);
 
-        var s1 = new GridView(); Column(s1, "mode", "Mode", 150, true); Column(s1, "center", "Hz", 80); Column(s1, "frequency", "KHz", 100); Column(s1, "sureColumn", "Sure", 100); Column(s1, "lastHeard", "Heard", 100); Column(s1, "message", "Note", 420); signals.View = s1;
-        var m1 = new GridView(); Column(m1, "utc", "When", 80); Column(m1, "snr", "Snr", 50); Column(m1, "hz", "Hz", 60); Column(m1, "mode", "Mode", 90); Column(m1, "message", "Text", 560); messages.View = m1; messages.FontFamily = new("Consolas");
+        Column(signals, "mode", "Mode", 140, true); Column(signals, "center", "Hz", 60, right: true); Column(signals, "frequency", "KHz", 80, right: true); Column(signals, "sureColumn", "Sure", 84); Column(signals, "lastHeard", "Heard", 90); Column(signals, "message", "Note", 0);
+        Column(messages, "utc", "When", 76); Column(messages, "snr", "Snr", 40, right: true); Column(messages, "hz", "Hz", 50, right: true); Column(messages, "mode", "Mode", 90); Column(messages, "message", "Text", 0, weight: "Weight"); messages.FontFamily = new("Consolas");
         Say("onlyCQ", s => onlyCQ.Content = s); onlyCQ.Margin = new(8);
         Say("showUnknown", s => unknown.Content = s); unknown.Margin = new(8);
-        Page("signals", Dock(unknown, signals)); Page("messages", Dock(onlyCQ, messages));
-        texts.Margin = new(10); Page("texts", new ScrollViewer { Content = texts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Page("signals", Dock(unknown, signals.Whole)); Page("messages", Dock(onlyCQ, messages.Whole), "noMessages");
+        texts.Margin = new(10); Page("texts", new ScrollViewer { Content = texts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "noTexts");
         var vt = new StackPanel { Margin = new(8) }; vt.Children.Add(speechUse); speechUse.HorizontalAlignment = HorizontalAlignment.Left; vt.Children.Add(speechGet); vt.Children.Add(speechNote); Page("voice", Dock(vt, voice)); speechGet.Click += (_, _) => GetSpeech(); say.Add(SpeechState);
         speechUse.SelectionChanged += (_, _) => { if (!filling && speechUse.SelectedItem is Choice c) engine.Do("speechUse", c.Id); };
         Page("planes", planes);
         var save = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new(8) }; Say("saveImage", s => save.Content = s); save.Click += (_, _) => SavePicture();
-        var im = new DockPanel(); DockPanel.SetDock(pictures, System.Windows.Controls.Dock.Left); im.Children.Add(pictures); im.Children.Add(Dock(save, picture)); Page("images", im);
+        var im = new DockPanel(); DockPanel.SetDock(pictures, System.Windows.Controls.Dock.Left); im.Children.Add(pictures); im.Children.Add(Dock(save, picture)); Page("images", im, "noImages");
         Page("known", Known()); Page("tabRig", Rig()); Page("setup", Setup());
+        var across = new FrameworkElementFactory(typeof(WrapPanel)); tabs.ItemsPanel = new ItemsPanelTemplate(across); ScrollViewer.SetHorizontalScrollBarVisibility(tabs, ScrollBarVisibility.Disabled); ScrollViewer.SetVerticalScrollBarVisibility(tabs, ScrollBarVisibility.Disabled);
+        tabs.SelectionChanged += (_, _) => { foreach (ListBoxItem t in tabs.Items) ((UIElement)t.Tag).Visibility = t.IsSelected ? Visibility.Visible : Visibility.Collapsed; }; tabs.SelectedIndex = 0;
 
-        var v = new GridView(); var tick = new FrameworkElementFactory(typeof(CheckBox)); tick.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Logged") { Mode = BindingMode.OneWay }); tick.SetValue(MinWidthProperty, 0.0);
+        var tick = new FrameworkElementFactory(typeof(CheckBox)); tick.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Logged") { Mode = BindingMode.OneWay }); tick.SetValue(MinWidthProperty, 0.0);
         tick.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((o, _) => { if (o is CheckBox { DataContext: StationRow r } c) engine.Do("logged", new JsonObject { ["id"] = r.Id, ["on"] = c.IsChecked == true }); }));
-        v.Columns.Add(new GridViewColumn { Header = "✓", Width = 34, CellTemplate = new DataTemplate { VisualTree = tick } });
-        Column(v, "callsign", "Call", 92, true); Column(v, "mode", "Mode", 74); Column(v, "frequency", "KHz", 84); Column(v, "times", "Times", 34); stations.View = v;
+        stations.Column(tick, 28).Text = "✓";
+        Column(stations, "callsign", "Call", 88, true); Column(stations, "mode", "Mode", 62); Column(stations, "frequency", "KHz", 70, right: true); Column(stations, "times", "Times", 0, right: true);
         var adif = new Button { Margin = new(0, 6, 8, 0) }; Say("exportShort", s => adif.Content = s); Say("exportHelp", s => adif.ToolTip = s); adif.Click += (_, _) => Export("adif", "Log.adi", "ADIF|*.adi");
         var drop = new Button { Margin = new(0, 6, 8, 0) }; Say("remove", s => drop.Content = s); drop.Click += (_, _) => { if (stations.SelectedItem is StationRow r) engine.Do("forget", new JsonObject { ["id"] = r.Id }); };
-        var side = new DockPanel { Margin = new(6) }; var feet = Row(adif, drop); DockPanel.SetDock(feet, System.Windows.Controls.Dock.Bottom); side.Children.Add(feet); side.Children.Add(stations); book.Content = side; Say("stations", s => book.Header = s);
+        var side = new DockPanel { Margin = new(6) }; var feet = Row(adif, drop); DockPanel.SetDock(feet, System.Windows.Controls.Dock.Bottom); DockPanel.SetDock(bookTitle, System.Windows.Controls.Dock.Top); side.Children.Add(bookTitle); side.Children.Add(feet); side.Children.Add(stations.Whole); Say("stations", s => bookTitle.Text = s);
 
         var g = new Grid { Margin = new(10, 0, 10, 0) };
-        g.RowDefinitions.Add(new() { Height = new(2, GridUnitType.Star), MinHeight = 140 }); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new() { Height = new(3, GridUnitType.Star), MinHeight = 160 });
+        g.RowDefinitions.Add(new() { Height = new(2, GridUnitType.Star), MinHeight = 140 }); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new() { Height = new(3, GridUnitType.Star), MinHeight = 160 }); g.RowDefinitions.Insert(3, new() { Height = GridLength.Auto });
         g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new() { Width = new(360), MinWidth = 200 });
         void Put(UIElement e, int r, int c, int span = 1) { Grid.SetRow(e, r); Grid.SetColumn(e, c); Grid.SetColumnSpan(e, span); g.Children.Add(e); }
         Put(fall, 0, 0, 3); Put(bandBar, 1, 0, 3); Put(new GridSplitter { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent, ResizeBehavior = GridResizeBehavior.PreviousAndNext }, 2, 0, 3);
-        Put(tabs, 3, 0); Put(new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent }, 3, 1); Put(book, 3, 2);
+        Put(tabs, 3, 0, 3); Put(pages, 4, 0); Put(new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent }, 4, 1); Put(side, 4, 2);
         var foot = new Border { Padding = new(12, 6, 12, 8), Child = status }; var all = new DockPanel(); DockPanel.SetDock(bar, System.Windows.Controls.Dock.Top); DockPanel.SetDock(foot, System.Windows.Controls.Dock.Bottom); all.Children.Add(bar); all.Children.Add(foot); all.Children.Add(g); return all;
     }
     UIElement Setup()
@@ -147,15 +152,15 @@ sealed class MainWindow : Window
         catch (Exception e) when (e is IOException or HttpRequestException or TaskCanceledException or UnauthorizedAccessException) { wrong = e.Message; }
         speechGet.IsEnabled = true; SpeechState(); if (wrong != null) speechNote.Text = T("speechGetFailed").Replace("%@", wrong);
     }
-    readonly ListView knownList = new(); readonly TextBox knownFind = new() { Width = 220 }; readonly ComboBox knownGroup = new() { Width = 190 }; readonly CheckBox knownNow = new(); readonly TextBlock knownCount = Plain("");
+    readonly Table knownList = new(); readonly TextBox knownFind = new() { Width = 220 }; readonly ComboBox knownGroup = new() { Width = 190 }; readonly CheckBox knownNow = new(); readonly TextBlock knownCount = Plain("");
     UIElement Known()
     {
-        var v = new GridView(); Column(v, "receiver", "Title", 330, true); Column(v, "frequency", "KHz", 100); Column(v, "mode", "Mode", 70); Column(v, "knownGroup", "Group", 160); knownList.View = v;
-        Say("receiver", s => v.Columns[0].Header = ""); Say("knownGroup", s => v.Columns[3].Header = ""); Say("knownSearch", s => knownFind.ToolTip = s); Say("knownNow", s => knownNow.Content = s); Say("knownNowHelp", s => knownNow.ToolTip = s);
+        Column(knownList, "", "Title", 0, true, shade: "Shade"); Column(knownList, "frequency", "KHz", 90, right: true, shade: "Shade"); Column(knownList, "mode", "Mode", 60, shade: "Shade"); Column(knownList, "", "Group", 150, shade: "Shade");
+        Say("knownSearch", s => knownFind.ToolTip = s); Say("knownNow", s => knownNow.Content = s); Say("knownNowHelp", s => knownNow.ToolTip = s);
         var tune = new Button(); Say("knownTune", s => tune.Content = s); void go() { if (knownList.SelectedItem is KnownRow r) engine.Do("knownGo", r.Id); }
         void ask() { if (!filling) engine.Do("known", new JsonObject { ["text"] = knownFind.Text, ["group"] = (knownGroup.SelectedItem as Choice)?.Id, ["on"] = knownNow.IsChecked == true }); }
         tune.Click += (_, _) => go(); knownList.MouseDoubleClick += (_, _) => go(); knownFind.TextChanged += (_, _) => ask(); knownGroup.SelectionChanged += (_, _) => ask(); knownNow.Click += (_, _) => ask();
-        var top = Row(knownFind, knownGroup, knownNow, tune, knownCount); top.Margin = new(8); return Dock(top, knownList);
+        var top = new WrapPanel { Margin = new(8, 4, 8, 4) }; foreach (var e in new FrameworkElement[] { knownFind, knownGroup, tune, knownNow, knownCount }) { e.Margin = new(0, 0, 8, 4); e.VerticalAlignment = VerticalAlignment.Center; top.Children.Add(e); } return Dock(top, knownList.Whole);
     }
     readonly CheckBox catOn = new(), catLines = new(), catStops = new() { Content = "2 stop" }; readonly ComboBox catModel = new() { Width = 260 }, catPort = new() { Width = 160 }, catBaud = new() { Width = 160 }; readonly TextBox catHost = new() { Width = 200 }, catCiv = new() { Width = 90 }; readonly TextBlock catWord = Plain(""); readonly StackPanel catSerial = new(), catNet = new();
     UIElement Rig()
@@ -222,14 +227,15 @@ sealed class MainWindow : Window
     {
         if (section == "capture") { if (S(d!["id"]) is { Length: > 0 } id) sound.Start(id); else sound.Stop(); return; }
         if (section == "servers") { receivers?.Take(d!.AsObject()); return; }
-        if (d != null) Fill(() => Show(section, d));
+        if (d == null) return; Fill(() => Show(section, d));
+        if (section is "known" or "cat" or "voice" or "look" or "band" or "stations" or "signals" or "texts") last[section] = d; else if (section == "labels") foreach (var (k, v) in last.ToList()) Fill(() => Show(k, v));      // written again with the new words
     }
     void Show(string section, JsonNode d)
     {
         switch (section)
         {
             case "labels":
-                words.Clear(); foreach (var (k, v) in d["text"]!.AsObject()) words[k] = S(v);
+                words.Clear(); foreach (var (k, v) in d["text"]!.AsObject()) words[k] = System.Text.RegularExpressions.Regex.Replace(S(v), @"\bMac\b", "computer");      // some texts were written for the Mac
                 words["snr"] = "dB"; words["hz"] = "Hz"; words["times"] = "×"; words["sureColumn"] = "";
                 say.ForEach(f => f()); Pick(language, d["languages"]!.AsArray().Select(x => new Choice(S(x!["id"]), S(x["name"]))), S(d["language"])); State(); break;
             case "state": state = d.AsObject(); State(); break;
@@ -238,16 +244,16 @@ sealed class MainWindow : Window
             case "signals": Signals(d.AsArray()); break;
             case "messages":
                 var end = Scroll(messages); messages.ItemsSource = d["rows"]!.AsArray().Select(r => new MessageRow(S(r!["id"]), S(r["when"]), r["snr"] == null ? "" : ((int)r["snr"]!).ToString("+0;-0;+0"), (double)r["hz"]! == 0 ? "" : Number(r["hz"]), S(r["mode"]), S(r["text"]), B(r["cq"]) || B(r["me"]) ? FontWeights.Bold : FontWeights.Normal)).ToList();
-                onlyCQ.IsChecked = B(d["onlyCQ"]); if (end && messages.Items.Count > 0) messages.ScrollIntoView(messages.Items[^1]); break;
-            case "texts": Texts(d.AsArray()); break;
+                onlyCQ.IsChecked = B(d["onlyCQ"]); Hint("messages", messages.Items.Count == 0); if (end && messages.Items.Count > 0) messages.ScrollIntoView(messages.Items[^1]); break;
+            case "texts": Texts(d.AsArray()); Hint("texts", blocks.Count == 0); break;
             case "planes": planes.Text = string.Join("\r\n\r\n", d["text"]!.AsArray().Select(S)); planes.ScrollToEnd(); break;
             case "images":
                 var chosen = (pictures.SelectedItem as Choice)?.Id; var l = d.AsArray().Select(x => new Choice(S(x!["id"]), $"{S(x["when"])}\n{S(x["mode"])}")).ToList();
                 foreach (var gone in images.Keys.Where(k => l.All(c => c.Id != k.ToString())).ToList()) images.Remove(gone);
-                pictures.ItemsSource = l; pictures.SelectedItem = l.FirstOrDefault(c => c.Id == chosen) ?? l.LastOrDefault(); if (l.Count == 0) picture.Source = null; break;
+                pictures.ItemsSource = l; pictures.SelectedItem = l.FirstOrDefault(c => c.Id == chosen) ?? l.LastOrDefault(); if (l.Count == 0) picture.Source = null; Hint("images", l.Count == 0); break;
             case "stations":
                 var was = (stations.SelectedItem as StationRow)?.Id; var rows = d["rows"]!.AsArray().Select(r => new StationRow(S(r!["id"]), B(r["logged"]), S(r["call"]), S(r["mode"]), Number(r["kHz"], "0.0"), (int)r["times"]!)).ToList();
-                stations.ItemsSource = rows; stations.SelectedItem = rows.FirstOrDefault(r => r.Id == was); book.Header = $"{T("stations")} · {d["total"]}"; break;
+                stations.ItemsSource = rows; stations.SelectedItem = rows.FirstOrDefault(r => r.Id == was); bookTitle.Text = $"{T("stations")} · {d["total"]}"; break;
             case "voice":
                 voice.Text = string.Join("\r\n", d["lines"]!.AsArray().Select(x => $"{S(x!["when"])}  {S(x["text"])}")); voice.ScrollToEnd();
                 Pick(speechUse, d["languages"]!.AsArray().Select(x => new Choice(S(x!["id"]), S(x["name"]))).Prepend(new Choice("off", T("speechNone"))).Prepend(new Choice("auto", T("speechAuto"))), S(d["speech"])); break;
@@ -281,7 +287,7 @@ sealed class MainWindow : Window
         receiver.Visibility = net ? Visibility.Visible : Visibility.Collapsed; if (net && S(tuning["network"]?["name"]) is { Length: > 0 } n) receiver.Content = n.Length > 40 ? n[..40] + "…" : n;
         hear.IsChecked = B(state["sound"]); digital.IsChecked = B(state["digital"]); unknown.IsChecked = B(state["showUnknown"]); if (!volume.IsMouseCaptureWithin) volume.Value = (double?)state["volume"] ?? 0.5;
         fall.Lo = (double?)state["lo"] ?? 200; fall.Hi = (double?)state["hi"] ?? 3300; fall.Watched = (int?)state["watched"]; var t = state["tuned"]; fall.CarrierKHz = (double?)t?["kHz"]; fall.Lower = S(t?["mode"]) == "LSB"; fall.InvalidateVisual();
-        status.Text = S(state["message"]) is { Length: > 0 } m ? m : S(state["file"]) is { Length: > 0 } f ? $"{T("readingFile")} {f}" : !active ? T("stopped") : net && !B(state["linked"]) ? T("connecting") : $"{T("listening")}{(t == null ? "" : " · " + S(t["label"]))}";
+        status.Text = S(state["message"]) is { Length: > 0 } m ? m : S(state["file"]) is { Length: > 0 } f ? T("readingFile").Replace("%@", f) : !active ? T("stopped") : net && !B(state["linked"]) ? T("connecting") : $"{T("listening")}{(t == null ? "" : " · " + S(t["label"]))}";
         Dial(); mode.SelectedItem = S(Now?["mode"]);
     }
     void Signals(JsonArray a)
@@ -325,15 +331,16 @@ sealed class MainWindow : Window
     // MARK: trials
     async void Photos(string folder)
     {
-        Directory.CreateDirectory(folder); await Task.Delay(TimeSpan.FromSeconds(double.Parse(Program.Option("--when") ?? "30")));
+        Directory.CreateDirectory(folder); if (Program.Option("--model") != null && !speech.Ready) await speech.Fetch(_ => { }); if (Program.Option("--file") is { } f && Program.Option("--model") != null) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) }); await Task.Delay(TimeSpan.FromSeconds(double.Parse(Program.Option("--when") ?? "30")));
         if (fall.Signals.OfType<JsonObject>().FirstOrDefault(s => (int)s["sure"]! == 2) is { } first) { engine.Do("choose", new JsonObject { ["id"] = (int)first["id"]! }); engine.Do("band", new JsonObject { ["id"] = (int)first["id"]! }); engine.Do("bandGo"); }
-        foreach (TabItem t in tabs.Items) { tabs.SelectedItem = t; await Task.Delay(1500); Photo((FrameworkElement)Content, Path.Combine(folder, t.Name + ".png")); }
+        foreach (ListBoxItem t in tabs.Items) { tabs.SelectedItem = t; await Task.Delay(1500); Photo((FrameworkElement)Content, Path.Combine(folder, t.Name + ".png")); }
+        if (Program.Option("--model") != null) File.WriteAllText(Path.Combine(folder, "voice.txt"), voice.Text + "\n" + string.Join("\n", ((IEnumerable<StationRow>?)stations.ItemsSource ?? []).Select(r => r.Call)));
         receiver.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Task.Delay(8000); if (receivers != null) Photo((FrameworkElement)receivers.Content, Path.Combine(folder, "receivers.png")); Close();
     }
     void Photo(FrameworkElement e, string to)
     {
         var b = new RenderTargetBitmap((int)e.ActualWidth, (int)e.ActualHeight, 96, 96, PixelFormats.Pbgra32); var v = new DrawingVisual();
-        using (var d = v.RenderOpen()) { d.DrawRectangle(Program.Option("--look") == "dark" ? new SolidColorBrush(Color.FromRgb(32, 32, 32)) : Brushes.WhiteSmoke, null, new Rect(0, 0, b.PixelWidth, b.PixelHeight)); d.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, b.PixelWidth, b.PixelHeight)); }
+        using (var d = v.RenderOpen()) { d.DrawRectangle(Program.Option("--look") == "dark" ? new SolidColorBrush(Color.FromRgb(32, 32, 32)) : Brushes.WhiteSmoke, null, new Rect(0, 0, b.PixelWidth, b.PixelHeight)); d.DrawRectangle(new VisualBrush(e) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, b.PixelWidth, b.PixelHeight) }, null, new Rect(0, 0, b.PixelWidth, b.PixelHeight)); }
         b.Render(v); Png(b, to);
     }
 }
@@ -341,14 +348,14 @@ sealed class MainWindow : Window
 /// Internet receivers and sticks: search, choose, or type an address.
 sealed class Receivers : Window
 {
-    readonly Engine engine; readonly MainWindow main; readonly ComboBox kind = new() { Width = 130 }; readonly TextBox search = new() { Width = 260 }; readonly ListView list = new(); readonly TextBlock note = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0) }; bool filling; string? typed;
+    readonly Engine engine; readonly MainWindow main; readonly ComboBox kind = new() { Width = 130 }; readonly TextBox search = new() { Width = 260 }; readonly Table list = new(); readonly TextBlock note = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 8, 0, 0) }; bool filling; string? typed;
     public Receivers(MainWindow m, Engine e)
     {
         main = m; engine = e; Title = m.T("chooseReceiver"); Width = 720; Height = 520;
         kind.ItemsSource = new[] { "KiwiSDR", "OpenWebRX", "RTL-SDR" }; kind.SelectedIndex = 0; search.ToolTip = m.T("searchReceiver");
-        var use = new Button { Content = m.T("choose").Trim('—', ' '), Margin = new(8, 0, 0, 0) }; var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 0, 0, 8) }; search.Margin = new(8, 0, 0, 0); top.Children.Add(kind); top.Children.Add(search); top.Children.Add(use);
-        var v = new GridView(); v.Columns.Add(new() { Header = m.T("receiver"), Width = 470, DisplayMemberBinding = new Binding("Name") }); v.Columns.Add(new() { Header = "", Width = 170, DisplayMemberBinding = new Binding("Note") }); list.View = v;
-        var p = new DockPanel { Margin = new(12) }; DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(note, Dock.Bottom); p.Children.Add(top); p.Children.Add(note); p.Children.Add(list); Content = p; note.Text = m.T("receiversNote");
+        var use = new Button { Content = m.T("choose").Trim('—', ' ') is { Length: > 1 } c ? char.ToUpper(c[0]) + c[1..] : "OK", Margin = new(8, 0, 0, 0) }; var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 0, 0, 8) }; search.Margin = new(8, 0, 0, 0); top.Children.Add(kind); top.Children.Add(search); top.Children.Add(use);
+        list.Column("Name", 0).Text = m.T("receiver"); list.Column("Note", 90, right: true);
+        var p = new DockPanel { Margin = new(12) }; DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(note, Dock.Bottom); p.Children.Add(top); p.Children.Add(note); p.Children.Add(list.Whole); Content = p; note.Text = m.T("receiversNote");
         kind.SelectionChanged += (_, _) => { if (!filling) engine.Do("servers", (string)kind.SelectedItem); }; search.TextChanged += (_, _) => { if (!filling) engine.Do("search", search.Text); };
         list.MouseDoubleClick += (_, _) => Use(); use.Click += (_, _) => Use(); search.KeyDown += (_, a) => { if (a.Key == Key.Enter) Use(); }; Loaded += (_, _) => { engine.Do("search", ""); engine.Do("servers", "KiwiSDR"); };
     }

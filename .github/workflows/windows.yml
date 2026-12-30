@@ -128,6 +128,18 @@ jobs:
             if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
           }
           if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 20 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+      # a voice made by Windows itself, read by the real Whisper: model downloaded once and kept
+      - uses: actions/cache@v4
+        with: { path: models, key: whisper-small-q5_1 }
+      - name: Transcribe
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$PWD\voice.wav"); $v.Rate = -1
+          1..3 | ForEach-Object { $v.Speak("Good morning, this is India Uniform Two Victor Tango Papa. The weather is sunny and the temperature is twelve degrees. Thank you for the report, your signal is five and nine."); $v.Speak("I am using fifty watts and a simple dipole at ten metres. Seventy three and good luck.") }; $v.Dispose()
+          New-Item -ItemType Directory photos\voice, models -Force | Out-Null
+          $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\voice.wav",'--model',"$PWD\models\small.bin",'--photos',"$PWD\photos\voice",'--when','75','--language','en' -PassThru; if (-not $p.WaitForExit(300000)) { $p.Kill(); "still open" }
+          Get-Content photos\voice\voice.txt, photos\voice\error.txt, $env:TEMP\SDRosetta-speech.txt -ErrorAction SilentlyContinue
+          if (-not (Select-String -Quiet -Path photos\voice\voice.txt -Pattern 'weather')) { exit 1 }
       - name: Make the installer, install and open what it installed
         shell: pwsh
         run: |
