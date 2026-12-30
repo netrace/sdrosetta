@@ -1,6 +1,6 @@
 # SDRosetta for Windows
 
-> **Trial version: [SDRosetta 0.2 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.2).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
+> **Trial version: [SDRosetta 0.3 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.3).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 
@@ -13,7 +13,11 @@ The recognition and decoding are the same as on the Mac: the same code, built fo
 
 ## Installing
 
-Download `SDRosetta-0.2-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+Download `SDRosetta-0.3-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+
+## Updates
+
+Once a day the app reads the list of versions from GitHub; nothing about you is sent, and it can be turned off in the settings. When there is a new version a strip appears at the top of the window: one click downloads it, checks the author's signature, installs it and opens the app again. An installer without the right signature is refused. Versions 0.1 and 0.2 cannot do this yet: install 0.3 over them by hand, once.
 
 ## First steps
 
@@ -50,7 +54,8 @@ On GitHub's Windows servers, with generated signals:
 - the window opens in Italian and English, light and dark, and shows the list of KiwiSDR receivers;
 - the window is used with a mouse and a keyboard: pages, menus, a band drawn on the waterfall, known frequencies, settings;
 - Whisper wrote down, from beginning to end, a minute of a voice made by Windows itself;
-- the installer installs, starts and removes the program.
+- the installer installs, starts and removes the program;
+- the program updates itself from a pretended GitHub, and refuses a changed installer or one of another version.
 
 Not tried yet: a real sound card, a real stick, a real radio on CAT.
 

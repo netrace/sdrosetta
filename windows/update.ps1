@@ -9,10 +9,11 @@ function Offer($version) { Copy-Item $next "feed\SDRosetta-$version-Windows.exe"
   $a = foreach ($n in "SDRosetta-$version-Windows.exe", "SDRosetta-$version-Windows.exe.sig") { '{"name":"' + $n + '","browser_download_url":"http://127.0.0.1:8123/' + $n + '"}' }
   [IO.File]::WriteAllText("$PWD\feed\list.json", '[{"tag_name":"v99.0","draft":false,"assets":[]},{"tag_name":"windows-' + $version + '","draft":false,"assets":[' + ($a -join ',') + ']},{"tag_name":"windows-0.1","draft":false,"assets":[]}]') }
 $web = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '-d', 'feed' -PassThru -WindowStyle Hidden; Start-Sleep 2
+function Seen($want) { (Test-Path $log) -and ((Get-Content $log -Raw) -match "(?m)$want") }
 function Try-It($what, $want, [switch]$now) {
   Remove-Item $log -ErrorAction SilentlyContinue; $a = '--trial', '--language', 'en', '--look', 'dark', '--update-feed', 'http://127.0.0.1:8123/list.json', '--update-key', $key; if ($now) { $a += '--update-now' }
-  $script:p = Start-Process "$place\SDRosetta.exe" -ArgumentList $a -PassThru; foreach ($i in 1..60) { Start-Sleep 1; if (Select-String -Quiet -Path $log -Pattern $want -ErrorAction SilentlyContinue) { break } }
-  if (Select-String -Quiet -Path $log -Pattern $want -ErrorAction SilentlyContinue) { "as expected: $what" } else { "WRONG: $what"; Get-Content $log -ErrorAction SilentlyContinue; $script:bad++ }
+  $t = Get-Date; $script:p = Start-Process "$place\SDRosetta.exe" -ArgumentList $a -PassThru; while (((Get-Date) - $t).TotalSeconds -lt 40 -and -not (Seen $want)) { Start-Sleep -Milliseconds 500 }
+  if (Seen $want) { Write-Host ("as expected: {0}, after {1:0} s" -f $what, ((Get-Date) - $t).TotalSeconds) } else { Write-Host "WRONG: $what"; if (Test-Path $log) { Get-Content $log | Out-Host }; $script:bad++ }
 }
 function Stop-It { if (-not $p.HasExited) { $p.Kill() }; Start-Sleep 1; Get-Process engine -ErrorAction SilentlyContinue | Stop-Process -Force }
 Offer '9.0'; Try-It 'a new version is offered' '^Found'; Start-Sleep 1; Shot 'offered'; Stop-It

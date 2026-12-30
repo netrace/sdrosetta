@@ -25,7 +25,7 @@ sealed partial class MainWindow : Window
     readonly Sound sound = new(); readonly Speech speech = new(Core); readonly Updater updater; readonly Fall fall = new(); readonly Grid root, center = new(), work; readonly Rows<Side> side; readonly Dictionary<string, FrameworkElement> pages = [];
     readonly MessagesPage messages = new(); readonly TextsPage texts = new(); readonly VoicePage voice; readonly PlanesPage planes; readonly ImagesPage images; readonly SignalPage signal; readonly StationsPanel stations; readonly BandBar band; readonly TuneBar tune; readonly ReceiverPanel receivers; readonly Flyout receiversOut;
     readonly ComboBox input; readonly Button receiver, listen, stop, record, more; readonly ToggleButton hear, book; readonly TextBlock receiverName = new(), level = Ui.Text("– dB", 11, "Soft"), smeter = Ui.Text("", 13, "Soft"), clock = Ui.Text("", 13), status = Ui.Text("", 13, "Soft"), statusIcon = Ui.Text("", 14, "Soft"); readonly Border bar = new() { Height = 5, CornerRadius = new(2.5), HorizontalAlignment = HorizontalAlignment.Left }; readonly FontIcon dot = Ui.Icon("\uE7C8"); readonly HyperlinkButton ear, recorded; readonly Button clips; readonly Grid title; readonly Grip bookGrip;
-    readonly DispatcherQueueTimer watch, beat, minute; string known = "", page = "messages"; int? chosen; readonly Dictionary<string, int> seen = []; double fallHeight = 200, sideWidth = 210, bookWidth = 270; bool showBook = true, laid; Window? settings, frequencies; SettingsPanel? settingsPanel;
+    readonly DispatcherQueueTimer watch, beat, minute, first; string known = "", page = "messages"; int? chosen; readonly Dictionary<string, int> seen = []; double fallHeight = 200, sideWidth = 210, bookWidth = 270; bool showBook = true, laid; Window? settings, frequencies; SettingsPanel? settingsPanel;
 
     public MainWindow()
     {
@@ -63,10 +63,10 @@ sealed partial class MainWindow : Window
         var q = DispatcherQueue; Core.Section += (s, d) => q.TryEnqueue(() => Take(s, d)); Core.Fall += (w, h, p) => q.TryEnqueue(() => fall.Show(w, h, p)); Core.Picture += (id, w, h, rows, p) => q.TryEnqueue(() => images.Paint(id, w, h, p)); Core.Sound += sound.Play;
         Core.Died += again => q.TryEnqueue(() => { sound.Stop(); known = ""; if (again) { Devices(); speech.Offer(); } else status.Text = "engine.exe ✕"; }); sound.Heard += (r, c, x) => Core.Heard(r, c, x); sound.Fault += t => Core.Do("fault", t);
         Core.Start(Program.Trial ? "--trial" : ""); speech.Offer(); Devices();
-        watch = Every(3, Devices); beat = Every(0.5, Clock); var first = DispatcherQueue.CreateTimer(); first.Interval = TimeSpan.FromSeconds(5); first.IsRepeating = false; first.Tick += (_, _) => updater.Daily(); first.Start(); minute = Every(60, () => { updater.Daily(); if (frequencies != null) Do("knownLook"); });
+        watch = Every(3, Devices); beat = Every(0.5, Clock); first = DispatcherQueue.CreateTimer(); first.Interval = TimeSpan.FromSeconds(5); first.IsRepeating = false; first.Tick += (_, _) => updater.Daily(); first.Start(); minute = Every(60, () => { updater.Daily(); if (frequencies != null) Do("knownLook"); });
         if (Program.Option("--language") is { } l) Core.Do("language", l); if (Program.Option("--look") is { } o) Core.Do("look", o); if (Program.Option("--file") is { } f && Program.Option("--model") == null) Core.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = 900; p.PreferredMinimumHeight = 600; } Place(this, 1280, 840); Again(); if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
-        Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
+        Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); first.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
     }
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(nint w);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
