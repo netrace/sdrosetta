@@ -162,8 +162,8 @@ final class PskRReader: LiveText {
         }
         if over, fed { take(conv.push([], end: true)) }
         guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text), to: nil, grid: nil)
-        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over
+        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text, ended: over && letters.idle), to: nil, grid: nil)
+        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over; r.ended = over && letters.idle
         return r
     }
     private func take(_ v: (bits: [UInt8], fit: Float)) {

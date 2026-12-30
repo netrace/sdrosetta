@@ -180,8 +180,8 @@ final class ToneReader: LiveText {
         sent = words.text
         guard sent != before || over, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let fit = fits / Float(max(1, count))
-        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, twice: !fec || fit < 0.93), to: nil, grid: nil)
-        r.checked = fec && fit > 0.9; r.done = over
+        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, ended: over && words.idle, twice: !fec || fit < 0.93), to: nil, grid: nil)
+        r.checked = fec && fit > 0.9; r.done = over; r.ended = over && words.idle; r.twice = !fec || fit < 0.93
         return r
     }
     private func read(end: Bool) {

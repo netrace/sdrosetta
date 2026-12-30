@@ -4,7 +4,7 @@ import Foundation
 final class OliviaReader {
     let mode: String
     private let cont: Bool, n: Int, bps: Int, T: Double, spacing: Double, id: Int
-    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0
+    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0, idle = false
     private(set) var over = false
     var band: (Double, Double) { (f0, f0 + Double(n) * spacing) }
     private var L: Int { cont ? 32 : 64 }
@@ -29,7 +29,7 @@ final class OliviaReader {
         f0 = best.1; at = best.2
         // backwards as long as it can be read
         var miss = 0, back = at, good = at
-        while back - B > Double(base), miss < 3 { let (_, q, a) = block(back - B); back = q > limit ? a : back - B; if q > limit { miss = 0; good = back } else { miss += 1 } }
+        while back - B > Double(base), miss < 3 { let (_, q, a, _) = block(back - B); back = q > limit ? a : back - B; if q > limit { miss = 0; good = back } else { miss += 1 } }
         first = good; at = good
     }
     /// Soft bits of a symbol.
@@ -44,27 +44,27 @@ final class OliviaReader {
         }
         return v.map { $0 / s }
     }
-    /// One block: text, quality and start corrected by an eighth of a symbol if needed.
-    private func block(_ p: Double) -> (String, Float, Double) {
-        var top: (String, Float, Double) = ("", 0, p)
+    /// One block: text, quality, start corrected by an eighth of a symbol if needed, and whether it ends with no letter.
+    private func block(_ p: Double) -> (String, Float, Double, Bool) {
+        var top: (String, Float, Double, Bool) = ("", 0, p, false)
         for d in [0, -0.125, 0.125] {
-            let soft = (0..<L).map { bits(p + (Double($0) + d) * T, f0) }; var q: Float = 0, s = ""
-            for fb in 0..<bps { let c = Mfsk.char(fb, cont) { soft[$0][(fb + $0) % bps] }; q += c.q / Float(bps); s += c.q > 0.7 * limit ? Mfsk.letter(c.code, cont) : "·" }
-            if q > top.1 * (d == 0 ? 1 : 1.03) { top = (s, q, p + d * T) }
+            let soft = (0..<L).map { bits(p + (Double($0) + d) * T, f0) }; var q: Float = 0, s = "", none = false
+            for fb in 0..<bps { let c = Mfsk.char(fb, cont) { soft[$0][(fb + $0) % bps] }; q += c.q / Float(bps); s += c.q > 0.7 * limit ? Mfsk.letter(c.code, cont) : "·"; none = c.q > 0.7 * limit && c.code == 0 }
+            if q > top.1 * (d == 0 ? 1 : 1.03) { top = (s, q, p + d * T, none) }
         }
         return top
     }
     func push(_ x: [Float]) -> Reading? {
         buf += x; var new = false; let B = Double(L) * T
         while at + B + T < Double(base + buf.count), !over {
-            let (s, q, a) = block(at)
-            if q > limit { if bad > 0 { parts.append(" … ") }; parts.append(s); at = a + B; bad = 0; new = true; sum += q; count += 1 } else { at += B; bad += 1; over = Double(bad) * B > 10 * FS }
+            let (s, q, a, none) = block(at)
+            if q > limit { if bad > 0 { parts.append(" … ") }; parts.append(s); at = a + B; bad = 0; new = true; sum += q; count += 1; idle = none } else { at += B; bad += 1; over = Double(bad) * B > 10 * FS }
         }
         let k = Int(at - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
         guard new || over, count > 0 else { return nil }
-        let text = parts.joined(), w = text.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "/" }).map(String.init)
-        var r = Reading(id: id, mode: mode, start: first / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: nil, text: text, from: w.indices.dropFirst().last { w[$0 - 1] == "DE" && SpokenCalls.valid(w[$0]) }.map { w[$0] }, to: nil, grid: nil)
-        r.checked = sum / Float(count) > limit + 0.08; r.done = over
+        let text = parts.joined(), ended = over && idle
+        var r = Reading(id: id, mode: mode, start: first / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: nil, text: text, from: Streamed.sender(text, ended: ended), to: nil, grid: nil)
+        r.checked = sum / Float(count) > limit + 0.08; r.done = over; r.ended = ended
         return r
     }
 }

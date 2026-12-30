@@ -58,6 +58,8 @@ package final class Model: ObservableObject {
     package let air = AirBook()
     package let ft = FtBook(), dial = DialModel(), cat = CatModel(), spots = SpotLink()
     private var counted: Set<Int> = []       // readings already counted in the callsign list
+    private var tally: [Int: [String: Int]] = [:]      // for each text with its own reader, how many times each callsign was counted
+    private var early: Set<String> = []      // callsigns that the recogniser gave before the reader of that mode began
     package let texts = TextBook(), images = ImageBook(), meter = Meter()
     package let waterfall = Waterfall(), band = BandModel()
 
@@ -193,10 +195,14 @@ package final class Model: ObservableObject {
         guard listening || fileName != nil && Self.fakeRadio != nil else { return }
         for g in s where g.hit.certainty > .described {
             guard let c = g.qso.from else { continue }
-            let n = g.log.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
+            // a mode with its own reader: once that one gives a text to be trusted, the recogniser's (ten seconds at a time, cut at the edges) is not needed
+            let own = Streamed.reports(g.hit.mode)
+            if own, let t = texts.list.last(where: { $0.mode == g.hit.mode && $0.hz > g.hit.lo && $0.hz < g.hit.hi }), tally[t.id] != nil { continue }
+            let n = g.whole.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
             guard n > 0 else { continue }
             let m = g.hit.mode, psk = m.hasPrefix("PSK")
-            book.hear(c, mode: psk ? "PSK" : m.hasPrefix("RTTY") ? "RTTY" : m, submode: psk ? m : nil, kHz: tuned?.radio(g.hit.center), at: Date(), times: n, total: true)
+            if own { early.insert(Streamed.adif(m) + c) }
+            book.hear(c, mode: own ? Streamed.adif(m) : psk ? "PSK" : m.hasPrefix("RTTY") ? "RTTY" : m, submode: psk && !own ? m : nil, kHz: tuned?.radio(g.hit.center), at: Date(), times: n, total: true)
             if g.hit.certainty == .verified { spots.hear(c, mode: m.hasPrefix("RTTY") ? "RTTY" : m, kHz: tuned?.radio(g.hit.center), snr: g.hit.snr, at: Date().addingTimeInterval(g.last - now), times: n, remote: onKiwi) }
         }
     }
@@ -305,7 +311,7 @@ package final class Model: ObservableObject {
         source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish(); self.bandWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
         host.stayAwake(nil)
     }
-    package func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.bandWriter.reset(); self.bandFed = 0; self.spokenNow = nil; self.clips.newSession() } }
+    package func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; tally = [:]; early = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.bandWriter.reset(); self.bandFed = 0; self.spokenNow = nil; self.clips.newSession() } }
 
     /// Name given by hand: it stays in the clip's sheet.
     package func rename(_ s: Signal, _ name: String) {
@@ -516,7 +522,7 @@ package final class Model: ObservableObject {
         return (n, n > 30 ? 1 : 0.5)
     }
     private func took(_ m: Reading) {
-        let live = self.live, at = heardAt.addingTimeInterval(m.start - (detector?.time ?? 0))
+        let live = self.live, now = heardAt, at = now.addingTimeInterval(m.start - (detector?.time ?? 0))
         let first = stamp(m.start)
         // hand-picked band: shown and nothing more. With nothing checking it, no callsign list and no reporting
         if m.forced {
@@ -526,7 +532,7 @@ package final class Model: ObservableObject {
         if TextBook.streamed(m.mode) {
             DispatchQueue.main.async {
                 self.texts.put(m, kHz: self.heard(m), first: first)
-                if live, m.checked, let c = m.from, self.counted.insert(m.id).inserted { self.book.hear(c, mode: Streamed.adif(m.mode), kHz: self.heard(m), at: at, times: 1) }
+                if live { self.count(m, now) }
             }
             return
         }
@@ -551,6 +557,18 @@ package final class Model: ObservableObject {
         }
     }
 
+    /// The callsigns of a text that grows: each station that says "DE", as many times as it is there. Only the times not yet counted are added.
+    private func count(_ m: Reading, _ now: Date) {
+        guard m.checked else { return }
+        let old = tally[m.id] ?? [:], mode = Streamed.adif(m.mode); tally[m.id] = old
+        guard let from = m.from else { return }      // text that names nobody on purpose, such as military modems
+        var all = Streamed.heard(m.text, ended: m.ended, twice: m.twice); if !all.contains(where: { $0.call == from }) { all.append((from, max(1, m.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == from }.count))) }      // given by the mode itself, not by a "DE"
+        for (c, n) in all where n > old[c] ?? 0 {
+            tally[m.id]![c] = n
+            let known = early.remove(mode + c) != nil
+            book.hear(c, mode: mode, kHz: heard(m), at: now, times: known ? n : n - (old[c] ?? 0), total: known)
+        }
+    }
     /// In FM the frequency is that of the channel, in SSB it depends on the tone.
     private func heard(_ m: Reading) -> Double? { m.freq == 0 && tuned?.mode == .fm ? tuned?.kHz : tuned?.radio(m.freq) }
     private var clipText: String { clips.count == 0 ? "" : "\(clips.count) · \(clips.bytes < 1_000_000 ? "<1" : "\(clips.bytes / 1_000_000)") MB" }     // on `queue`

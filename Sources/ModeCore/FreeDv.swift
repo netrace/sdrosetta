@@ -105,7 +105,7 @@ final class FreeDvReader: LiveText {
         let said = call == nil ? inbox.text.trimmingCharacters(in: .whitespacesAndNewlines) : calls.joined(separator: " · ")
         guard good > Int(FS), !said.isEmpty, said != sent || over else { return nil }
         // 700D and 700E: callsign with a correcting code and CRC. 1600: letters with no check
-        let from = call == nil ? Streamed.sender(said, twice: true) : calls.last.flatMap { SpokenCalls.valid($0) ? $0 : nil }
+        let from = call == nil ? Streamed.sender(inbox.text, twice: true) : calls.last.flatMap { SpokenCalls.valid($0) ? $0 : nil }
         guard call != nil || from != nil else { return nil }      // better nothing than random letters
         sent = said
         return Reading(id: id, mode: mode, start: first, freq: center, snr: Int(snr.rounded()), text: said, from: from, detail: "voce digitale", checked: call != nil, done: over)

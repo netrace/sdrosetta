@@ -15,12 +15,33 @@ public enum Streamed {
     public static func has(_ m: String) -> Bool { families.contains { m.hasPrefix($0) } }
     /// ADIF mode of a family.
     public static func adif(_ m: String) -> String { m.hasPrefix("FreeDV") ? "DIGITALVOICE" : m.hasPrefix("Olivia") ? "OLIVIA" : m.hasPrefix("Contestia") ? "CONTESTI" : m.hasPrefix("DominoEX") ? "DOMINO" : m.hasPrefix("THOR") ? "THOR" : m.hasPrefix("MT63") ? "MT63" : m.hasPrefix("Throb") ? "THRB" : m.hasPrefix("PSK") ? "PSK" : m.hasPrefix("PACTOR") ? "PAC" : m.hasPrefix("SITOR") ? "TOR" : "MFSK" }
-    /// Who is transmitting, from the last "DE callsign".
+    private static func sign(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "/" }
+    /// The text without its last word, if nothing follows it: while a text grows that word may be cut, and a cut callsign often looks like a good one.
+    static func closed(_ t: String) -> String { t.last.map(sign) == true ? String(t[..<(t.lastIndex { !sign($0) }.map { t.index(after: $0) } ?? t.startIndex)]) : t }
+    /// Who has transmitted, from every "DE callsign", the last one at the end, and how many times each callsign is in the text. Only whole words count: neither the last one
+    /// while nothing follows it (`ended`: the station had finished it) nor those next to a hole in the reading ("·", " … ").
     /// With `twice` the callsign must appear at least twice: without error correction one wrong letter makes another, valid but false.
-    static func sender(_ t: String, twice: Bool = false) -> String? {
-        let w = t.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "/" }).map(String.init)
-        return w.indices.dropFirst().last { i in w[i - 1] == "DE" && SpokenCalls.valid(w[i]) && (!twice || w.filter { $0 == w[i] }.count > 1) }.map { w[$0] }
+    public static func heard(_ text: String, ended: Bool = false, twice: Bool = false) -> [(call: String, times: Int)] {
+        var t = text.uppercased(); if ended { while t.hasSuffix(" … ") { t.removeLast(3) } } else { t = closed(t) }
+        let c = Array(t); var w: [String] = [], i = 0
+        func hole(_ k: Int, _ step: Int) -> Bool { c.indices.contains(k) && ("·…".contains(c[k]) || c[k] == " " && c.indices.contains(k + step) && c[k + step] == "…") }
+        while i < c.count {
+            guard sign(c[i]) else { i += 1; continue }
+            var j = i; while j < c.count, sign(c[j]) { j += 1 }
+            w.append(hole(i - 1, -1) || hole(j, 1) ? "" : String(c[i..<j])); i = j
+        }
+        var out: [(call: String, times: Int)] = []
+        for k in w.indices.dropFirst() where w[k - 1] == "DE" && SpokenCalls.valid(w[k]) {
+            let n = w.filter { $0 == w[k] }.count; out.removeAll { $0.call == w[k] }
+            if !twice || n > 1 { out.append((w[k], n)) }
+        }
+        return out
     }
+    /// Modes whose own reader says who transmits (SITOR-B has only the recogniser's text for that).
+    public static func reports(_ m: String) -> Bool { has(m) && !m.hasPrefix("SITOR") }
+    static func sender(_ t: String, ended: Bool = false, twice: Bool = false) -> String? { heard(t, ended: ended, twice: twice).last?.call }
+    /// Codes sent while there is nothing to write: after them a word is over, if nothing else comes.
+    static func idle(_ c: Int) -> Bool { c > 255 || [0, 2, 4, 10, 13].contains(c) }
     static func clean(_ c: Int) -> String { c == 13 ? "" : c == 10 ? "\n" : c >= 32 && c < 127 || c > 160 && c < 256 ? String(UnicodeScalar(UInt32(c))!) : "" }
 }
 
@@ -40,13 +61,14 @@ struct ConvStream {
 /// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros.
 struct MfskText {
     private var reg = 1
+    private(set) var idle = false              // the last code read was no letter
     mutating func push(_ bits: [UInt8], secondary: Bool = false) -> (text: String, good: Int, bad: Int) {
         var t = "", good = 0, bad = 0
         for b in bits {
-            reg = (reg << 1 | Int(b)) & 0xFFFFFF
+            reg = (reg << 1 | Int(b)) & 0xFFFFFF; if [0, 0xFFFF].contains(reg & 0xFFFF) { idle = true }
             if reg & 7 == 1 {
                 let c = Varicode.fromMfsk[reg >> 1]; reg = 1
-                if let c { good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1 }
+                if let c { idle = Streamed.idle(c); good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1 }
             }
         }
         return (t, good, bad)

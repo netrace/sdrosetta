@@ -8,6 +8,7 @@ struct Wording {
     enum Alphabet { case mfsk, domino }
     struct Glyph { var c: Int, d: Float }                        // c: code; 256 and above secondary alphabet; -1 non-existent code
     private var tail: [Glyph] = [], fixed = "", inText = false, last = -2, same = 0
+    private(set) var idle = false                                 // at the last pause: after the last letter the station sent something that is not one
     private let chance: [Float]
     static let turn: Float = 8                                   // price for going from garbage to text and vice versa
 
@@ -72,7 +73,8 @@ struct Wording {
     }
     private mutating func freeze(all: Bool = false) {
         guard !tail.isEmpty else { return }
-        let ok = paths(), n = all ? tail.count : tail.count - 200; write(tail[..<n], ok[..<n], &fixed); inText = ok[n - 1]; tail.removeFirst(n)
+        let ok = paths(); if all, let i = ok.lastIndex(of: true) { idle = Streamed.idle(tail[i].c) }
+        let n = all ? tail.count : tail.count - 200; write(tail[..<n], ok[..<n], &fixed); inText = ok[n - 1]; tail.removeFirst(n)
     }
     /// Good text so far.
     var text: String {

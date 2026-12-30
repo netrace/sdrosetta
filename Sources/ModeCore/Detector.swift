@@ -15,10 +15,16 @@ public struct Signal: Identifiable, Sendable {
     var rivals: [String: Int] = [:]             // discarded modes seen here, with how many times
     public var others: [Double] = []            // other stations of the same mode (FT8, …)
     public var count: Int { max(1, others.count) }
-    mutating func replace(_ t: String) { log = t; qso = Qso.parse(String(log.suffix(260))) }
-    mutating func read(_ t: String) {
-        guard !t.isEmpty else { return }
-        log = Qso.stitch(log, t); qso = Qso.parse(String(log.suffix(260)))
+    public private(set) var whole = ""          // `log` without the last word, as long as that may still be arriving
+    private var grown = 0.0                     // when the text last changed
+    mutating func replace(_ t: String) { if t != log { log = t; grown = last }; parse() }
+    mutating func read(_ t: String) { if !t.isEmpty { let n = Qso.stitch(log, t); if n != log { log = n; grown = last } }; parse() }
+    /// Who transmits is taken from whole words only. The last word is whole when something follows it, or when the signal goes on without letters for longer than a window.
+    private mutating func parse() {
+        guard !log.isEmpty else { return }
+        let w = last - grown > ModeDetector.window ? log : Streamed.closed(log)
+        qso = Qso.parse(String(log.suffix(260))); if w != log { qso.from = Qso.parse(String(w.suffix(260))).from }
+        whole = w
     }
 }
 
