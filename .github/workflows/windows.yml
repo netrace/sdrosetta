@@ -152,14 +152,18 @@ jobs:
         run: |
           & 'C:\Program Files\Git\bin\bash.exe' windows/licences.sh app/Licences; if ($LASTEXITCODE) { exit 1 }
           $i = (Get-Command iscc -ErrorAction SilentlyContinue).Source; if (-not $i) { $i = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }; if (-not (Test-Path $i)) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
-          & $i /Q "/DApp=$PWD\app" /DVersion=0.2 windows\installer.iss; if ($LASTEXITCODE) { exit 1 }
-          $s = Get-Item SDRosetta-0.2-Windows.exe; "{0}: {1:N0} MB" -f $s.Name, ($s.Length / 1MB)
+          $v = ([xml](Get-Content windows\SDRosetta\SDRosetta.csproj)).Project.PropertyGroup.Version
+          & $i /Q "/DApp=$PWD\app" "/DVersion=$v" windows\installer.iss; if ($LASTEXITCODE) { exit 1 }
+          $s = Get-Item "SDRosetta-$v-Windows.exe"; "{0}: {1:N0} MB" -f $s.Name, ($s.Length / 1MB)
           Start-Process $s.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait; $d = "$env:LOCALAPPDATA\Programs\SDRosetta"
           New-Item -ItemType Directory photos\installed -Force | Out-Null
           $p = Start-Process "$d\SDRosetta.exe" -ArgumentList '--trial','--photos',"$PWD\photos\installed",'--when','5' -PassThru; if (-not $p.WaitForExit(90000)) { $p.Kill(); exit 1 }
-          Start-Process "$d\unins000.exe" -ArgumentList '/VERYSILENT' -Wait; "opened: $($p.ExitCode), left behind: $((Get-ChildItem $d -ErrorAction SilentlyContinue).Count)"; exit $p.ExitCode
+          # the same program called 9.0, only to try the update
+          & $i /Q "/DApp=$PWD\app" /DVersion=9.0 "/O$PWD\next" windows\installer.iss; if ($LASTEXITCODE) { exit 1 }
+          powershell -File windows\update.ps1 $d "$PWD\next\SDRosetta-9.0-Windows.exe" "$PWD\photos\update"; $u = $LASTEXITCODE
+          Start-Process "$d\unins000.exe" -ArgumentList '/VERYSILENT' -Wait; "opened: $($p.ExitCode), left behind: $((Get-ChildItem $d -ErrorAction SilentlyContinue).Count)"; exit ($p.ExitCode + $u)
       - uses: actions/upload-artifact@v4
-        with: { name: installer, path: SDRosetta-0.2-Windows.exe, retention-days: 14 }
+        with: { name: installer, path: SDRosetta-*-Windows.exe, retention-days: 14 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: photos, path: photos, retention-days: 7 }

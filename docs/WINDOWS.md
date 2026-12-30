@@ -40,7 +40,7 @@ The stick then appears among the inputs. One on another computer works without a
 | KiwiSDR, OpenWebRX, RTL-SDR, `rtl_tcp`, CAT | yes | yes |
 | WebSDR | yes | not yet |
 | Transcription | macOS models, macOS 26 | Whisper, any supported Windows |
-| Updates from inside the app | yes | not yet: install the new version over the old one |
+| Updates from inside the app | yes | yes, from 0.3 on |
 
 ## What has been tried
 

@@ -10,10 +10,10 @@ namespace SDRosetta;
 sealed class SettingsPanel
 {
     public static readonly string[] Names = ["tabGeneral", "tabStation", "tabRig", "tabListen", "tabClips", "tabSpots"];
-    public readonly Grid View; readonly SelectorBar tabs = new(); readonly List<ScrollViewer> pages = []; readonly Func<string, Task<string?>> pick; readonly Action receiver; readonly Speech speech;
-    public SettingsPanel(Speech s, Func<string, Task<string?>> open, Action chooseReceiver)
+    public readonly Grid View; readonly SelectorBar tabs = new(); readonly List<ScrollViewer> pages = []; readonly Func<string, Task<string?>> pick; readonly Action receiver; readonly Speech speech; readonly Updater updater;
+    public SettingsPanel(Speech s, Updater up, Func<string, Task<string?>> open, Action chooseReceiver)
     {
-        speech = s; pick = open; receiver = chooseReceiver; var room = new Grid(); foreach (var (n, p) in Names.Zip(new[] { General(), Station(), Rig(), Listen(), Clips(), Spots() })) { var i = new SelectorBarItem(); Say(n, x => i.Text = x); tabs.Items.Add(i); var v = new ScrollViewer { Content = p, Visibility = Visibility.Collapsed }; v.SizeChanged += (_, e) => p.Width = Math.Min(720, e.NewSize.Width); pages.Add(v); room.Children.Add(v); }
+        speech = s; updater = up; pick = open; receiver = chooseReceiver; var room = new Grid(); foreach (var (n, p) in Names.Zip(new[] { General(), Station(), Rig(), Listen(), Clips(), Spots() })) { var i = new SelectorBarItem(); Say(n, x => i.Text = x); tabs.Items.Add(i); var v = new ScrollViewer { Content = p, Visibility = Visibility.Collapsed }; v.SizeChanged += (_, e) => p.Width = Math.Min(720, e.NewSize.Width); pages.Add(v); room.Children.Add(v); }
         tabs.SelectionChanged += (_, _) => { var k = tabs.Items.IndexOf(tabs.SelectedItem); for (var i = 0; i < pages.Count; i++) pages[i].Seen(i == k); if (k == 2) Do("catLook"); }; tabs.HorizontalAlignment = HorizontalAlignment.Center; View = Ui.Cells("a a *", "*", (0, 0, tabs), (1, 0, Ui.Line()), (2, 0, room)); Turn("tabGeneral");
     }
     public void Turn(string n) => tabs.SelectedItem = tabs.Items[Math.Max(0, Array.IndexOf(Names, n))];
@@ -32,7 +32,8 @@ sealed class SettingsPanel
         On("labels", d => language.Pick(L(d["languages"]).Select(x => new Choice(S(x["id"]), S(x["name"]))), S(d["language"]))); On("setup", d => look.Pick(new[] { ("auto", "lookAuto"), ("light", "lookLight"), ("dark", "lookDark") }.Select(x => new Choice(x.Item1, T(x.Item2))), S(d["look"]))); On("state", d => Put(unknown, B(d["showUnknown"])));
         static void show(string f) { try { Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Licences", f)) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { } }
         var by = Ui.Text(); var v = typeof(SettingsPanel).Assembly.GetName().Version; Say("madeBy", s => by.Text = $"SDRosetta {v?.Major}.{v?.Minor}, {s}");
-        return Page(Card(Line("language", language), Line("look", look)), Card(Line("showUnknown", unknown)), Card(Ui.Cells("a", "* a", (0, 0, by), (0, 1, Ui.Row(8, Ui.Button("creditsButton", () => show("Credits.txt")), Ui.Button("licenseButton", () => show("SDRosetta (GPL 3).txt")))))), Ui.Note("freeSoftware"));
+        var daily = Ui.Switch(v => updater.Auto = v); daily.IsOn = updater.Auto; var have = Ui.Text(); Say("updHave", _ => have.Text = T("updHave", Updater.Mine)); var look1 = Ui.Button("updLook", () => _ = updater.Look(true));
+        return Page(Card(Line("language", language), Line("look", look)), Card(Line("showUnknown", unknown)), Card(Line("updAuto", daily), Ui.Cells("a", "* a", (0, 0, have), (0, 1, look1))), Ui.Note("updNote"), Card(Ui.Cells("a", "* a", (0, 0, by), (0, 1, Ui.Row(8, Ui.Button("creditsButton", () => show("Credits.txt")), Ui.Button("licenseButton", () => show("SDRosetta (GPL 3).txt")))))), Ui.Note("freeSoftware"));
     }
     StackPanel Station()
     {

@@ -50,6 +50,8 @@ sealed class StationsPanel
     static ContentDialog Dialog(FrameworkElement root) => new() { XamlRoot = root.XamlRoot, RequestedTheme = root.ActualTheme, CloseButtonText = T("cancel"), DefaultButton = ContentDialogButton.Primary }; static bool asking;
     public static FrameworkElement? Root;
     static async Task<bool> Ask(ContentDialog d) { if (asking) return false; asking = true; try { return await d.ShowAsync() == ContentDialogResult.Primary; } finally { asking = false; } }
+    /// Only something to read.
+    public static Task Tell(string title, string text) { var d = Dialog(Root!); d.Title = title; d.Content = text; d.CloseButtonText = "OK"; d.DefaultButton = ContentDialogButton.Close; return Ask(d); }
     static Task<bool> Sure(string title, string text, string yes) { var d = Dialog(Root!); d.Title = title; d.Content = text; d.PrimaryButtonText = yes; return Ask(d); }
     public static async Task<string?> Ask(string title, string text, string hint, string value) { var f = Ui.Field(double.NaN); f.Text = value; f.PlaceholderText = hint; var d = Dialog(Root!); d.Title = title; d.PrimaryButtonText = T("save"); var c = Ui.Column(8, f); if (text != "") c.Children.Insert(0, Ui.Text(text, 14, "Soft").With(t => t.TextWrapping = TextWrapping.Wrap)); d.Content = c; return await Ask(d) ? f.Text : null; }
 }
