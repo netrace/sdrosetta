@@ -1,10 +1,12 @@
 #!/bin/zsh
-# Do the texts and the callsign list say the same? Under a minute: two recordings played as if from the radio, one as a plain file.
+# Do the texts and the callsign list say the same? About a minute: two recordings and a generated signal (Olivia and CW) played as if from the radio, one recording as a plain file.
 # Built with the options of mb.sh, or the two would rebuild everything in turn.
 cd "${0:A:h}/.."
 F=(cw-7029-due-stazioni:7029 roma-psk31:14070 roma-psk31:)
-for f in $F; do [[ -f recordings/${f%:*}.wav ]] || { echo "callsign list: skipped, recordings missing"; exit 0 }; done
+G=$(mktemp -d); trap 'rm -r $G' EXIT; python3 -I scripts/olivia.py $G/olivia.wav || { echo "callsign list: no generated signal"; exit 1 }
+for f in $F; do [[ -f recordings/${f%:*}.wav ]] || { echo "callsign list: recordings missing, only the generated signal is tried"; F=(); break }; done
 nice swift build -j 4 -c release --product corebench -Xswiftc -enable-testing 2>&1 | grep 'error:'; [[ ${pipestatus[1]} == 0 ]] || { echo "callsign list: corebench does not build"; exit 1 }
-P=(); for f in $F; do k=${f#*:}; .build/release/corebench recordings/${f%:*}.wav ${k:+--fake-radio} $k --language en --check & P+=($!); done
+P=(); .build/release/corebench $G/olivia.wav --fake-radio 14070 --language en --check & P+=($!)
+for f in $F; do k=${f#*:}; .build/release/corebench recordings/${f%:*}.wav ${k:+--fake-radio} $k --language en --check & P+=($!); done
 R=0; for p in $P; do wait $p || R=1; done
 [[ $R == 0 ]] && echo "callsign list: as in the texts" || echo "callsign list: WRONG"; exit $R

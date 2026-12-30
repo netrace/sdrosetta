@@ -58,24 +58,33 @@ func report() {
     print("== \(tr(.stations))"); for s in m.book.shown { print("\(s.call)  \(s.submode ?? s.mode)  \(s.kHz.map { num($0, 1) } ?? "-") kHz") }
     print("== waterfall \(m.waterfall.frame > 0 ? "\(m.waterfall.width) x \(Waterfall.rows)" : "-")")
 }
-/// Olivia and the like are left out: today they may enter twice, a known defect with its own ticket, "Olivia and similar: cut or doubled callsigns in the list".
-/// What is wrong between the texts and the list: as from the radio every "From" is there once, to be checked if heard only once; from a plain file nobody is.
+/// What is wrong between the texts and the list: as from the radio every "From" is there once, to be checked if heard only once, and nobody is there whom
+/// no text names, for example with a letter less; from a plain file nobody is.
 func faults() -> [String] {
     guard a.contains("--fake-radio") else { return m.book.list.isEmpty ? [] : ["\(m.book.list.count) callsigns from a file that is not the radio"] }
-    var bad: [String] = [], seen = 0
-    for t in m.texts.list where !TextBook.streamed(t.mode) {
-        guard let c = t.qso.from else { continue }
-        seen += 1
-        let l = m.book.list.filter { $0.call == c && ($0.submode ?? $0.mode).uppercased() == t.mode.uppercased() && StationBook.band($0.kHz) == StationBook.band(t.kHz) }
-        // the same station may have more than one text: the one that repeats it most counts
-        let n = m.texts.list.filter { $0.mode == t.mode && $0.qso.from == c }.map { $0.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count }.max() ?? 0
+    // Olivia and the like have their own reader: every station that says "DE" counts, and the list has the ADIF name of the mode. SITOR-B enters as the others do
+    func own(_ mode: String) -> Bool { TextBook.streamed(mode) && !mode.hasPrefix("SITOR") }
+    func listed(_ mode: String) -> String { own(mode) ? Streamed.adif(mode) : mode.hasPrefix("RTTY") ? "RTTY" : mode }
+    func words(_ t: TextEntry) -> [String] { t.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.map(String.init) }
+    func place(_ s: Station) -> String { "\(s.submode ?? s.mode) \(num(s.kHz ?? 0, 1)) kHz" }
+    let texts = m.texts.list.filter { $0.qso.from != nil }; var bad: [String] = []
+    for t in texts {
+        let c = t.qso.from!, k = listed(t.mode), l = m.book.list.filter { $0.call == c && ($0.submode ?? $0.mode) == k && StationBook.band($0.kHz) == StationBook.band(t.kHz) }
+        // the same station may have more than one text: the one that repeats it most counts, or all of them if each has its own reader
+        let all = texts.filter { listed($0.mode) == k }.map { words($0).filter { $0 == c }.count }, n = own(t.mode) ? all.reduce(0, +) : all.max() ?? 0
         if l.count != 1 { bad.append("\(t.mode) \(num(t.hz)) Hz: From is in the list \(l.count) times") }
         else if l[0].sure != (n > 1) { bad.append("\(t.mode) \(num(t.hz)) Hz: read \(n) times, but sure is \(l[0].sure)") }
+        else if own(t.mode), l[0].times != n { bad.append("\(t.mode) \(num(t.hz)) Hz: read \(n) times, but the list says \(l[0].times)") }
+        guard own(t.mode) else { continue }
+        let w = words(t), others = Set(w.indices.dropFirst().filter { w[$0 - 1] == "DE" && SpokenCalls.amateur(w[$0]) != nil }.map { w[$0] })
+        let missing = others.filter { c in !m.book.list.contains { $0.call == c && ($0.submode ?? $0.mode) == k } }.count
+        if missing > 0 { bad.append("\(t.mode) \(num(t.hz)) Hz: \(missing) stations of the text are not in the list") }
     }
-    if seen == 0 { bad.append("no text with From: nothing was tried") }
-    let named = Set(m.texts.list.filter { !TextBook.streamed($0.mode) }.compactMap { t in t.qso.from.map { t.mode + " " + $0 } }).count
-    let listed = m.book.list.filter { s in let k = s.submode ?? s.mode; return ["CW", "RTTY", "PSK"].contains { k.hasPrefix($0) } && !TextBook.streamed(k) }.count
-    if listed > named { bad.append("\(listed) callsigns in the list, \(named) in the texts") }
+    if texts.isEmpty { bad.append("no text with From: nothing was tried") }
+    for s in m.book.list where ["CW", "RTTY", "PSK"].contains(where: { s.mode.hasPrefix($0) }) || m.texts.list.contains(where: { TextBook.streamed($0.mode) && [$0.mode, listed($0.mode)].contains(s.mode) }) {
+        let k = s.submode ?? s.mode
+        if !m.texts.list.contains(where: { listed($0.mode) == k && words($0).contains(s.call) }) { bad.append("\(place(s)): a callsign that no text has, or under another name of the mode") }
+    }
     if m.book.list != atEnd { bad.append("the list still moved after the end") }
     return bad
 }
