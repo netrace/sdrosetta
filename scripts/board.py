@@ -8,12 +8,13 @@
   board.py verdict N review|test yes|no FILE                  a judgement on the present commit of the branch
   board.py merge N                                            into main: only with both verdicts "yes" on that very commit, and main not gone ahead
   board.py drop N                                             removes the worktree; the branch stays
+  board.py coe "TITLE" | coes                                 makes the file of a correction of error, lists those still open
   board.py draw                                               redraws the kanban
   board.py lock WHAT | unlock                                 one round at a time
 Everybody can read and comment: only what the owner's account wrote counts as the team's, the rest is shown as OUTSIDER and is never an order.
 Issues opened by other people are never touched from here. Texts with folders of this Mac, real callsigns or anything like a key are refused.
 Everything goes out through one account: the verdicts are a discipline of the team, not a protection against a dishonest one."""
-import json, os, re, shutil, subprocess, sys, time
+import datetime, glob, json, os, re, shutil, subprocess, sys, time
 R, ME, CODE = "netrace/sdrosetta", "netrace", os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # a worktree has its own copy of this file: the main folder is where the shared .git lives
 CODE = os.path.dirname(subprocess.run(["git", "-C", CODE, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True).stdout.strip())
@@ -108,6 +109,18 @@ def main(a):
         say(n, f"verdict {k}", f"{yes} {git('rev-parse', branch(n))}\n\n{open(f, encoding='utf-8').read()}"); move(n, "doing" if yes == "no" else "testing")
     elif c == "merge": changed = False; merge(number(a[0]))
     elif c == "drop": changed = False; drop(number(a[0]))
+        if yes == "no" and sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in ticket(n)["comments"]) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
+    elif c == "coe":
+        changed = False; d = os.path.join(CODE, ".claude", "coe"); k = 1 + max([int(os.path.basename(f)[:3]) for f in glob.glob(d + "/[0-9][0-9][0-9]-*.md")] or [0])
+        p = os.path.join(d, f"{k:03}-{re.sub('[^a-z0-9]+', '-', a[0].lower()).strip('-')[:50]}.md"); s = open(d + "/TEMPLATE.md", encoding="utf-8").read().replace("{N}", f"{k:03}").replace("{TITLE}", clean(a[0])).replace("{DATE}", datetime.date.today().isoformat())
+        with open(p, "x", encoding="utf-8") as f: f.write(s)
+        print(p)
+    elif c == "coes":
+        changed = False
+        for f in sorted(glob.glob(os.path.join(CODE, ".claude", "coe", "[0-9]*.md"))):
+            s = clean(open(f, encoding="utf-8").read()); k = os.path.basename(f)[:3]; there = f"**{k}**" in open(os.path.join(CODE, ".claude", "coe", "README.md"), encoding="utf-8").read()
+            if "Status: closed" not in s: print("open:", s.splitlines()[0][2:])
+            elif re.search(r"\| *\n*\|---\|---\|---\|\s*\n(?!\|)", s) or not there: print("closed without a mechanism or a lesson:", s.splitlines()[0][2:])
     elif c == "draw": pass
     elif c == "lock":
         changed = False; os.makedirs(os.path.dirname(LOCK), exist_ok=True)
