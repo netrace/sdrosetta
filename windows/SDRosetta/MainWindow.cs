@@ -21,7 +21,7 @@ sealed record ReceiverRow(string Url, string Name, string Note);
 sealed record Choice(string Id, string Name) { public override string ToString() => Name; }
 
 /// The window only shows what the engine says and tells it what the user does: it decides nothing by itself.
-sealed partial class MainWindow : Window
+sealed class MainWindow : Window
 {
     const string Network = "kiwisdr";
     readonly Engine engine = new(); readonly Sound sound = new(); readonly Fall fall = new();
@@ -205,7 +205,7 @@ sealed partial class MainWindow : Window
             case "awake": SetThreadExecutionState(B(d["on"]) ? 0x80000001 : 0x80000000); break;
         }
     }
-    [LibraryImport("kernel32.dll")] private static partial uint SetThreadExecutionState(uint f);
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
     void Look(string l)
     {
         Pick(look, new[] { ("auto", "lookAuto"), ("light", "lookLight"), ("dark", "lookDark") }.Select(x => new Choice(x.Item1, T(x.Item2))), l);

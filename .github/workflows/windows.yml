@@ -14,7 +14,16 @@ jobs:
       SWIFT: "6.4.4"
     steps:
       - uses: actions/checkout@v4
+      # the engine takes long to build: if its sources are the same, the one of last time is used
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: |
+            out
+            scene.wav
+          key: engine-${{ hashFiles('Package.swift', 'Sources/**') }}
       - name: Install Swift
+        if: steps.ready.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $u = "https://download.swift.org/swift-$env:SWIFT-release/windows10/swift-$env:SWIFT-RELEASE/swift-$env:SWIFT-RELEASE-windows10.exe"
@@ -26,6 +35,7 @@ jobs:
             [Environment]::GetEnvironmentVariable('Path', $where) -split ';' | Where-Object { $_ -match 'Swift' } | ForEach-Object { $_ >> $env:GITHUB_PATH }
           }
       - name: Build
+        if: steps.ready.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           swift --version
@@ -36,6 +46,7 @@ jobs:
           "BIN=$bin" >> $env:GITHUB_ENV
           "BENCH=$bin\modebench.exe" >> $env:GITHUB_ENV
       - name: Gather the engine
+        if: steps.ready.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory out | Out-Null; Copy-Item "$env:BIN\engine.exe" out
@@ -46,6 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: engine, path: out, retention-days: 7 }
       - name: Try
+        if: steps.ready.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $script:bad = 0
