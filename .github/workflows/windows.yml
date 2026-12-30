@@ -131,7 +131,7 @@ jobs:
       - name: Make the installer, install and open what it installed
         shell: pwsh
         run: |
-          Copy-Item LICENSE app\LICENSE.txt; Copy-Item CREDITS.md app\CREDITS.txt
+          & 'C:\Program Files\Git\bin\bash.exe' windows/licences.sh app/Licences; if ($LASTEXITCODE) { exit 1 }
           $i = (Get-Command iscc -ErrorAction SilentlyContinue).Source; if (-not $i) { $i = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }; if (-not (Test-Path $i)) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
           & $i /Q "/DApp=$PWD\app" /DVersion=0.1 windows\installer.iss; if ($LASTEXITCODE) { exit 1 }
           $s = Get-Item SDRosetta-0.1-Windows.exe; "{0}: {1:N0} MB" -f $s.Name, ($s.Length / 1MB)

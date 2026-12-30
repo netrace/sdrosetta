@@ -1,0 +1,67 @@
+# SDRosetta for Windows
+
+> **In preparation: there is nothing to download yet.** The Windows version is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio.
+
+The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program.
+
+## What you need
+
+- Windows 10 (version 1809 or later) or Windows 11, 64 bit, on an Intel or AMD processor.
+- About 200 MB more if you want voice transcription.
+
+## Installing
+
+The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+
+## First steps
+
+**With your own radio.** Connect it with its USB cable or an audio interface and set it to USB. Choose the audio input at the top left, type the frequency of the radio and press **Listen**.
+
+**Without a radio.** Press **Choose Receiver…** and pick a KiwiSDR or an OpenWebRX. The known frequencies have a page of their own: search by name, country or number, and choose one to tune the receiver.
+
+**With an RTL-SDR stick.** Windows needs the WinUSB driver for it, once:
+1. Plug the stick in and open [Zadig](https://zadig.akeo.ie).
+2. Choose the stick (often *Bulk-In, Interface (Interface 0)*; if it is not listed, turn on *Options → List All Devices*).
+3. Choose **WinUSB** and install it. Be sure the stick is the one selected: Zadig replaces the driver of whatever is.
+
+The stick then appears among the inputs. One on another computer works without any driver, through its `rtl_tcp` address.
+
+**With CAT.** On the **CAT** page choose the model, the port and the speed set in the radio, then turn on **Connect the radio**. Many Icom, Kenwood, Elecraft and Yaesu radios are built in, nineteen OmniRig files are included and others can be added; `rigctld` works too. SDRosetta reads those files by itself, so OmniRig does not have to be installed. The app never transmits.
+
+**Voice transcription.** On the **Voice** page press the button that downloads the Whisper model (about 190 MB, once, from Hugging Face). From then on the voice is transcribed on your computer: the sound never leaves it. On a slow computer the text may arrive late.
+
+## Differences from the Mac version
+
+| | Mac | Windows |
+|---|---|---|
+| Modes | all | the same |
+| KiwiSDR, OpenWebRX, RTL-SDR, `rtl_tcp`, CAT | yes | yes |
+| WebSDR | yes | not yet |
+| Transcription | macOS models, macOS 26 | Whisper, any supported Windows |
+| Updates from inside the app | yes | not yet: install the new version over the old one |
+
+## What has been tried
+
+On GitHub's Windows servers, with generated signals:
+- the decoding engine gives the same results as on the Mac for a scene with RTTY, PSK31, CW, Olivia and FT8, and the same sensitivity for FT8 and FT4;
+- the engine reads the same signals from a pretended sound card and from a pretended KiwiSDR.
+
+Not tried yet: a real sound card, a real stick, a real radio on CAT.
+
+## Building
+
+The window is written in C# (WPF), the engine in Swift; they talk through a pipe. You need the [Swift toolchain](https://www.swift.org/install/windows/), the [.NET 9 SDK](https://dotnet.microsoft.com), Git Bash with MinGW's gcc for the libraries and [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer.
+
+```bash
+swift build -c release --product engine -Xswiftc -enable-testing
+```
+
+```bash
+Libraries/windows.sh libs
+```
+
+```bash
+dotnet publish windows/SDRosetta -c Release -o out
+```
+
+Then put `engine.exe`, the Swift and Visual C++ runtime libraries and the content of `libs` beside `SDRosetta.exe`. Every step, with the tests, is in [windows.yml](../.github/workflows/windows.yml).

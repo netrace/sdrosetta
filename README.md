@@ -144,6 +144,9 @@ You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app r
 1. Download the `.dmg` file from the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".
 
+### Windows
+A version for Windows 10 and 11 is in preparation: same engine, its own window. There is nothing to download yet; what it does and what is missing is in [docs/WINDOWS.md](docs/WINDOWS.md).
+
 ## Building
 
 You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required.

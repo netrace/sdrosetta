@@ -16,7 +16,7 @@ OutputBaseFilename=SDRosetta-{#Version}-Windows
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile={#App}\LICENSE.txt
+LicenseFile={#App}\Licences\SDRosetta (GPL 3).txt
 UninstallDisplayIcon={app}\SDRosetta.exe
 CloseApplications=yes
 [Languages]

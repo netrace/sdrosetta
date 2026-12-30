@@ -49,11 +49,15 @@ Internet receivers: the messages of OpenWebRX were learned from the source code 
 
 ## RTL-SDR driver, libusb and rtl_433
 
-`Contents/Frameworks/librtlsdr.dylib` contains the RTL-SDR driver and libusb, `Contents/Helpers/rtl_433` is a program of its own that SDRosetta starts when needed. Both are built from the unmodified sources in `Libraries/` by `Libraries/radio.sh`, so you can replace them. rtl_433 also contains mongoose (Cesanta, GPL 2) and jsmn (Serge Zaitsev, MIT). The licences are in the app's `Contents/Resources` folder.
+`Contents/Frameworks/librtlsdr.dylib` contains the RTL-SDR driver and libusb, `Contents/Helpers/rtl_433` is a program of its own that SDRosetta starts when needed. Both are built from the unmodified sources in `Libraries/` by `Libraries/radio.sh`, so you can replace them. On Windows they are `rtlsdr.dll` and `rtl_433.exe`, beside the program, built by `Libraries/windows.sh`. rtl_433 also contains mongoose (Cesanta, GPL 2) and jsmn (Serge Zaitsev, MIT). The licences are in the app's `Contents/Resources` folder.
+
+## Windows version
+
+Besides the parts marked above, it carries the runtime libraries of [Swift](https://github.com/swiftlang/swift) (Apache 2.0 with Runtime Library Exception), of [.NET](https://github.com/dotnet/runtime) and [WPF](https://github.com/dotnet/wpf) (MIT) and of Microsoft Visual C++ (redistributable under Microsoft's terms). The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell and Martijn Laan. The licences are in the `Licences` folder beside the program.
 
 ## codec2
 
-It is a separate library, `Contents/Frameworks/libcodec2.dylib`, unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Libraries/`, inside the SDRosetta sources.
+It is a separate library, `Contents/Frameworks/libcodec2.dylib` (`codec2.dll` on Windows), unmodified. Copyright © David Rowe and contributors, LGPL 2.1 licence. You can replace it with your own version: sources, instructions and licence are in `Libraries/`, inside the SDRosetta sources.
 
 Its `varicode*` files instead state "GNU General Public License version 2.1", a version that does not exist: codec2 as a whole is published under the LGPL 2.1.
 
