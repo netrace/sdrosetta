@@ -189,7 +189,8 @@ package final class Model: ObservableObject {
     }
     /// Callsigns read in modes with text, such as CW: whoever transmits counts.
     private func collect(_ s: [Signal], _ now: Double) {
-        guard listening else { return }
+        // a file only when it stands for the radio, and only while it plays: `live` stays true after the end
+        guard listening || fileName != nil && Self.fakeRadio != nil else { return }
         for g in s where g.hit.certainty > .described {
             guard let c = g.qso.from else { continue }
             let n = g.log.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
