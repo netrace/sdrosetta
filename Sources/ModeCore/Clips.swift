@@ -69,7 +69,12 @@ public final class ClipStore {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let size = 44 + x.count * 2
-            if let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, free < Int64(minFree) {
+            #if canImport(Darwin)
+            let free = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+            #else
+            let free = (try FileManager.default.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? NSNumber)?.int64Value
+            #endif
+            if let free, free < Int64(minFree) {
                 problem = "Disco quasi pieno: non salvo altri spezzoni"; return nil
             }
             guard makeRoom(size) else { problem = "Archivio pieno di spezzoni con nome tuo: non salvo altro"; return nil }

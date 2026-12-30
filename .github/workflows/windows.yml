@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           swift --version
-          swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build.txt | Select-String 'error:|^Build' | Select-Object -Unique
+          swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build.txt | Select-String -NoEmphasis 'error:|^Build' | Select-Object -Unique
           $bin = swift build -c release --product modebench --show-bin-path
           if (-not (Test-Path "$bin\modebench.exe")) { exit 1 }
           "BENCH=$bin\modebench.exe" >> $env:GITHUB_ENV
