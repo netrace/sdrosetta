@@ -35,9 +35,9 @@ wait $MAC; cat $T/all $T/update 2>/dev/null
 [[ $(cat $T/all.end 2>/dev/null) == 0 ]] || stop "scripts/all.sh failed"
 grep -q '^recordings: as expected' $T/all && grep -q '^callsign list: as in the texts' $T/all || stop "recordings or callsign list"
 C=($(sed -n 's/^clean traps \([0-9]*\) of \([0-9]*\).*/\1 \2/p' $T/all)); [[ -n $C[1] && $C[1] == $C[2] && $C[1] -ge 23 ]] || stop "false alarms"
-# the table of generated signals: no row may be missing that was right in recordings/table.txt
-grep '/1 ' $T/all | sort > $T/table; [[ -f recordings/table.txt ]] || stop "recordings/table.txt is missing"
-[[ -z $(comm -13 <(cut -c1-22 recordings/table.txt | sort) <(cut -c1-22 $T/table | sort)) ]] || { comm -13 <(cut -c1-22 recordings/table.txt | sort) <(cut -c1-22 $T/table | sort); stop "modes that were recognised and no longer are" }
+# the table of generated signals: nothing that was recognised in recordings/table.txt may be missed now
+grep -q '^TOTALE' $T/all || stop "the table of generated signals is missing"; grep '/1 ' $T/all > $T/table
+python3 -I scripts/table.py recordings/table.txt $T/table || stop "signals that were recognised and no longer are"
 grep -q '^off: .*fetched 0' $T/update && grep -q '^by itself: 9.0' $T/update && grep -q '^whole' $T/update && grep -q "^changed file: $V," $T/update || stop "the update of an installed copy (scripts/update.sh)"
 [[ -n $TRY ]] && { echo "all checks passed; nothing published"; exit }
 [[ $W == "completed success" ]] || stop "the Windows run: ${W:-never started}"
