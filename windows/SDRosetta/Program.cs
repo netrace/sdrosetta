@@ -18,7 +18,7 @@ static class Program
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Told(x); };
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(_ => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
+        Application.Start(p => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
     }
     /// In the trials the error goes beside the photographs and the program ends; otherwise the user reads it.
     public static void Told(Exception e)
