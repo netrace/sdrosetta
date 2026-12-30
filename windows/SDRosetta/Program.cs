@@ -13,10 +13,15 @@ static class Program
     static int Main()
     {
         var app = new Application { ThemeMode = ThemeMode.System };
-        app.DispatcherUnhandledException += (_, e) => {
-            if (Option("--photos") is { } f) { File.WriteAllText(Path.Combine(f, "error.txt"), e.Exception.ToString()); Environment.Exit(2); }
-            MessageBox.Show(e.Exception.Message, "SDRosetta", MessageBoxButton.OK, MessageBoxImage.Error); e.Handled = true;
-        };
-        return app.Run(new MainWindow());
+        app.DispatcherUnhandledException += (_, e) => { Told(e.Exception); e.Handled = true; };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Told(x); };
+        MainWindow w; try { w = new MainWindow(); } catch (Exception e) { Told(e); return 1; }       // without a window there is nothing to go on with
+        return app.Run(w);
+    }
+    /// In the trials the error goes beside the photographs and the program ends; otherwise the user reads it.
+    static void Told(Exception e)
+    {
+        if (Option("--photos") is { } f) { File.WriteAllText(Path.Combine(f, "error.txt"), e.ToString()); Environment.Exit(2); }
+        MessageBox.Show(e.Message, "SDRosetta", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }
