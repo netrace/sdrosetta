@@ -29,6 +29,6 @@ Click 'USB'; Click 'FT8' 'Button'; Shot 'presets'; Keys '{ESC}'; Click 'Messages
 Keys '^k'; Start-Sleep 1; Keys 'shannon'; Start-Sleep 1; Shot 'known'; Keys '%{F4}'
 Keys '^,'; Start-Sleep 1; Click 'Station'; Shot 'station'; Click 'CAT'; Shot 'rig'; Click 'General'; Shot 'general'; Keys '%{F4}'
 Click 'Stop'; Need 'Listen'; Click 'Input' 'ComboBox'; Keys '{END}{ENTER}'; Start-Sleep 7; Shot 'receivers'; Click 'OpenWebRX'; Start-Sleep 4; Shot 'open'; Keys '{ESC}'; Click 'CW'; Shot 'network'
-if ($p.HasExited) { "the program has closed: $($p.ExitCode)"; exit 1 }; $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(10000)) { 'does not close'; $p.Kill(); $script:bad++ }
+if ($p.HasExited) { "the program has closed: $($p.ExitCode)"; exit 1 }; $r = $w.Current.BoundingRectangle; $x = [int]($r.Right - 30); $y = [int]($r.Y + 22); Mouse $x $y 2; Mouse $x $y 4; if (-not $p.WaitForExit(10000)) { 'does not close'; $p.Kill(); $script:bad++ }
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(1200, $_.Message.Length)) }
 Get-Content "$env:TEMP\SDRosetta-error.txt" -ErrorAction SilentlyContinue; "problems: $script:bad"; exit [Math]::Min(1, $script:bad)

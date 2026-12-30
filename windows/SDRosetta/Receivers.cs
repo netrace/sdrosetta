@@ -30,7 +30,7 @@ sealed class ReceiverPanel
         View.RowSpacing = 10; View.Padding = new(4); View.Width = 560; View.Height = 560; none.VerticalAlignment = VerticalAlignment.Top;
         On("servers", List); On("tuning", d => Current(d["network"]!)); On("state", d => { sound.IsOn = B(d["monitor"]); volume.Value = D(d["volume"]) ?? 0.5; volume.IsEnabled = sound.IsOn; var on = B(d["listening"]) && B(d["network"]); stop.Seen(on); listen.Seen(!on); listen.IsEnabled = B(d["network"]) && B(Last("tuning")?["network"]?["ready"]); });
     }
-    public void Opened() { var k = S(Last("tuning")?["network"]?["kind"]); Do("servers", Kinds.Contains(k) ? k : "KiwiSDR"); }
+    public void Opened() { var k = S(Last("tuning")?["network"]?["kind"]); Do("servers", Kinds.Contains(k) ? k : "KiwiSDR"); find.Focus(FocusState.Programmatic); }
     void Use() { if (typed == "") return; Do("server", new JsonObject { ["text"] = typed, ["name"] = Uri.TryCreate(typed, UriKind.Absolute, out var u) && u.Host != "" ? u.Host : typed }); }
     static string Mhz(JsonNode? k) => ((D(k) ?? 0) / 1000).ToString("0.###", Culture);
     void Current(JsonNode n)

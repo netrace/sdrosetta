@@ -17,6 +17,7 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#App}\Licences\SDRosetta (GPL 3).txt
+SetupIconFile=SDRosetta\SDRosetta.ico
 UninstallDisplayIcon={app}\SDRosetta.exe
 CloseApplications=yes
 [Languages]
