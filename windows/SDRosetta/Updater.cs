@@ -8,11 +8,11 @@ using static SDRosetta.Hub;
 
 namespace SDRosetta;
 
-/// Updates from the GitHub releases whose tag is `windows-X.Y`. Looking asks only for the list of versions and sends nothing about the user;
+/// Updates from the GitHub releases, `vX.Y`, the same for Mac and Windows: those without an installer for Windows are passed over. Looking asks only for the list of versions and sends nothing about the user;
 /// installing happens when the program is closed, or on a click, and only if the installer carries the author's signature (the same as for the Mac, `scripts/sign.swift`).
 sealed class Updater
 {
-    const string Key = "A3+b2FGm/5OgDDALBiyaJXTYdqnprNxImzIQ0FCJJr4=", Releases = "https://api.github.com/repos/netrace/sdrosetta/releases?per_page=30", Tag = "windows-"; const int Largest = 400_000_000;
+    const string Key = "A3+b2FGm/5OgDDALBiyaJXTYdqnprNxImzIQ0FCJJr4=", Releases = "https://api.github.com/repos/netrace/sdrosetta/releases?per_page=30", Tag = "v"; const int Largest = 400_000_000;
     public static readonly Version Mine = typeof(Updater).Assembly.GetName().Version is { } v ? new(v.Major, v.Minor) : new(0, 0);
     sealed record Release(Version Version, string Page, string? File, string? Signature);
     enum State { Idle, Checking, Found, Loading, Installing, Ready, Failed }
@@ -68,7 +68,7 @@ sealed class Updater
         if (!asked && S(kept["skipped"]) == r.Version.ToString()) { Turn(State.Idle); return; }
         release = r; Turn(State.Found); if (Silent) await Prepare(); if (Test != null && Environment.GetCommandLineArgs().Contains("--update-now")) await Install();
     }
-    /// The Mac's releases are in the same list, with other tags.
+    /// A release can be for the Mac alone: without the Windows installer it is not offered. Up to 0.5 the tags were `windows-X.Y`.
     static Release? Newest(string s)
     {
         Release? best = null;
@@ -76,7 +76,7 @@ sealed class Updater
         {
             var t = S(x["tag_name"]); if (B(x["draft"]) || !t.StartsWith(Tag) || !Version.TryParse(t[Tag.Length..], out var v) || t != Tag + v || best != null && v <= best.Version) continue; var name = $"SDRosetta-{v}-Windows.exe";
             string? file(string n) => L(x["assets"]).Where(a => S(a["name"]) == n).Select(a => S(a["browser_download_url"])).FirstOrDefault(a => a.StartsWith("https://") || Test != null && a.StartsWith("http://127.0.0.1:"));
-            best = new(v, $"https://github.com/netrace/sdrosetta/releases/tag/{t}", file(name), file(name + ".sig"));
+            if (file(name) is { } exe) best = new(v, $"https://github.com/netrace/sdrosetta/releases/tag/{t}", exe, file(name + ".sig"));
         }
         return best;
     }

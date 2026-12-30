@@ -1,6 +1,6 @@
 # SDRosetta for Windows
 
-> **Trial version: [SDRosetta 0.5 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.5).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
+> Download: the `-Windows.exe` file of the [latest release](https://github.com/netrace/sdrosetta/releases/latest), the same version as for the Mac. On a real Windows computer it has been used with a KiwiSDR and with a sound card; an RTL-SDR stick and a radio connected through CAT have not been tried there yet. Reports are welcome, good or bad.
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 
@@ -13,11 +13,11 @@ The recognition and decoding are the same as on the Mac: the same code, built fo
 
 ## Installing
 
-Download `SDRosetta-0.5-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+Download the `-Windows.exe` file from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
 
 ## Updates
 
-Once a day the app reads the list of versions from GitHub; nothing about you is sent, and it can be turned off in the settings. From 0.5 on a new version is downloaded by itself (not on metered connections), its signature is checked, and it is installed when you close the app; a strip at the top says it is ready, and one click installs it at once and opens the app again. If you open the app while it is being installed, it starts as soon as that has finished. This too can be turned off: then the strip only offers the new version. An installer without the right signature is refused. Versions 0.1 and 0.2 cannot do this yet: install this one over them by hand, once.
+Once a day the app reads the list of versions from GitHub; nothing about you is sent, and it can be turned off in the settings. A new version is downloaded by itself (not on metered connections), its signature is checked, and it is installed when you close the app; a strip at the top says it is ready, and one click installs it at once and opens the app again. If you open the app while it is being installed, it starts as soon as that has finished. This too can be turned off: then the strip only offers the new version. An installer without the right signature is refused. The trial versions 0.1 and 0.2 cannot do this: install this one over them by hand, once.
 
 ## First steps
 
@@ -44,7 +44,7 @@ The stick then appears among the inputs. One on another computer works without a
 | KiwiSDR, OpenWebRX, RTL-SDR, `rtl_tcp`, CAT | yes | yes |
 | WebSDR | yes | not yet |
 | Transcription | macOS models, macOS 26 | Whisper, any supported Windows |
-| Updates from inside the app | yes | yes, from 0.3 on |
+| Updates from inside the app | yes | yes |
 
 ## What has been tried
 
@@ -57,7 +57,9 @@ On GitHub's Windows servers, with generated signals:
 - the installer installs, starts and removes the program;
 - the program updates itself from a pretended GitHub, and refuses a changed installer or one of another version.
 
-Not tried yet: a real sound card, a real stick, a real radio on CAT.
+On a real Windows computer, by the author: listening through a KiwiSDR and through a sound card.
+
+Not tried yet: a real stick, a real radio on CAT.
 
 ## Building
 

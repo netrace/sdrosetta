@@ -139,13 +139,14 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 
 ## Installing
 
+### Mac
 You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app runs on both.
 
 1. Download the `.dmg` file from the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".
 
 ### Windows
-There is a first trial version for Windows 10 and 11: [SDRosetta 0.5 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.5). Same engine, a native window laid out like the one on the Mac. It has not been tried yet on a real Windows computer: how to install it, what it does and what is missing is in [docs/WINDOWS.md](docs/WINDOWS.md).
+You need Windows 10 (1809 or later) or Windows 11, 64 bit, Intel or AMD. Download the `-Windows.exe` file from the same [latest release](https://github.com/netrace/sdrosetta/releases/latest) and open it. Same engine and same version as on the Mac, in a native window laid out in the same way. RTL-SDR sticks and radios connected through CAT have not been tried yet on a real Windows computer: details and differences are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Building
 

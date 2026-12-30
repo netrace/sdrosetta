@@ -7,7 +7,7 @@ function Shot($name) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = N
 function Sign($file, $to) { & $ssl pkeyutl -sign -inkey key.pem -rawin -in $file -out sig.bin; [IO.File]::WriteAllText("$PWD\$to", [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\sig.bin"))) }
 function Offer($version) { Copy-Item $next "feed\SDRosetta-$version-Windows.exe"; Sign $next "feed\SDRosetta-$version-Windows.exe.sig"
   $a = foreach ($n in "SDRosetta-$version-Windows.exe", "SDRosetta-$version-Windows.exe.sig") { '{"name":"' + $n + '","browser_download_url":"http://127.0.0.1:8123/' + $n + '"}' }
-  [IO.File]::WriteAllText("$PWD\feed\list.json", '[{"tag_name":"v99.0","draft":false,"assets":[]},{"tag_name":"windows-' + $version + '","draft":false,"assets":[' + ($a -join ',') + ']},{"tag_name":"windows-0.1","draft":false,"assets":[]}]') }
+  [IO.File]::WriteAllText("$PWD\feed\list.json", '[{"tag_name":"v99.0","draft":false,"assets":[{"name":"SDRosetta-99.0.dmg","browser_download_url":"http://127.0.0.1:8123/no"}]},{"tag_name":"windows-98.0","draft":false,"assets":[]},{"tag_name":"v' + $version + '","draft":false,"assets":[' + ($a -join ',') + ']},{"tag_name":"v0.1","draft":false,"assets":[]}]') }
 $web = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '-d', 'feed' -PassThru -WindowStyle Hidden
 # the server can be slow to start: until it answers, a program that finds nothing is right
 $t = Get-Date; $up = $false; while (-not $up -and ((Get-Date) - $t).TotalSeconds -lt 60) { try { $up = (Invoke-WebRequest 'http://127.0.0.1:8123/' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { Start-Sleep -Milliseconds 300 } }; "pretended GitHub answers: $up, after {0:0.0} s" -f ((Get-Date) - $t).TotalSeconds

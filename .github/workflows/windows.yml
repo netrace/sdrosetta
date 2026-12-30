@@ -2,7 +2,9 @@
 name: Windows
 on:
   push:
-    branches: [windows]
+    branches: [main]
+    # only what ends up in the Windows program, or tries it
+    paths: ['Sources/**', '!Sources/ModeFinderApp/**', 'Package.swift', 'Libraries/**', 'windows/**', 'scripts/engine.py', '.github/**']
   workflow_dispatch:
 permissions:
   contents: read
