@@ -148,6 +148,9 @@ You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app r
 ### Windows
 You need Windows 10 (1809 or later) or Windows 11, 64 bit, Intel or AMD. Download the `-Windows.exe` file from the same [latest release](https://github.com/netrace/sdrosetta/releases/latest) and open it. Same engine and same version as on the Mac, in a native window laid out in the same way. RTL-SDR sticks and radios connected through CAT have not been tried yet on a real Windows computer: details and differences are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## Reports and who works on it
+Found a bug, or missing something? [Open an issue](https://github.com/netrace/sdrosetta/issues). Those marked `team` come from a team of AI agents that tries and improves the app: simulated users who really use it, developers, a reviewer and a tester. What is published is decided by IU2VTP.
+
 ## Building
 
 You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required.
