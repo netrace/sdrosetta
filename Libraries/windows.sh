@@ -10,5 +10,5 @@ gcc -O1 -w -std=gnu11 -I$D -I"$G" -o "$G/gen" $D/generate_codebook.c; B=$D/codeb
 "$G/gen" ge_cb $B/gecb.txt > "$G/codebookge.c"; "$G/gen" newamp1vq_cb $B/train_120_{1,2}.txt > "$G/codebooknewamp1.c"; "$G/gen" newamp1_energy_cb $B/newamp1_energy_q.txt > "$G/codebooknewamp1_energy.c"
 printf '%s\n' $D/*.c "$G"/*.c | grep -v generate_codebook | compile "$T/c2" -O3 -w -std=gnu11 -DGIT_HASH='"1.3.0"' -I$D -I"$G"; gcc -shared -static -static-libgcc -o "$O/codec2.dll" "$T"/c2/*.o -Wl,--export-all-symbols; echo codec2.dll
 printf '%s\n' rtl_433/src/*.c rtl_433/src/devices/*.c rtl_433/src/getopt/*.c | compile "$T/433" -O2 -w -std=gnu11 -DTHREADS -D_WIN32_WINNT=0x0601 -Irtl_433/include -Irtl_433/src/getopt
-gcc -static -o "$O/rtl_433.exe" "$T"/433/*.o -lws2_32 -lpthread; echo rtl_433.exe
+gcc -static -o "$O/rtl_433.exe" "$T"/433/*.o -lws2_32 -lnetapi32 -lpthread; echo rtl_433.exe
 rm -rf "$T"; ls -l "$O"
