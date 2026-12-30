@@ -123,7 +123,7 @@ final class Mt63Reader: LiveText {
     private var rows: [[Float]] = [], gone = 0, weak = 0, check = 0, trimmed = false
     private var L = 32, off = 0
     private static let look = 4
-    private var near: [(code: Int, fit: Float)] = [], text = "", high = false, lead = -1, fits: Float = 0, count = 0, closing = Closing(), ended = false
+    private var near: [(code: Int, fit: Float)] = [], text = "", high = false, lead = -1, fits: Float = 0, count = 0, closing = Closing(), ended = false, torn = false
 
     init?(_ hit: Hit, id: Int, audio: [Float], now: Int) {
         guard let w = Mt63.widths.first(where: { hit.mode.hasPrefix("MT63-\($0)") }) else { return nil }
@@ -218,7 +218,7 @@ final class Mt63Reader: LiveText {
         // the first choice is made on few letters: it is checked again, and if it was wrong everything is re-read from the start
         if weak == 0, !trimmed, rows.count > check {
             check = rows.count + (check < 300 ? 48 : 400); let old = (L, off)
-            if lockOn(), old != (L, off) { mode = "MT63-\(width)" + (L == 64 ? "L" : "S"); text = ""; near = []; gone = 0; fits = 0; count = 0 }
+            if lockOn(), old != (L, off) { mode = "MT63-\(width)" + (L == 64 ? "L" : "S"); text = ""; near = []; gone = 0; fits = 0; count = 0; closing = Closing(); torn = false }
         }
         while gone < rows.count - L {
             let c = read(gone, L, off); near.append((c.code, c.fit)); gone += 1
@@ -236,14 +236,15 @@ final class Mt63Reader: LiveText {
     /// A letter counts if it stands out together with its neighbours: alone it could come from the noise.
     private func emit(_ i: Int) {
         let around = near[max(0, i - Self.look)...min(near.count - 1, i + Self.look)].map(\.fit), c = near[i]
-        guard around.count > Self.look, around.reduce(0, +) / Float(around.count) > 10.5 else { closing.push(nil); high = false; lead = -1; return }
+        guard around.count > Self.look, around.reduce(0, +) / Float(around.count) > 10.5 else { closing.push(nil); torn = !text.isEmpty; high = false; lead = -1; return }
         fits += c.fit; count += 1
         if c.fit < 10 { closing.push(nil); if !text.isEmpty { text += "·" }; high = false; lead = -1; return }
         // 127 announces a letter beyond 128: Latin-1, or UTF-8 in two pieces
         if c.code == 127 { high = true; return }
-        let k = c.code + (high ? 128 : 0); high = false; closing.push(k)
+        let k = c.code + (high ? 128 : 0); high = false
+        if torn, k >= 32 { torn = false; if !closing.ended, !text.hasSuffix(" … ") { text += " … " } }      // letters were lost since the last one
         if k == 0xC2 || k == 0xC3 { lead = k; return }
         if lead > 0, k >= 128, k < 192 { text += Streamed.clean((lead & 3) << 6 | k & 63) } else if k >= 10 { text += Streamed.clean(k) }
-        lead = -1
+        closing.push(k); lead = -1
     }
 }

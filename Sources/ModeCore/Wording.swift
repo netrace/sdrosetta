@@ -55,7 +55,8 @@ struct Wording {
     /// `bonus`: how much the signal itself assures that the letter is good.
     mutating func add(_ c: Int, bonus: Float = 0) { tail.append(Glyph(c: c, d: score(c, after: last, same: same) + bonus)); same = c == last ? same + 1 : 1; if c >= 0 { last = c }; if tail.count > 500 { freeze() } }
     /// A new transmission: what follows must prove from scratch that it is text.
-    mutating func pause() { freeze(all: true); inText = false; last = -2 }
+    /// If the one before had not said that it was finished, something may be missing in between.
+    mutating func pause() { freeze(all: true); inText = false; last = -2; if !closing.ended, !fixed.isEmpty, !fixed.hasSuffix("… ") { fixed += " … " } }
     private func paths() -> [Bool] {
         var a: Float = inText ? 0 : -Self.turn, b: Float = inText ? -Self.turn : 0, back: [(Bool, Bool)] = []          // a text, b garbage
         for (i, g) in tail.enumerated() {

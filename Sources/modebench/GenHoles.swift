@@ -15,7 +15,7 @@ func holesBench() {
     if !modes.isEmpty { wrong += idleHoles(modes, talk) }
     print(wrong == 0 ? "holes: all as they must be" : "holes: \(wrong) WRONG"); if wrong > 0 { exit(1) }
 }
-private let C = "OH1TST", turn = opt("--base").flatMap(Int.init) ?? 0
+private let C = "OH1TST", other = opt("--base").flatMap(Int.init) ?? 0
 private func names(_ t: String, _ ended: Bool = false, _ twice: Bool = false) -> Set<String> { Set(Streamed.heard(t, ended: ended, twice: twice).map(\.call)) }
 
 // MARK: the text alone
@@ -60,8 +60,8 @@ private func textHoles(_ talk: Bool) -> Int {
 /// Every callsign that the list would take, by both ways: the reader of the mode and the recogniser. Asked at every step, as the app does.
 private func listed(_ x: [Float]) -> (calls: Set<String>, text: String) {
     let d = ModeDetector(sampleRate: fs); var seen = Set<String>(), texts: [Int: String] = [:]
-    d.onRead = { r in texts[r.id] = r.text; if r.checked, let c = r.from { seen.insert(c); seen.formUnion(names(r.text, r.ended, r.twice)) } }
-    for k in stride(from: 0, to: x.count, by: 20_000) { d.process(Array(x[k..<min(x.count, k + 20_000)])); for s in d.signals where s.hit.certainty > .described { if let c = s.qso.from { seen.insert(c) } } }
+    d.onRead = { r in guard Streamed.reports(r.mode) else { return }; texts[r.id] = r.text; if r.checked, let c = r.from { seen.insert(c); seen.formUnion(names(r.text, r.ended, r.twice)) } }
+    for k in stride(from: 0, to: x.count, by: 20_000) { d.process(Array(x[k..<min(x.count, k + 20_000)])); for s in d.signals where s.hit.certainty > .described && Streamed.reports(s.hit.mode) { if let c = s.qso.from { seen.insert(c) } } }
     return (seen, texts.sorted { $0.key < $1.key }.map(\.value).joined(separator: " | "))
 }
 /// The reader alone, opened as the detector does: a hundred times quicker than the whole recognition.
@@ -80,7 +80,7 @@ private func followed(_ m: String, _ width: Double, _ x: [Float]) -> (calls: Set
     return (seen, texts.sorted { $0.key < $1.key }.map(\.value).joined(separator: " | "))
 }
 private func noisy(_ x: [Float], after: Double, _ seed: UInt64) -> [Float] {
-    var r = RNG(s: seed + UInt64(turn) * 100), y = [Float](repeating: 0, count: 8000) + x + [Float](repeating: 0, count: Int(after * fs))
+    var r = RNG(s: seed + UInt64(other) * 100), y = [Float](repeating: 0, count: 8000) + x + [Float](repeating: 0, count: Int(after * fs))
     let p = x.filter { $0 != 0 }, g = 0.2 / max(1e-9, (p.reduce(0) { $0 + $1 * $1 } / Float(max(1, p.count))).squareRoot()); for i in y.indices { y[i] = g * y[i] + 0.01 * Float(r.g()) }
     return y
 }
@@ -97,7 +97,7 @@ private func judge(_ title: String, _ all: [Trial], _ talk: Bool, _ hear: @escap
     print("\(title): \(all.count) signals, \(bad) wrong\(apart > 0 ? ", \(apart) cut by lost packets with no mark (ticket #6)" : "")"); return bad
 }
 /// One packet for each piece; nil, a lost one. "\u{4}" as a piece: the end of the link.
-private func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false) -> [Float] {
+func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false, fc: Double = 1500) -> [Float] {
     var b: [(Bool?, Double)] = [], inv = false
     for (i, s) in p.enumerated() { for _ in 0..<(fec ? 2 : 1) {
         if let s {
@@ -107,7 +107,7 @@ private func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false) -> [Flo
         } else { b.append((nil, 960)) }
         if !fec { b.append((nil, 290)) }; inv.toggle()
     } }
-    return fskWave(b, fc: 1500, shift: 200)
+    return fskWave(b, fc: fc, shift: 200)
 }
 private func pactorHoles(_ talk: Bool) -> Int {
     var all: [Trial] = []
@@ -160,17 +160,19 @@ private func idleHoles(_ modes: [String], _ talk: Bool) -> Int {
     var bad = 0, whole: [Trial] = []
     for m in modes {
         let head = "CQ CQ CQ THE QUICK BROWN FOX DE ", one = Double(wave(m, head + String(repeating: "\0", count: 100)).count - wave(m, head).count) / 100 / fs; var all: [Trial] = []
+        // what the program sends after the last letter
+        let after = Int((m.hasPrefix("MFSK") ? 0.75 : 0.5) * Double(wave(m, "").count))
         for secs in [1.0, 5, 30, 90] { for k in 3...6 where secs < 90 || k == 4 {
             let idle = String(repeating: "\0", count: max(1, Int((secs / one).rounded(.up)))), a = head + C.prefix(k) + idle, tail = String(C.dropFirst(k)) + " \(C) \(C) PSE K THE QUICK BROWN FOX "
-            let full = wave(m, a + tail), cut = min(full.count, wave(m, head + C.prefix(k)).count + Int((secs + 0.13 * Double(turn)) * fs)), name = "\(k) letters, idle \(Int(secs)) s"
+            let full = wave(m, a + tail), cut = min(full.count, full.count - after - (wave(m, tail + tail).count - wave(m, tail).count) + Int(0.13 * Double(other) * fs)), name = "\(k) letters, idle \(Int(secs)) s"
             all.append(Trial(name: name, x: noisy(full, after: 15, 5), yes: !m.hasPrefix("Domino"), apart: false))      // DominoEX has no error check: it never gives callsigns
             for lost in secs < 90 ? [3.0, 12] : [12] { var x = full; for i in max(0, cut - Int(fs * min(secs, 2)))..<min(x.count, cut + Int(lost * fs)) { x[i] = 0 }; all.append(Trial(name: name + ", \(Int(lost)) s lost", x: noisy(x, after: 15, 5), yes: nil, apart: false)) }
             all.append(Trial(name: name + ", then nothing", x: noisy(Array(full[..<cut]), after: 45, 5), yes: nil, apart: false))
         } }
         let heard = m.hasPrefix("THOR") || m.hasPrefix("Domino") ? "DominoEX / THOR " + m.split(separator: " ")[1] : m, name = m.split(separator: " ").last!, size = Double(name.split(separator: "/").last!) ?? 0, width = m.hasPrefix("MT63") ? 1000 : m.hasPrefix("PSK") ? 200 : ToneReader.plan(heard).map { Double($0.tones) * $0.spacing } ?? size
         bad += judge(m, all, talk) { followed(heard, width, $0) }
-        // by the whole recognition, which has texts of its own: the two faults of ticket #4
-        whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes, apart: false) }
+        // by the whole recognition, which writes texts of its own for Olivia and Contestia
+        if ["Olivia", "Contestia", "MFSK16"].contains(where: { m.hasPrefix($0) }) { whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes, apart: false) } }
     }
     bad += judge("recogniser", whole, talk) { listed($0) }
     return bad
@@ -179,8 +181,10 @@ private func weakList(_ modes: [String], _ talk: Bool) {
     let dbs: [String: [Double]] = ["MFSK": [-6, -9, -11], "THOR": [-6, -8, -10], "Domi": [-3, -6, -8], "MT63": [0, -4, -6], "PSK1": [0, -4, -6], "PSK2": [3, -1, -3], "Oliv": [-8, -11, -13], "Cont": [-6, -8, -10]], n = opt("--tries").flatMap(Int.init) ?? 2, l = NSLock()
     let all = modes.flatMap { m in (0..<6 * n).map { (m, $0) } }; var right: [String: Int] = [:], bad = right, missed = right
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
-        let (m, q) = all[i]; var r = RNG(s: UInt64(q * 31 + 9 + turn * 1000))
-        let s = wave(m, String(repeating: "X", count: q % 3) + " CQ CQ DE \(C) \(C) \(C) PSE K THE QUICK BROWN FOX JUMPS OVER DE \(C) \(C) K "), x = channel(s, pre: 2 + r.u(), total: Double(s.count) / fs + 15, Chan(snr: dbs[String(m.prefix(4))]![q % 3], fade: q % 6 > 2, filter: nil), &r), g = listed(x)
+        let (m, q) = all[i]; var r = RNG(s: UInt64(q * 31 + 9 + other * 1000))
+        let t: String = String(repeating: "X", count: q % 3) + " CQ CQ DE \(C) \(C) \(C) PSE K THE QUICK BROWN FOX JUMPS OVER DE \(C) \(C) K ", s = wave(m, t)
+        let ch = Chan(snr: dbs[String(m.prefix(4))]![q % 3], fade: q % 6 > 2, filter: nil), start: Double = 2 + r.u(), long: Double = Double(s.count) / fs + 15
+        let x = channel(s, pre: start, total: long, ch, &r), g = listed(x)
         l.lock(); defer { l.unlock() }
         if g.calls.contains(C) { right[m, default: 0] += 1 } else if g.text.uppercased().contains("DE \(C) ") { missed[m, default: 0] += 1 }
         bad[m, default: 0] += g.calls.subtracting([C]).count
