@@ -196,6 +196,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                     }
                     guard cnt >= minChars else { continue }
                     let q = tot / Double(cnt)
+                    while text.hasSuffix("·") { text.removeLast() }; while text.hasPrefix("·") { text.removeFirst() }      // half blocks before and after the signal
                     if q > (cont ? 0.44 : 0.32) + 0.6 / Double(cnt), q > (top?.metric ?? 0) { top = (cont, q, text) }
                 }
             }
