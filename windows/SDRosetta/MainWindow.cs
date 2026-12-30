@@ -65,11 +65,29 @@ sealed partial class MainWindow : Window
         Core.Start(Program.Trial ? "--trial" : ""); speech.Offer(); Devices();
         watch = Every(3, Devices); beat = Every(0.5, () => { Clock(); }); minute = Every(60, () => { if (frequencies != null) Do("knownLook"); });
         if (Program.Option("--language") is { } l) Core.Do("language", l); if (Program.Option("--look") is { } o) Core.Do("look", o); if (Program.Option("--file") is { } f && Program.Option("--model") == null) Core.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
-        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = 900; p.PreferredMinimumHeight = 600; } var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; AppWindow.Resize(new((int)(1280 * scale), (int)(840 * scale))); if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
-        Closed += (_, _) => { watch.Stop(); beat.Stop(); minute.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
+        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = 900; p.PreferredMinimumHeight = 600; } Place(this, 1280, 840); Again(); if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
+        Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
     }
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(nint w);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
+    /// In the middle of the screen where the program is, and never larger than it.
+    void Place(Window w, int width, int height)
+    {
+        var s = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; var a = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea; int x = Math.Min((int)(width * s), a.Width), y = Math.Min((int)(height * s), a.Height); w.AppWindow.MoveAndResize(new(a.X + (a.Width - x) / 2, a.Y + (a.Height - y) / 2, x, y));
+    }
+    static readonly string Frame = Path.Combine(Path.GetDirectoryName(Speech.Folder)!, "window.txt");
+    void Remember()
+    {
+        if (Program.Trial || AppWindow.Presenter is not OverlappedPresenter p || p.State == OverlappedPresenterState.Minimized) return; var big = p.State == OverlappedPresenterState.Maximized; var (at, size) = (AppWindow.Position, AppWindow.Size);
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Frame)!); File.WriteAllText(Frame, big ? "big" : $"{at.X} {at.Y} {size.Width} {size.Height}"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+    /// Where it was the last time, if that place still exists.
+    void Again()
+    {
+        if (Program.Trial || !File.Exists(Frame)) return; string t; try { t = File.ReadAllText(Frame); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        if (t == "big") { (AppWindow.Presenter as OverlappedPresenter)?.Maximize(); return; } var n = t.Split(' ').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray(); if (n.Length != 4 || n[2] < 400 || n[3] < 300) return;
+        var a = DisplayArea.GetFromPoint(new(n[0] + n[2] / 2, n[1] + 20), DisplayAreaFallback.None); if (a != null) AppWindow.MoveAndResize(new(n[0], n[1], Math.Min(n[2], a.WorkArea.Width), Math.Min(n[3], a.WorkArea.Height)));
+    }
     static bool MicaKind() => Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
     DispatcherQueueTimer Every(double s, Action f) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromSeconds(s); t.Tick += (_, _) => f(); t.Start(); return t; }
     /// The sound cards, told to the engine when they change.
@@ -168,7 +186,7 @@ sealed partial class MainWindow : Window
     Window Another(string key, int width, int height, Func<FrameworkElement> make, Action gone)
     {
         var g = Hub.Open(); var w = new Window(); if (MicaKind()) w.SystemBackdrop = new MicaBackdrop(); var name = Ui.Text("", 13); Say(key, s => w.Title = name.Text = s); w.ExtendsContentIntoTitleBar = true; name.Margin = new(16, 0, 0, 0); var all = Ui.Cells("40 *", "*", (0, 0, name), (1, 0, make())); Hub.Built(); all.RequestedTheme = root.RequestedTheme; w.Content = all; w.SetTitleBar(name); all.ActualThemeChanged += (_, _) => Caption(w, all); Caption(w, all);
-        var scale = root.XamlRoot?.RasterizationScale ?? 1; w.AppWindow.Resize(new((int)(width * scale), (int)(height * scale))); w.Closed += (_, _) => { Drop(g); gone(); }; return w;
+        Place(w, width, height); w.Closed += (_, _) => { Drop(g); gone(); }; return w;
     }
     void Settings(string tab) { settings ??= Another("setup", 760, 700, () => (settingsPanel = new SettingsPanel(speech, Open, () => { Activate(); Receivers(); })).View, () => { settings = null; settingsPanel = null; }); settingsPanel!.Turn(tab); settings.Activate(); }
     KnownPanel? knownPanel;

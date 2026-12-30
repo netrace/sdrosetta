@@ -121,7 +121,7 @@ sealed partial class Fall : Grid
     void Drop() { dragged = false; if (band is { } b) Do(part == Part.New ? "band" : "bandMove", new JsonObject { ["lo"] = b.lo, ["hi"] = b.hi }); }
     void Up(object o, PointerRoutedEventArgs e)
     {
-        if (!pressed) return; pressed = false; var p = e.GetCurrentPoint(this).Position; var moved = dragged; if (moved) Drop(); ReleasePointerCapture(e.Pointer); if (moved || Label(p) == null && Where(p.X) is Part.Lo or Part.Hi) return;
+        if (!pressed) return; Move(o, e); pressed = false; var p = e.GetCurrentPoint(this).Position; var moved = dragged; if (moved) Drop(); ReleasePointerCapture(e.Pointer); if (moved || Label(p) == null && Where(p.X) is Part.Lo or Part.Hi) return;
         var s = Under(p); spot = spotUnder; Do("choose", new JsonObject { ["id"] = s == null ? null : I(s["id"]), ["spot"] = spot }); Chosen?.Invoke(s == null ? null : I(s["id"]));
     }
 }

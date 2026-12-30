@@ -11,7 +11,7 @@ function Find($name, $kind) {
   $c = if ($c.Count -gt 1) { New-Object Windows.Automation.AndCondition($c) } else { $c[0] }
   foreach ($i in 1..12) { foreach ($w in $A::RootElement.FindAll($T::Children, $mine)) { foreach ($e in $w.FindAll($T::Descendants, $c)) { if (-not $e.Current.IsOffscreen) { return $e } } }; Start-Sleep -Milliseconds 400 }
 }
-function Mouse($x, $y, $f) { [Hand]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 120; if ($f) { [Hand]::mouse_event($f, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 } }
+function Mouse($x, $y, $f) { $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; [Hand]::mouse_event(0x8001, [int](($x + 0.5) * 65536 / $s.Width), [int](($y + 0.5) * 65536 / $s.Height), 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 120; if ($f) { [Hand]::mouse_event($f, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 } }
 function Click($name, $kind, [switch]$right) {
   if ($p.HasExited) { "the program has closed: $($p.ExitCode)"; $script:bad++; return }
   $e = Find $name $kind; if (-not $e) { "not found: $name"; $script:bad++; return }
@@ -24,11 +24,11 @@ $w = $A::RootElement.FindFirst($T::Children, $mine); if (-not $w) { 'no window';
 Click 'Texts'; Shot 'texts'; Click 'PSK31'; Need 'Adjust band and mode…'; Shot 'signal'
 Click 'PSK31' -right; Shot 'menu of the signal'; Keys '{ESC}'
 # a band drawn by hand on the waterfall
-$r = $w.Current.BoundingRectangle; $y = [int]($r.Y + 190); $x = [int]($r.X + $r.Width * 0.7); Mouse $x $y 2; foreach ($i in 1..10) { Mouse ($x + 12 * $i) $y }; Mouse ($x + 120) $y 4; Start-Sleep 1; Shot 'band'
-Click 'USB'; Click 'FT8' 'Button'; Shot 'presets'; Keys '{ESC}'; Click 'CQ only'; Click 'Settings' 'Button'; Shot 'more'; Keys '{ESC}'
+$r = $w.Current.BoundingRectangle; $y = [int]($r.Y + 190); $x = [int]($r.X + $r.Width * 0.7); Mouse $x $y 2; foreach ($i in 1..10) { Mouse ($x + 12 * $i) $y }; Shot 'dragging'; Mouse ($x + 120) $y 4; Start-Sleep 1; Shot 'band'; Need 'Remove the band'; Click 'Remove the band'
+Click 'USB'; Click 'FT8' 'Button'; Shot 'presets'; Keys '{ESC}'; Click 'Messages'; Click 'CQ only'; Click 'Settings' 'Button'; Shot 'more'; Keys '{ESC}'
 Keys '^k'; Start-Sleep 1; Keys 'shannon'; Start-Sleep 1; Shot 'known'; Keys '%{F4}'
 Keys '^,'; Start-Sleep 1; Click 'Station'; Shot 'station'; Click 'CAT'; Shot 'rig'; Click 'General'; Shot 'general'; Keys '%{F4}'
-Click 'Stop'; Need 'Listen'; Click 'Internet Radio…'; Start-Sleep 5; Shot 'receivers'; Click 'OpenWebRX'; Start-Sleep 4; Shot 'open'; Keys '{ESC}'; Click 'CW'; Shot 'network'
+Click 'Stop'; Need 'Listen'; Click 'Input' 'ComboBox'; Keys '{END}{ENTER}'; Start-Sleep 7; Shot 'receivers'; Click 'OpenWebRX'; Start-Sleep 4; Shot 'open'; Keys '{ESC}'; Click 'CW'; Shot 'network'
 if ($p.HasExited) { "the program has closed: $($p.ExitCode)"; exit 1 }; $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(10000)) { 'does not close'; $p.Kill(); $script:bad++ }
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(1200, $_.Message.Length)) }
 Get-Content "$env:TEMP\SDRosetta-error.txt" -ErrorAction SilentlyContinue; "problems: $script:bad"; exit [Math]::Min(1, $script:bad)

@@ -46,7 +46,8 @@ On GitHub's Windows servers, with generated signals:
 - the decoding engine gives the same results as on the Mac for a scene with RTTY, PSK31, CW, Olivia and FT8, and the same sensitivity for FT8 and FT4;
 - the engine reads the same signals from a pretended sound card and from a pretended KiwiSDR;
 - the window opens in Italian and English, light and dark, and shows the list of KiwiSDR receivers;
-- Whisper wrote down a voice made by Windows itself;
+- the window is used with a mouse and a keyboard: pages, menus, a band drawn on the waterfall, known frequencies, settings;
+- Whisper wrote down, from beginning to end, a minute of a voice made by Windows itself;
 - the installer installs, starts and removes the program.
 
 Not tried yet: a real sound card, a real stick, a real radio on CAT.
