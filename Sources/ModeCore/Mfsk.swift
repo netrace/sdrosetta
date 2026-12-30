@@ -158,7 +158,7 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
         // in Olivia's transform each one bit of the index inverts the sign (confirmed on a real signal: "SP6SG de M1VPN SK")
         // if half of the block was lost two sequences match equally well: the letter is not known
         var next: Float = 0; for i in 0..<L where i != k { next = max(next, abs(v[i])) }
-        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e, next * next < 0.55 * m * m)
+        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e, next * next < 0.8 * m * m)
     }
     static func letter(_ c: Int, _ cont: Bool) -> String {
         if cont { return c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }

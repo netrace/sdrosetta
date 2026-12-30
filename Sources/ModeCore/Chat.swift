@@ -80,10 +80,11 @@ struct ConvStream {
         guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1, []) }
         let n = s.count / 2, v = Stanag.viterbi(Array(s[..<(2 * n)])); guard !v.bits.isEmpty else { return ([], 1, []) }
         let out = Array(v.bits[head..<(n - tail)])
-        // a bit depends on the pairs around it: if half of them are far weaker than usual, it is not known
+        // a bit depends on the pairs around it: where nearly all of them are next to nothing it is not known, nor are the last ones before there, which the code has not yet settled
         let now = s.reduce(0) { $0 + abs($1) } / Float(s.count); level = level == 0 ? now : max(0.9 * level + 0.1 * now, now)
-        var low = [0]; low.reserveCapacity(s.count + 1); for v in s { low.append(low.last! + (abs(v) < 0.3 * level ? 1 : 0)) }
-        let blank = (head..<(n - tail)).map { k -> Bool in let a = 2 * max(0, k - 4), b = min(s.count, 2 * (k + 8)); return 2 * (low[b] - low[a]) >= b - a }
+        var low = [0]; low.reserveCapacity(s.count + 1); for v in s { low.append(low.last! + (abs(v) < 0.1 * level ? 1 : 0)) }
+        func lost(_ k: Int) -> Bool { let a = 2 * max(0, k - 4), b = min(s.count, 2 * (k + 8)); return b > a && 5 * (low[b] - low[a]) >= 4 * (b - a) }
+        let blank = (head..<(n - tail)).map { lost($0) || lost($0 + 6) || lost($0 + 12) }
         s.removeFirst(2 * max(0, n - tail - 80)); begun = true
         return (out, v.fit, blank)
     }

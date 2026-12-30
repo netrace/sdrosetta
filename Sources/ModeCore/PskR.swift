@@ -121,7 +121,7 @@ final class PskRReader: LiveText {
         while q - (len + 1) * T - T >= base, Double(miss * len) / R < 4 {
             q -= len * T; let b = block(q)
             if b.q > 0.3 { q += b.shift; miss = 0 } else { miss += 1 }
-            back.append(b.q > 0.22 ? b.soft : [Float](repeating: 0, count: len))
+            back.append(known(b))
         }
         beat = [Float](repeating: 0, count: 5); f = s.f
         // parity is counted from the point where it was found
@@ -143,9 +143,11 @@ final class PskRReader: LiveText {
         var move = 0; if top != 2, beat[top] > 1.01 * beat[2] { move = top > 2 ? 1 : -1; beat = [Float](repeating: 0, count: 5) }
         return (u.map { ($0 * r).re * g }, q, move * step)
     }
+    /// What a block tells: nothing on noise; almost nothing where noise alone gets now and then, so that `ConvStream` does not take it for a signal.
+    private func known(_ b: (soft: [Float], q: Float, shift: Int)) -> [Float] { b.q > 0.3 ? b.soft : b.soft.map { b.q > 0.22 ? 0.04 * $0 : 0 } }
     private func advance() {
         while at + (len + 2) * T < base + buf.count {
-            let b = block(at); soft += b.q > 0.22 ? b.soft : [Float](repeating: 0, count: len)
+            let b = block(at); soft += known(b)
             weak = b.q > 0.25 ? 0 : weak + 1; at += len * T + (b.q > 0.3 ? b.shift : 0)
         }
         let k = at - 2 * T - base; if k > 80_000 { buf.removeFirst(k); base += k }
