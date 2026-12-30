@@ -24,7 +24,7 @@ sealed partial class MainWindow : Window
 
     readonly Sound sound = new(); readonly Speech speech = new(Core); readonly Updater updater; readonly Fall fall = new(); readonly Grid root, center = new(), work; readonly Rows<Side> side; readonly Dictionary<string, FrameworkElement> pages = [];
     readonly MessagesPage messages = new(); readonly TextsPage texts = new(); readonly VoicePage voice; readonly PlanesPage planes; readonly ImagesPage images; readonly SignalPage signal; readonly StationsPanel stations; readonly BandBar band; readonly TuneBar tune; readonly ReceiverPanel receivers; readonly Flyout receiversOut;
-    readonly ComboBox input; readonly Button receiver, listen, stop, record, more; readonly ToggleButton hear, book; readonly TextBlock receiverName = new(), level = Ui.Text("– dB", 11, "Soft"), smeter = Ui.Text("", 13, "Soft"), clock = Ui.Text("", 13), status = Ui.Text("", 13, "Soft"), statusIcon = Ui.Text("", 14, "Soft"); readonly Border bar = new() { Height = 5, CornerRadius = new(2.5), HorizontalAlignment = HorizontalAlignment.Left }; readonly FontIcon dot = Ui.Icon("\uE7C8"); readonly HyperlinkButton ear, recorded; readonly Button clips; readonly Grid title; readonly StackPanel tools; readonly Grip bookGrip;
+    readonly ComboBox input; readonly Button receiver, listen, stop, record, more; readonly ToggleButton hear, book; readonly TextBlock receiverName = new(), level = Ui.Text("– dB", 11, "Soft"), smeter = Ui.Text("", 13, "Soft"), clock = Ui.Text("", 13), status = Ui.Text("", 13, "Soft"), statusIcon = Ui.Text("", 14, "Soft"); readonly Border bar = new() { Height = 5, CornerRadius = new(2.5), HorizontalAlignment = HorizontalAlignment.Left }; readonly FontIcon dot = Ui.Icon("\uE7C8"); readonly HyperlinkButton ear, recorded; readonly Button clips; readonly Grid title; readonly StackPanel tools, bars; readonly Grip bookGrip;
     readonly DispatcherQueueTimer watch, beat, minute, first; string known = "", page = "messages"; int? chosen; readonly Dictionary<string, int> seen = []; double fallHeight = 200, sideWidth = 210, bookWidth = 270; bool showBook = true, laid; Window? settings, frequencies; SettingsPanel? settingsPanel;
 
     public MainWindow()
@@ -54,7 +54,7 @@ sealed partial class MainWindow : Window
         work = Ui.Cells("*", "210 a * a 270", (0, 0, side.View), (0, 1, g2), (0, 2, paper), (0, 3, bookGrip), (0, 4, stations.View));
         ear = new HyperlinkButton { Padding = new(6, 2, 6, 2) }; ear.Click += (_, _) => { if (B(Last("state")?["sound"])) Do("everything"); else Do("sound", true); }; recorded = new HyperlinkButton { Padding = new(6, 2, 6, 2) }; recorded.Click += (_, _) => Do("records"); Say("recordDone", s => recorded.Content = s); clips = new Button { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new(0), Padding = new(6, 2, 6, 2), Content = Ui.Text("", 13, "Soft") }; clips.Click += (_, _) => Do("openClips"); Ui.SayTip(clips, "openClips");
         var foot = Ui.Cells("32", "a * a", (0, 0, statusIcon.With(i => i.Margin = new(14, 0, 8, 0))), (0, 1, status), (0, 2, Ui.Row(6, ear, recorded, clips).With(r => r.Margin = new(0, 0, 8, 0))));
-        root = Ui.Cells("a a 200 a a * a a", "*", (0, 0, title), (1, 0, Ui.Column(0, updater.View, tune.View)), (2, 0, fall), (3, 0, band.View), (4, 0, g1), (5, 0, work), (6, 0, Ui.Line()), (7, 0, foot)); Content = root; StationsPanel.Root = root; root.SizeChanged += (_, _) => Lay(); root.ActualThemeChanged += (_, _) => Caption(); Caption();
+        root = Ui.Cells("a a 200 a a * a a", "*", (0, 0, title), (1, 0, bars = Ui.Column(0, updater.View, tune.View)), (2, 0, fall), (3, 0, band.View), (4, 0, g1), (5, 0, work), (6, 0, Ui.Line()), (7, 0, foot)); Content = root; StationsPanel.Root = root; root.SizeChanged += (_, _) => Lay(); bars.SizeChanged += (_, _) => Lay(); band.View.SizeChanged += (_, _) => Lay(); band.View.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => DispatcherQueue.TryEnqueue(Lay)); root.ActualThemeChanged += (_, _) => Caption(); Caption();
         void key(VirtualKey k, Action f, VirtualKeyModifiers m = VirtualKeyModifiers.Control) { var a = new KeyboardAccelerator { Key = k, Modifiers = m }; a.Invoked += (_, e) => { e.Handled = true; f(); }; root.KeyboardAccelerators.Add(a); } root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         key(VirtualKey.O, OpenFile); key(VirtualKey.K, Frequencies); key((VirtualKey)188, () => Settings("tabGeneral")); key(VirtualKey.L, () => Do(B(Last("state")?["active"]) ? "stop" : "listen")); key(VirtualKey.Enter, () => Do("bandGo"));
 
@@ -114,7 +114,7 @@ sealed partial class MainWindow : Window
     /// Sizes of the parts, as the user has dragged them, within what the window allows.
     void Lay()
     {
-        var air = chosen == null && page == "air"; var on = showBook && !air; root.RowDefinitions[2].Height = new(Math.Min(fallHeight, Math.Max(90, root.ActualHeight - 330))); work.ColumnDefinitions[0].Width = new(sideWidth); work.ColumnDefinitions[4].Width = new(on ? Math.Min(bookWidth, Math.Max(220, root.ActualWidth - sideWidth - 380)) : 0);
+        var air = chosen == null && page == "air"; var on = showBook && !air; root.RowDefinitions[2].Height = new(Math.Min(fallHeight, Math.Max(90, root.ActualHeight - 48 - bars.ActualHeight - band.View.ActualHeight - 300))); work.ColumnDefinitions[0].Width = new(sideWidth); work.ColumnDefinitions[4].Width = new(on ? Math.Min(bookWidth, Math.Max(220, root.ActualWidth - sideWidth - 380)) : 0);
         stations.View.Seen(on); bookGrip.Seen(on); book.IsChecked = showBook; book.IsEnabled = !air; Ui.Tip(book, T(showBook ? "hideStations" : "showStations")); var scale = root.XamlRoot?.RasterizationScale ?? 1; title.ColumnDefinitions[3].Width = new(Math.Max(0, AppWindow.TitleBar.RightInset / scale)); Share();
     }
     void Keep() => Do("layout", new JsonObject { ["fall"] = fallHeight, ["side"] = sideWidth, ["book"] = bookWidth });
@@ -153,7 +153,7 @@ sealed partial class MainWindow : Window
     }
     void Inputs(JsonNode d)
     {
-        var net = B(d["network"]); var l = L(d["inputs"]).Select(x => new Choice(S(x["id"]), S(x["name"]))).ToList(); var now = net ? S(d["stick"]) is { Length: > 0 } k ? Stick + k : Network : S(d["input"]); l.AddRange(L(d["sticks"]).Select(x => new Choice(Stick + S(x["id"]), T("stickInput", S(x["name"]))))); l.Add(new(Network, T("kiwiInput"))); if (l.All(c => c.Id != now)) l.Insert(0, new(now, T("choose"))); input.Pick(l, now);
+        var net = B(d["network"]); var l = L(d["inputs"]).Select(x => new Choice(S(x["id"]), S(x["name"]))).ToList(); var now = net ? S(d["stick"]) is { Length: > 0 } k ? Stick + k : Network : S(d["input"]); l.AddRange(L(d["sticks"]).Select(x => new Choice(Stick + S(x["id"]), T("stickInput", S(x["name"]))))); l.Add(new(Network, T("kiwiShort"))); if (l.All(c => c.Id != now)) l.Insert(0, new(now, T("choose"))); input.Pick(l, now);
         receiver.Seen(net); var n = Last("tuning")?["network"]; receiverName.Text = S(n?["url"]) == "" ? T("chooseReceiver") : S(n?["name"]); Share();
     }
     void Input(string id)

@@ -56,7 +56,7 @@ package enum T: CaseIterable {
     case contents, messages, texts, voice, planes, images, signals, newItems, stations, showStations, hideStations, gripFall, gripSide
     case gripBook, fallLabel, showSignal
     // commands
-    case listen, stop, listenHelp, stopHelp, input, choose, kiwiInput, channel, channelMix, channelLeft, channelRight, smeterHelp, levelHelp
+    case listen, stop, listenHelp, stopHelp, input, choose, kiwiInput, kiwiShort, channel, channelMix, channelLeft, channelRight, smeterHelp, levelHelp
     case tooLoud, save, cancel, search, none, now, secondsAgo, minutesAgo, copyAll, copyText
     // menu
     case menuOpen, menuSave, menuAdif, menuClips, menuRecords, record, recordStop, recordHelp, recordDone, menuRadio, menuClear, menuTune, showUnknown

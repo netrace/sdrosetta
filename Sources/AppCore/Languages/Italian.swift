@@ -58,6 +58,7 @@ package func italiano(_ k: T) -> String {
     case .input: "Ingresso"
     case .choose: "— scegli —"
     case .kiwiInput: "Radio via Internet o chiavetta RTL-SDR"
+    case .kiwiShort: "Internet o chiavetta"
     case .channel: "Canale"
     case .channelMix: "Mix"
     case .channelLeft: "Sinistro"

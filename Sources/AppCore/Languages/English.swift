@@ -60,6 +60,7 @@ package func inglese(_ k: T) -> String {
     case .input: "Input"
     case .choose: "— choose —"
     case .kiwiInput: "Internet radio or RTL-SDR stick"
+    case .kiwiShort: "Internet or stick"
     case .channel: "Channel"
     case .channelMix: "Mix"
     case .channelLeft: "Left"
