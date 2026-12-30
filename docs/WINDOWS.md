@@ -1,6 +1,6 @@
 # SDRosetta for Windows
 
-> **In preparation: there is nothing to download yet.** The Windows version is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio.
+> **Trial version: [SDRosetta 0.1 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.1).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program.
 
@@ -11,7 +11,7 @@ The recognition and decoding are the same as on the Mac: the same code, built fo
 
 ## Installing
 
-The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+Download `SDRosetta-0.1-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
 
 ## First steps
 
