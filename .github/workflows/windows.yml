@@ -30,8 +30,10 @@ jobs:
         run: |
           swift --version
           swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build.txt | Select-String -NoEmphasis 'error:|^Build' | Select-Object -Unique
+          swift build -c release --product engine -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build2.txt | Select-String -NoEmphasis 'error:|^Build' | Select-Object -Unique
           $bin = swift build -c release --product modebench --show-bin-path
-          if (-not (Test-Path "$bin\modebench.exe")) { exit 1 }
+          if (-not (Test-Path "$bin\modebench.exe") -or -not (Test-Path "$bin\engine.exe")) { exit 1 }
+          "BIN=$bin" >> $env:GITHUB_ENV
           "BENCH=$bin\modebench.exe" >> $env:GITHUB_ENV
       - name: Try
         shell: pwsh
@@ -50,4 +52,5 @@ jobs:
           Try-It '--ftsens'
           Try-It '--seeds','1','--base','900' 90
           Try-It '--traps','--seeds','1','--base','40'
+          "== engine"; python scripts/engine.py "$env:BIN\engine.exe" scene.wav 60; if ($LASTEXITCODE -ne 0) { $script:bad++ }
           exit $script:bad

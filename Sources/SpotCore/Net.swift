@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -7,23 +8,17 @@ struct NetProblem: Error { var text: String }
 
 /// UDP with the same source port for the whole session, as PSKReporter asks. The socket is not tied to a network: it survives Wi-Fi changes.
 final class Udp {
-    private var fd: Int32 = -1
-    deinit { if fd >= 0 { close(fd) } }
+    private var fd = -1
+    deinit { if fd != -1 { sys_close(fd) } }
 
-    func address(_ host: String, _ port: Int) throws -> sockaddr_in {
-        var hint = addrinfo(), list: UnsafeMutablePointer<addrinfo>?
-        hint.ai_family = AF_INET; hint.ai_socktype = SOCK_DGRAM
-        let e = getaddrinfo(host, String(port), &hint, &list)
-        defer { if let list { freeaddrinfo(list) } }
-        guard e == 0, let a = list?.pointee.ai_addr else { throw NetProblem(text: "Non trovo \(host): \(String(cString: gai_strerror(e)))") }
-        return a.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+    func address(_ host: String, _ port: Int) throws -> [UInt8] {
+        var a = [UInt8](repeating: 0, count: 16)
+        guard sys_address(host, String(port), &a) == 0 else { throw NetProblem(text: "Non trovo \(host)") }
+        return a
     }
-    func send(_ d: Data, to a: sockaddr_in) throws {
-        if fd < 0 { fd = socket(AF_INET, SOCK_DGRAM, 0) }
-        guard fd >= 0 else { throw NetProblem(text: String(cString: strerror(errno))) }
-        var a = a
-        let n = d.withUnsafeBytes { b in withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(fd, b.baseAddress, b.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } } }
-        guard n == d.count else { throw NetProblem(text: "Invio non riuscito: \(String(cString: strerror(errno)))") }
+    func send(_ d: Data, to a: [UInt8]) throws {
+        if fd == -1 { fd = sys_udp() }
+        guard fd != -1, sys_udp_send(fd, a, [UInt8](d), Int32(d.count)) == 0 else { throw NetProblem(text: "Invio non riuscito") }
     }
 }
 

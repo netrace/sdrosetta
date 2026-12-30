@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// Hand-picked band on the waterfall and mode to impose on it.

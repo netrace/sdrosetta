@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// A printed frame, numbered like NAVTEX bulletins.

@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// Frequency of the radio connected to the sound card: the Mac cannot read it, the user types it.

@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// One message row, of any mode. `key`: if the engine sends the same message again, longer, the row is replaced.

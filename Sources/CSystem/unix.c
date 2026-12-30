@@ -68,6 +68,13 @@ int32_t sys_write(intptr_t f, const uint8_t *b, int32_t n) {
     return 0;
 }
 void sys_close(intptr_t f) { close((int)f); }
+intptr_t sys_udp(void) { return socket(AF_INET, SOCK_DGRAM, 0); }
+int32_t sys_address(const char *host, const char *port, uint8_t to[16]) {
+    struct addrinfo hint = {0}, *all; hint.ai_family = AF_INET; hint.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(host, port, &hint, &all)) return -1;
+    memcpy(to, all->ai_addr, 16); freeaddrinfo(all); return 0;
+}
+int32_t sys_udp_send(intptr_t f, const uint8_t to[16], const uint8_t *b, int32_t n) { return sendto((int)f, b, n, 0, (const struct sockaddr *)to, 16) == n ? 0 : -1; }
 int32_t sys_ports(char *out, int32_t room) {
     DIR *d = opendir("/dev"); int32_t n = 0; if (!d) return 0;
     for (struct dirent *e; (e = readdir(d));) {
@@ -84,5 +91,6 @@ int32_t sys_ports(char *out, int32_t room) {
 void *sys_library(const char *path) { return dlopen(path, RTLD_NOW | RTLD_LOCAL); }
 void *sys_symbol(void *l, const char *name) { return dlsym(l, name); }
 uint64_t sys_thread_ns(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec; }
+void sys_plain_pipes(void) {}
 void sys_no_pipe_signal(void) { signal(SIGPIPE, SIG_IGN); }
 #endif

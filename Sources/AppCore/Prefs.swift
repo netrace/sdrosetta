@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// Setup choices. Each value is saved as soon as it changes, with the key written next to it.

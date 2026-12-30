@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// Waterfall: time from top to bottom, frequency horizontally.

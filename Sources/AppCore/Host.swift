@@ -87,5 +87,9 @@ package protocol AppHost: AnyObject {
 package enum Machine {
     package static var host: AppHost!
     /// The real app, not a test copy: only this one talks to the reporting sites and uses the user's folder.
+    #if canImport(Darwin)
     package static let real = Bundle.main.bundleIdentifier == "local.modefinder"
+    #else
+    package static let real = !CommandLine.arguments.contains("--trial")
+    #endif
 }

@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// The text of a signal: it stays even when the signal is no longer heard.

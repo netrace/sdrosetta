@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// Levels: they change twelve times a second, so they stand alone and do not redraw the rest.

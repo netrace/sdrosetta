@@ -5,6 +5,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +67,14 @@ int32_t sys_write(intptr_t line, const uint8_t *b, int32_t n) {
     return 0;
 }
 void sys_close(intptr_t line) { Line *l = (Line *)line; if (l->net != INVALID_SOCKET) closesocket(l->net); else CloseHandle(l->port); free(l); }
+intptr_t sys_udp(void) { WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w)) return -1; const SOCKET s = socket(AF_INET, SOCK_DGRAM, 0); return s == INVALID_SOCKET ? -1 : keep(INVALID_HANDLE_VALUE, s); }
+int32_t sys_address(const char *host, const char *port, uint8_t to[16]) {
+    struct addrinfo hint = {0}, *all; hint.ai_family = AF_INET; hint.ai_socktype = SOCK_DGRAM;
+    WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w)) return -1;
+    if (getaddrinfo(host, port, &hint, &all)) return -1;
+    memcpy(to, all->ai_addr, 16); freeaddrinfo(all); return 0;
+}
+int32_t sys_udp_send(intptr_t line, const uint8_t to[16], const uint8_t *b, int32_t n) { return sendto(((Line *)line)->net, (const char *)b, n, 0, (const struct sockaddr *)to, 16) == n ? 0 : -1; }
 int32_t sys_ports(char *out, int32_t room) {
     HKEY k; int32_t n = 0; if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\SERIALCOMM", 0, KEY_READ, &k)) return 0;
     for (DWORD i = 0;; i++) {
@@ -80,5 +90,6 @@ uint64_t sys_thread_ns(void) {
     FILETIME a, b, k, u; GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u);
     return (((uint64_t)k.dwHighDateTime << 32 | k.dwLowDateTime) + ((uint64_t)u.dwHighDateTime << 32 | u.dwLowDateTime)) * 100;
 }
+void sys_plain_pipes(void) { _setmode(0, _O_BINARY); _setmode(1, _O_BINARY); }
 void sys_no_pipe_signal(void) {}
 #endif

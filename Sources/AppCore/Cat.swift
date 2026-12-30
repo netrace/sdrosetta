@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// The user's radio connected by CAT: its frequency and mode go to `DialModel`, and what the user picks in the bar goes to the radio.

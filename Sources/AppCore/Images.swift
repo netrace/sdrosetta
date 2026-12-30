@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observing
 import ModeCore
 
 /// An SSTV or fax image, even half done. The engine sends it again with the same `id` and more rows.

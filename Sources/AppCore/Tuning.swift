@@ -2,7 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Combine
+import Observing
 import ModeCore
 
 /// Choices of the KiwiSDR popup.
