@@ -1,6 +1,6 @@
 # SDRosetta for Windows
 
-> **Trial version: [SDRosetta 0.4 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.4).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
+> **Trial version: [SDRosetta 0.5 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.5).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 
@@ -13,11 +13,11 @@ The recognition and decoding are the same as on the Mac: the same code, built fo
 
 ## Installing
 
-Download `SDRosetta-0.4-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+Download `SDRosetta-0.5-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
 
 ## Updates
 
-Once a day the app reads the list of versions from GitHub; nothing about you is sent, and it can be turned off in the settings. When there is a new version a strip appears at the top of the window: one click downloads it, checks the author's signature, installs it and opens the app again. An installer without the right signature is refused. Versions 0.1 and 0.2 cannot do this yet: install this one over them by hand, once.
+Once a day the app reads the list of versions from GitHub; nothing about you is sent, and it can be turned off in the settings. From 0.5 on a new version is downloaded by itself (not on metered connections), its signature is checked, and it is installed when you close the app; a strip at the top says it is ready, and one click installs it at once and opens the app again. If you open the app while it is being installed, it starts as soon as that has finished. This too can be turned off: then the strip only offers the new version. An installer without the right signature is refused. Versions 0.1 and 0.2 cannot do this yet: install this one over them by hand, once.
 
 ## First steps
 

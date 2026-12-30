@@ -17,6 +17,7 @@ static class Program
     static void Main()
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Told(x); };
+        if (Updater.Wait()) return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(p => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
     }

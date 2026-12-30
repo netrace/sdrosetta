@@ -34,18 +34,27 @@ Source: "{#App}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Name: "{autoprograms}\SDRosetta"; Filename: "{app}\SDRosetta.exe"
 Name: "{autodesktop}\SDRosetta"; Filename: "{app}\SDRosetta.exe"; Tasks: desktop
 [Run]
-Filename: "{app}\SDRosetta.exe"; Description: "{cm:LaunchProgram,SDRosetta}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\SDRosetta.exe"; Flags: nowait; Check: Relaunch
+Filename: "{app}\SDRosetta.exe"; Parameters: "--updated"; Description: "{cm:LaunchProgram,SDRosetta}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SDRosetta.exe"; Parameters: "--updated"; Flags: nowait; Check: Reopen
 [Code]
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
-// started by the program itself: it is still closing, at most half a minute
+// the user has opened the program meanwhile: it stepped aside and left this file
+function Reopen: Boolean;
+var f: String;
+begin
+  f := ExpandConstant('{localappdata}\SDRosetta\Update\open');
+  Result := Relaunch or FileExists(f);
+  DeleteFile(f);
+end;
+// started by the program itself: it is still closing, at most half a minute. If another copy stays open, a silent installation gives up
 function InitializeSetup: Boolean;
 var n: Integer;
 begin
   n := 0;
-  while Relaunch and CheckForMutexes('SDRosetta-running') and (n < 150) do begin Sleep(200); n := n + 1; end;
-  Result := True;
+  CreateMutex('SDRosetta-setup');
+  while WizardSilent and CheckForMutexes('SDRosetta-running') and (n < 150) do begin Sleep(200); n := n + 1; end;
+  Result := Relaunch or not WizardSilent or not CheckForMutexes('SDRosetta-running');
 end;

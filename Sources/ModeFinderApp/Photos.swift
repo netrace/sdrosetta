@@ -30,6 +30,11 @@ enum Photos {
             }
             send(.leftMouseDown, f0, 0); for k in 1...8 { send(.leftMouseDragged, f0 + (f1 - f0) * Double(k) / 8, 0.05 * Double(k)) }; send(.leftMouseUp, f1, 0.5)
         }
+        // `--live`: listens to the input chosen in the preferences and records 5 s of it: the length of the file says whether the sound really arrives
+        if a.contains("--live") {
+            for t in [3.0, 8] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { print("listening", model.listening, "level", model.level, model.message ?? ""); model.record(); fflush(stdout) } }
+            return
+        }
         // `--info`: About window and general settings; with `--listen` the listening settings and the window with its toolbar
         if a.contains("--info") {
             if a.contains("--listen") { desk.tab = .listen }

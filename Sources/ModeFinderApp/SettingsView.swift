@@ -35,6 +35,7 @@ struct SettingsView: View {
             Section { Toggle(tr(.showUnknown), isOn: $model.showUnknown) }
             Section {
                 Toggle(tr(.updAuto), isOn: $updater.auto)
+                Toggle(tr(.updQuiet), isOn: $updater.silent).disabled(!updater.auto)
                 Line(tr(.updHave, About.version)) { Button(tr(.updLook)) { updater.look(asked: true) }.disabled(updater.state == .checking) }
             } footer: { note(tr(.updNote)) }
             Section {

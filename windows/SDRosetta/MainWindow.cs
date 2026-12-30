@@ -66,7 +66,7 @@ sealed partial class MainWindow : Window
         watch = Every(3, Devices); beat = Every(0.5, Clock); first = DispatcherQueue.CreateTimer(); first.Interval = TimeSpan.FromSeconds(5); first.IsRepeating = false; first.Tick += (_, _) => updater.Daily(); first.Start(); minute = Every(60, () => { updater.Daily(); if (frequencies != null) Do("knownLook"); });
         if (Program.Option("--language") is { } l) Core.Do("language", l); if (Program.Option("--look") is { } o) Core.Do("look", o); if (Program.Option("--file") is { } f && Program.Option("--model") == null) Core.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
         Place(this, 1280, 840); Again(); Least(); root.Loaded += (_, _) => root.XamlRoot.Changed += (_, _) => { if (scaled != root.XamlRoot.RasterizationScale) { Least(); Lay(); } }; if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
-        Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); first.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
+        Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); first.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); updater.Closed(); }; Go("messages");
     }
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(nint w);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
