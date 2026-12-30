@@ -4,6 +4,7 @@ import AppCore
 
 // The app without its windows: corebench FILE.wav [--fake-radio kHz] [--language it|en] listens to a file in real time and writes the
 // lists the interface would show. It proves that AppCore stands by itself, on a computer with no sound card too.
+// With --check it writes instead whether texts and callsign list agree (exit code 1 if not), without naming anybody: see scripts/log.sh.
 
 final class Bare: AppHost {
     final class Deaf: SoundIn {
@@ -44,7 +45,7 @@ final class Bare: AppHost {
 }
 
 let a = CommandLine.arguments
-guard a.count > 1 else { print("corebench FILE.wav [--fake-radio kHz] [--language it|en]"); exit(1) }
+guard a.count > 1 else { print("corebench FILE.wav [--fake-radio kHz] [--language it|en] [--check]"); exit(1) }
 Machine.host = Bare()
 if let i = a.firstIndex(of: "--language"), i + 1 < a.count, let l = Lang(rawValue: a[i + 1]) { Prefs.shared.language = l }
 let m = Model()
@@ -57,8 +58,29 @@ func report() {
     print("== \(tr(.stations))"); for s in m.book.shown { print("\(s.call)  \(s.submode ?? s.mode)  \(s.kHz.map { num($0, 1) } ?? "-") kHz") }
     print("== waterfall \(m.waterfall.frame > 0 ? "\(m.waterfall.width) x \(Waterfall.rows)" : "-")")
 }
-var ended: Date?
+/// What is wrong between the texts and the list: as from the radio every "From" is there once, to be checked if heard only once; from a plain file nobody is.
+func faults() -> [String] {
+    guard a.contains("--fake-radio") else { return m.book.list.isEmpty ? [] : ["\(m.book.list.count) callsigns from a file that is not the radio"] }
+    var bad: [String] = [], seen = 0
+    for t in m.texts.list where !TextBook.streamed(t.mode) {      // Olivia and the like enter by another way, once per text
+        guard let c = t.qso.from else { continue }
+        seen += 1
+        let l = m.book.list.filter { $0.call == c && ($0.submode ?? $0.mode).uppercased() == t.mode.uppercased() && StationBook.band($0.kHz) == StationBook.band(t.kHz) }
+        let n = t.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
+        if l.count != 1 { bad.append("\(t.mode) \(num(t.hz)) Hz: From is in the list \(l.count) times") }
+        else if l[0].sure != (n > 1) { bad.append("\(t.mode) \(num(t.hz)) Hz: read \(n) times, but sure is \(l[0].sure)") }
+    }
+    if seen == 0 { bad.append("no text with From: nothing was tried") }
+    let named = Set(m.texts.list.compactMap(\.qso.from)).count
+    if m.book.list.count > named { bad.append("\(m.book.list.count) callsigns in the list, \(named) in the texts") }
+    if m.book.list != atEnd { bad.append("the list still moved after the end") }
+    return bad
+}
+var ended: Date?, atEnd: [Station] = []
 Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
-    if m.fileName != nil { ended = nil } else if ended == nil { ended = Date() } else if -ended!.timeIntervalSinceNow > 2 { report(); m.book.clear(); exit(0) }
+    if m.fileName != nil { ended = nil } else if ended == nil { ended = Date(); atEnd = m.book.list } else if -ended!.timeIntervalSinceNow > 2 {
+        guard a.contains("--check") else { report(); m.book.clear(); exit(0) }
+        let f = faults(); f.forEach { print($0) }; m.book.clear(); exit(f.isEmpty ? 0 : 1)
+    }
 }
 RunLoop.main.run()
