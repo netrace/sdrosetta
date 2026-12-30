@@ -36,10 +36,18 @@ jobs:
       - name: Try
         shell: pwsh
         run: |
-          $b = $env:BENCH
-          & $b --scene scene.wav; Measure-Command { & $b scene.wav | Out-Default } | Select-Object TotalSeconds
-          & $b --codes
-          & $b --callsigns | Select-Object -Last 5
-          & $b --ftsens
-          & $b --seeds 1 --base 900
-          & $b --traps --seeds 1 --base 40
+          $script:bad = 0
+          function Try-It([string[]]$a, [int]$last = 40) {
+            "== $a"; $t = Get-Date
+            & $env:BENCH @a 2>&1 | Select-Object -Last $last | Out-Host
+            $c = $LASTEXITCODE; "   exit 0x{0:X8}, {1:N1} s" -f $c, ((Get-Date) - $t).TotalSeconds
+            if ($c -ne 0) { $script:bad++ }
+          }
+          Try-It '--scene','scene.wav'
+          Try-It 'scene.wav'
+          Try-It '--codes'
+          Try-It '--frequencies' 5
+          Try-It '--ftsens'
+          Try-It '--seeds','1','--base','900' 90
+          Try-It '--traps','--seeds','1','--base','40'
+          exit $script:bad

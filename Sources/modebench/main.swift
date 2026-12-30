@@ -4,7 +4,11 @@ import AVFoundation
 #endif
 @testable import ModeCore
 
+#if os(Windows)
+setvbuf(stdout, nil, _IONBF, 0)      // there a size of zero closes the program, and lines are not a unit
+#else
 setvbuf(stdout, nil, _IOLBF, 0)
+#endif
 let args = CommandLine.arguments
 // Each bench takes up to 1.5 GB: thirteen at once froze and restarted a 16 GB Mac (25/12/2026).
 // At most three run at a time, across the whole Mac and at low priority; the others wait their turn.
@@ -147,7 +151,6 @@ if let k = args.firstIndex(of: "--airfile"), k + 2 < args.count { GenAir.file(ar
 if args.contains("--air") { GenAir.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // UAT, ARDOP, Inmarsat-C, EDACS
 if args.contains("--trunk") { GenTrunk.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // FLEX, fast packet, dPMR, TETRA, MPT1327, RDS
 if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals
-setvbuf(stdout, nil, _IOLBF, 0)
 #if canImport(Network)
 if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app
 #endif
