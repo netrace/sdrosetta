@@ -60,7 +60,7 @@ sealed class MainWindow : Window
         if (Program.Option("--language") is { } l) engine.Do("language", l);
         if (Program.Option("--look") is { } k) engine.Do("look", k);
         if (Program.Option("--file") is { } f) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
-        if (Program.Option("--photos") is { } p) Photos(p);
+        if (Program.Option("--photos") is { } p) Loaded += (_, _) => Photos(p);       // not before: only then what follows a wait comes back to this thread
         Closed += (_, _) => { watch.Stop(); sound.Dispose(); engine.Close(); };
     }
     /// The sound cards, told to the engine when they change.
