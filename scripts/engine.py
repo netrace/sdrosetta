@@ -36,4 +36,5 @@ for x in s["signals"]: print("signal ", x["mode"], round(x["center"]), "Hz", x["
 print("messages", s["messages"]["total"], [x["text"] for x in s["messages"]["rows"][-4:]]); print("texts   ", [(x["mode"], x["text"][-40:]) for x in s["texts"]]); print("stations", [x["call"] for x in s["stations"]["rows"]])
 print("voice   ", [x["text"] for x in s["voice"]["lines"]]); print("known   ", s["known"]["total"], [(x["title"], x["kHz"]) for x in s["known"]["list"][:3]], "| cat", len(s["cat"]["models"]), "models", s["cat"]["ports"], s["cat"]["word"]); print("band    ", {k: s["band"][k] for k in ("on", "mode", "state", "found")}, s["band"]["text"][-60:]); print("fall", s.get("fall"), "| pieces", count)
 do("clear"); do("forgetAll"); do("stop"); time.sleep(0.5); p.stdin.close(); code = p.wait(10); far.kill() if kiwi else None; print("exit", code)
-sys.exit(0 if alive and code == 0 and s["signals"] and s.get("fall") and count.get("A") else 1)
+good = alive and code == 0 and s["signals"] and s.get("fall") and count.get("A")
+print("good" if good else "SOMETHING IS MISSING", flush=True); os._exit(0 if good else 1)      # at once: the thread that reads would be cut off in the middle
