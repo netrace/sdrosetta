@@ -20,7 +20,7 @@ CODE = os.path.dirname(subprocess.run(["git", "-C", CODE, "rev-parse", "--path-f
 COLUMNS = ["new", "ready", "doing", "review", "testing", "done", "parked", "owner"]
 NAMES = {"new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "done": "Done", "parked": "Parked", "owner": "Waiting for IU2VTP"}
 AREAS = ["dsp", "vhf", "core", "mac", "windows", "bench", "docs"]
-HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Marta", "Tom")}
+HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Armando", "Tom")}
 LOCK = os.path.join(CODE, ".build", "team.lock")
 
 def run(*a, cwd=CODE, ok=True, **k):
@@ -72,7 +72,7 @@ def drop(n):
     git("worktree", "remove", "--force", p)
 
 def draw():
-    t = tickets() + tickets("closed", 40); out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Marta and Tom are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; what is published is decided by IU2VTP.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
+    t = tickets() + tickets("closed", 40); out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Tom are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; what is published is decided by IU2VTP.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
         l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
         if not l and c in ("parked", "owner"): continue
