@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 @testable import ModeCore
 
 /// Signals below 500 kHz, for the tests.
@@ -64,7 +65,7 @@ func timeBench(_ names: [String]) {
             let db = dbs[i / n]; var r = RNG(s: UInt64(i * 7919 + 13)); let t = 10_000_000 + r.i(20_000_000), skip = r.i(60)
             let w = m == "WWV" ? wwvWave(t, seconds: 175, skip: skip, i % 2 == 0 ? 0 : 800 + 1200 * r.u(), hawaii: args.contains("--hawaii")) : timeCode(m, t, dst: r.i(2) == 1, seconds: 175, skip: skip, 500 + 2000 * r.u(), &r)
             let x = channel(w, pre: r.u(), total: 176, Chan(snr: Double(db), fade: false, filter: nil), &r)
-            let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), g = readTime(x), c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let c0 = sys_thread_ns(), g = readTime(x), c1 = sys_thread_ns()
             l.lock(); cpu += c1 - c0
             let m = args.contains("--hawaii") ? "WWVH" : m
             if g.hits.contains(m) { name[db, default: 0] += 1 }

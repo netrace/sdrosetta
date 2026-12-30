@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 @testable import ModeCore
 
 // Test signals for Packet, SELCAL and time signals.
@@ -141,8 +142,8 @@ func utilityBench() {
         DispatchQueue.concurrentPerform(iterations: n) { i in
             var r = RNG(s: UInt64(i + 77)); let p = PacketDecoder(), c = SelcalDecoder(), u = ChuDecoder(), k = TickFinder()
             for j in 1...Int(s / 2.5) {
-                let x = (0..<20000).map { _ in Float(0.1 * r.g()) }, now = Double(j) * 2.5; var a = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), e = [0.0, 0, 0, 0]
-                func lap(_ q: Int) { let b = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); e[q] = Double(b - a) / 1e9; a = b }
+                let x = (0..<20000).map { _ in Float(0.1 * r.g()) }, now = Double(j) * 2.5; var a = sys_thread_ns(), e = [0.0, 0, 0, 0]
+                func lap(_ q: Int) { let b = sys_thread_ns(); e[q] = Double(b - a) / 1e9; a = b }
                 let f = p.push(x, now: now); lap(0); let g = c.push(x, now: now); lap(1); let h = u.push(x, now: now); lap(2); let o = k.push(x); lap(3)
                 l.lock(); for q in 0..<4 { t[q] += e[q] }; for v in f + g + h { print("FALSO", line(v)) }; for v in o { print("FALSO", v.mode, v.center, v.score) }; l.unlock()
             }

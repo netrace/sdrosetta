@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 @testable import ModeCore
 import CWCore
 
@@ -177,9 +178,9 @@ func sstvBench() {
         for i in stride(from: 20000, through: x.count, by: 20000) {
             let ten = Array(x[max(0, i - 80000)..<i]), h = Picture.vis(Array(ten.suffix(40000))).map { ($0.0, max(0, i - 40000) + $0.1) }
             let p = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode.hasPrefix("SSTV") }.map { String($0.mode.dropFirst(5)) }
-            let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let t = sys_thread_ns()
             for g in d.push(Array(x[(i - 20000)..<i]), now: i, history: { Array(x[max(0, i - 1_200_000)..<i]) }, period: p, header: h) { got[g.id] = g }
-            cpu += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t
+            cpu += sys_thread_ns() - t
         }
         var t = got.isEmpty ? "niente" : ""
         for g in got.values.sorted(by: { $0.id < $1.id }) {
@@ -226,9 +227,9 @@ func faxBench() {
         for i in stride(from: 20000, through: x.count, by: 20000) {
             let ten = Array(x[max(0, i - 80000)..<i]), p0 = i < 48000 ? nil : Picture.find(ten, Psd(ten, psdSpec)).first { $0.mode == "Meteofax" }.flatMap { Int($0.detail.prefix { $0.isNumber }) }; var p = p0
             if args.contains("--force-lpm"), p == nil, i == 240_000 { p = k.lpm }
-            let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let t = sys_thread_ns()
             for g in d.push(Array(x[(i - 20000)..<i]), now: i, history: { Array(x[max(0, i - 1_200_000)..<i]) }, lpm: p) { last = g; many.insert(g.id) }
-            cpu += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t
+            cpu += sys_thread_ns() - t
         }
         var t = "\(k.lpm) righe/min, orologio \(Int(k.ppm)) ppm, \(k.head ? "con" : "senza") fase\(k.end ? "" : " né arresto"), \(k.db) dB: "
         if let g = last {

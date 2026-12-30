@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 @testable import ModeCore
 
 /// Generated signals for UAT, ARDOP, Inmarsat-C and EDACS. UAT can also be made from frames really received (text of dump978).
@@ -106,10 +107,10 @@ enum GenAir {
             for j in 1...Int(secs / 2.5) {
                 // half white, half with bursts of tones: the worst case for whoever looks for a rhythm
                 let f = Double.random(in: 500...2500), x = (0..<20000).map { k in Float(0.1 * gauss() + (i & 1 == 0 && k / 800 % 3 == 0 ? 0.3 * sin(2 * .pi * f * Double(k) / FS) : 0)) }, now = Double(j) * 2.5
-                for (k, r) in [{ a.push(x, now: now) }, { b.push(x, now: now) }, { c.push(x, now: now) }].enumerated() { let z = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), o = r(), e = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - z) / 1e9; l.lock(); t[k] += e; bad += o.count; for v in o { print("FALSE", v.mode, v.text) }; l.unlock() }
+                for (k, r) in [{ a.push(x, now: now) }, { b.push(x, now: now) }, { c.push(x, now: now) }].enumerated() { let z = sys_thread_ns(), o = r(), e = Double(sys_thread_ns() - z) / 1e9; l.lock(); t[k] += e; bad += o.count; for v in o { print("FALSE", v.mode, v.text) }; l.unlock() }
             }
         }
         print("audio noise \(Int(secs) * n) s: \(bad) false;", zip(names, t).map { String(format: "%@ %.1f ms", $0, $1 / secs / Double(n) * 1000) }.joined(separator: ", "), "per second")
-        let z = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), (u, o) = feed((0..<Int(4 * Uat.rate)).map { _ in UInt8.random(in: 90...165) }); print("UAT noise 4 s: \(u.frames) false \(o.count),", String(format: "%.0f ms per second", Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - z) / 4e6))
+        let z = sys_thread_ns(), (u, o) = feed((0..<Int(4 * Uat.rate)).map { _ in UInt8.random(in: 90...165) }); print("UAT noise 4 s: \(u.frames) false \(o.count),", String(format: "%.0f ms per second", Double(sys_thread_ns() - z) / 4e6))
     }
 }

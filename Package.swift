@@ -16,7 +16,7 @@ let package = Package(
         .target(name: "CWCore", dependencies: ["Vectors"], swiftSettings: fast),
         .executableTarget(name: "cwbench", dependencies: ["CWCore"], swiftSettings: fast),
         .target(name: "ModeCore", dependencies: ["CWCore", "CSystem", "Vectors"], swiftSettings: fast),
-        .executableTarget(name: "modebench", dependencies: ["ModeCore"], swiftSettings: fast),
+        .executableTarget(name: "modebench", dependencies: ["ModeCore", "CSystem"], swiftSettings: fast),
         // everything the app does apart from drawing it: listening, lists, tuning, settings, texts. No Apple interface in here
         .target(name: "AppCore", dependencies: ["ModeCore", "SpotCore"]),
         .executableTarget(name: "corebench", dependencies: ["AppCore", "ModeCore"]),

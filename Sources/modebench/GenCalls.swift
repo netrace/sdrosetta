@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 @testable import ModeCore
 
 /// Test signals and readers for HF Selcall and IBP beacons.
@@ -69,9 +70,9 @@ func callBench() {
         }
         x = channel(x, pre: 0, total: 200, Chan(snr: k == "rumore" ? 0 : [20.0, 6, 0, -6][i % 4], fade: false, filter: nil), &r)
         for (j, m) in ["Selcall HF", "IBP"].enumerated() {
-            let p = callReader(m)!, t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); var got: [Reading] = []
+            let p = callReader(m)!, t = sys_thread_ns(); var got: [Reading] = []
             for a in stride(from: 0, to: x.count, by: 20000) { got += p(Array(x[a..<min(x.count, a + 20000)])) }
-            let d = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t) / 1e9
+            let d = Double(sys_thread_ns() - t) / 1e9
             l.lock(); cpu[j] += d; if j == 0 { sec += 200 }; for q in got { out.append("FALSO su \(k): " + line(q)) }; l.unlock()
         }
     }
