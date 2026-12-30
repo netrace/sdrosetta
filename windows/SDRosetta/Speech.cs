@@ -27,7 +27,7 @@ sealed class Speech
     {
         foreach (var (id, rate, langs, x) in work.GetConsumingEnumerable())
         {
-            var o = new JsonObject { ["id"] = id };
+            var o = new JsonObject { ["id"] = id }; Note($"piece {id}: {(double)x.Length / rate:0.0} s at {rate} Hz, {string.Join(",", langs)}, {DateTime.Now:HH:mm:ss}, waiting {work.Count}");
             try
             {
                 factory ??= WhisperFactory.FromPath(Model); var y = To16k(x, rate); var allowed = langs.Select(l => l[..2]).ToArray();
@@ -49,6 +49,7 @@ sealed class Speech
             while (each.MoveNextAsync().AsTask().GetAwaiter().GetResult())
             {
                 var s = each.Current; found = s.Language is { Length: >= 2 } k ? k[..2] : found; var t = s.Text.Trim();
+                Note($"   {s.Start.TotalSeconds:0.0}-{s.End.TotalSeconds:0.0} s, {s.Language}, probability {s.Probability:0.00}, no speech {s.NoSpeechProbability:0.00}: {t}");
                 // what it writes when there is no voice: notes between brackets, or anything at all with little confidence
                 if (t.Length == 0 || s.NoSpeechProbability > 0.6 || s.Probability < 0.4 || "[(*♪".Contains(t[0])) continue;
                 l.Add((t + " ", s.Probability));
@@ -57,6 +58,8 @@ sealed class Speech
         finally { each.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         return (found, l);
     }
+    /// Only in the trials: what arrives and what is thrown away.
+    static void Note(string s) { if (Program.Trial && Program.Option("--photos") is { } f) File.AppendAllText(Path.Combine(f, "speech.txt"), s + "\n"); }
     static float[] To16k(float[] x, int rate)
     {
         if (rate == 16000) return x;
