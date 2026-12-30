@@ -157,7 +157,8 @@ sealed class MainWindow : Window
     {
         Column(knownList, "", "Title", 0, true, shade: "Shade"); Column(knownList, "frequency", "KHz", 90, right: true, shade: "Shade"); Column(knownList, "mode", "Mode", 60, shade: "Shade"); Column(knownList, "", "Group", 150, shade: "Shade");
         Say("knownSearch", s => knownFind.ToolTip = s); Say("knownNow", s => knownNow.Content = s); Say("knownNowHelp", s => knownNow.ToolTip = s);
-        var tune = new Button(); Say("knownTune", s => tune.Content = s); void go() { if (knownList.SelectedItem is KnownRow r) engine.Do("knownGo", r.Id); }
+        var tune = new Button(); void label() { var k = knownList.SelectedItem as KnownRow; tune.IsEnabled = k != null; var w = T("knownTune").Split("%@"); tune.Content = k != null && w.Length == 3 ? w[0] + k.KHz + w[1] + k.Mode + w[2] : w[0].Trim(); }
+        say.Add(label); label(); knownList.SelectionChanged += (_, _) => label(); void go() { if (knownList.SelectedItem is KnownRow r) engine.Do("knownGo", r.Id); }
         void ask() { if (!filling) engine.Do("known", new JsonObject { ["text"] = knownFind.Text, ["group"] = (knownGroup.SelectedItem as Choice)?.Id, ["on"] = knownNow.IsChecked == true }); }
         tune.Click += (_, _) => go(); knownList.MouseDoubleClick += (_, _) => go(); knownFind.TextChanged += (_, _) => ask(); knownGroup.SelectionChanged += (_, _) => ask(); knownNow.Click += (_, _) => ask();
         var top = new WrapPanel { Margin = new(8, 4, 8, 4) }; foreach (var e in new FrameworkElement[] { knownFind, knownGroup, tune, knownNow, knownCount }) { e.Margin = new(0, 0, 8, 4); e.VerticalAlignment = VerticalAlignment.Center; top.Children.Add(e); } return Dock(top, knownList.Whole);
@@ -331,9 +332,9 @@ sealed class MainWindow : Window
     // MARK: trials
     async void Photos(string folder)
     {
-        Directory.CreateDirectory(folder); if (Program.Option("--model") != null && !speech.Ready) await speech.Fetch(_ => { }); if (Program.Option("--file") is { } f && Program.Option("--model") != null) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) }); await Task.Delay(TimeSpan.FromSeconds(double.Parse(Program.Option("--when") ?? "30")));
+        Directory.CreateDirectory(folder); if (Program.Option("--model") != null && !speech.Ready) { await speech.Fetch(_ => { }); SpeechState(); } if (Program.Option("--file") is { } f && Program.Option("--model") != null) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) }); await Task.Delay(TimeSpan.FromSeconds(double.Parse(Program.Option("--when") ?? "30")));
         if (fall.Signals.OfType<JsonObject>().FirstOrDefault(s => (int)s["sure"]! == 2) is { } first) { engine.Do("choose", new JsonObject { ["id"] = (int)first["id"]! }); engine.Do("band", new JsonObject { ["id"] = (int)first["id"]! }); engine.Do("bandGo"); }
-        foreach (ListBoxItem t in tabs.Items) { tabs.SelectedItem = t; await Task.Delay(1500); Photo((FrameworkElement)Content, Path.Combine(folder, t.Name + ".png")); }
+        if (knownList.Items.Count > 3) knownList.SelectedIndex = 3; foreach (ListBoxItem t in tabs.Items) { tabs.SelectedItem = t; await Task.Delay(1500); Photo((FrameworkElement)Content, Path.Combine(folder, t.Name + ".png")); }
         if (Program.Option("--model") != null) File.WriteAllText(Path.Combine(folder, "voice.txt"), voice.Text + "\n" + string.Join("\n", ((IEnumerable<StationRow>?)stations.ItemsSource ?? []).Select(r => r.Call)));
         receiver.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Task.Delay(8000); if (receivers != null) Photo((FrameworkElement)receivers.Content, Path.Combine(folder, "receivers.png")); Close();
     }

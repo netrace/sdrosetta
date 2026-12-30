@@ -21,7 +21,7 @@ sealed class Table : ListBox
         var t = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = box };
         t.Triggers.Add(new Trigger { Property = IsMouseOverProperty, Value = true, Setters = { new Setter(Border.BackgroundProperty, Shade(40, 128, 128, 128), "box") } });
         t.Triggers.Add(new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true, Setters = { new Setter(Border.BackgroundProperty, Shade(90, 0, 120, 212), "box") } });
-        var s = new Style(typeof(ListBoxItem)); s.Setters.Add(new Setter(TemplateProperty, t)); s.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch)); s.Setters.Add(new Setter(FocusVisualStyleProperty, null)); ItemContainerStyle = s;
+        var s = new Style(typeof(ListBoxItem)); s.Setters.Add(new Setter(TemplateProperty, t)); s.Setters.Add(new Setter(ForegroundProperty, new DynamicResourceExtension("TextFillColorPrimaryBrush"))); s.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch)); s.Setters.Add(new Setter(FocusVisualStyleProperty, null)); ItemContainerStyle = s;
     }
     static Brush Shade(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
     /// Before the first rows are shown. Width 0: what is left. Returns the title, to be written.
