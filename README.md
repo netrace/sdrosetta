@@ -133,7 +133,7 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 - **Plausible modes**: next to each signal are the other modes that could explain it; one click tries to read it that way. Filled star: a recogniser found it there; empty star: only the width fits.
 - List of callsigns heard, useful for logging, with export.
 - Optional reporting to PSKReporter and WSPRnet: off until you turn it on with a valid callsign and locator. Anything received through an Internet receiver is never reported.
-- **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). With one click it downloads the new version, checks the author's signature, installs it and restarts.
+- **Updates**: once a day the app reads the latest version number from GitHub (it can be turned off in the settings, and nothing about you is sent). A new version is downloaded by itself (not on metered connections), the author's signature is checked, and it is installed when you close the app; one click installs it at once. You can turn this off too and decide each time.
 - More than 11,000 known frequencies from longwave to 1.7 GHz, searchable by name, country or number: air routes, VOLMET, HFDL and airlines, coast stations and ship channels, weather fax, time signals, amateur and CB channels, military, number stations, broadcasters with their hours, aeronautical beacons all over the world, amateur repeaters, PMR446, marine VHF, weather balloons, sensors and aircraft.
 - Recording of an unrecognised signal, including the previous 30 seconds.
 
