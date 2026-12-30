@@ -7,8 +7,6 @@ import SpotCore
 struct StationPanel: View {
     @ObservedObject var book: StationBook
     @ObservedObject var prefs: Prefs
-    private static let utc: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "dd/MM HH:mm'z'"; return f }()
-    private static let hour: DateFormatter = { let f = DateFormatter(); f.timeZone = TimeZone(identifier: "UTC"); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm'z'"; return f }()
     private var current: Station? { book.list.first { $0.id == book.picked } }
 
     var body: some View {
@@ -48,12 +46,8 @@ struct StationPanel: View {
             Button(tr(.cancel), role: .cancel) {}
         } message: { Text(tr(.emptyStationsText)) }
     }
-    private func details(_ s: Station) -> String {
-        let far = prefs.goodGrid.flatMap { g in s.grid.flatMap { Locator.km(g, $0) } }.map { "\($0) km" }
-        return [SpokenCalls.country(s.call).map(core), far].compactMap { $0 }.joined(separator: " · ")
-    }
     private func row(_ s: Station) -> some View {
-        let place = details(s), how: String = [s.submode ?? s.mode, s.kHz.map { num($0, 1) + " kHz" }, (Date().timeIntervalSince(s.last) < 43200 ? Self.hour : Self.utc).string(from: s.last), s.grid].compactMap { $0 }.joined(separator: " · ")
+        let place = s.place, how = s.how
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Toggle(tr(.workedWith, s.call), isOn: Binding(get: { s.logged }, set: { book.setLogged(s, $0) })).labelsHidden().help(tr(.tickHelp))
             VStack(alignment: .leading, spacing: 1) {

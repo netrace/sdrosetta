@@ -92,16 +92,7 @@ struct BandBar: View {
     var active: Bool
     var signals: [Signal]
     var open: () -> Void          // where the whole text or image can be seen
-    private var note: String {
-        guard pick.on else { return active ? tr(.bandHint) : tr(.bandIdle) }
-        if pick.picture { return tr(.bandPicture) }
-        if pick.voiced { return pick.mute ? tr(.speechOff) : pick.text.isEmpty ? tr(.bandVoice) : "" }
-        switch pick.state {
-        case .searching: return pick.mode == nil ? tr(.bandLooking) : tr(.bandTrying, core(pick.mode!))
-        case .reading(let m): return pick.text.isEmpty ? tr(.bandNoText, core(m)) : pick.mode == nil ? tr(.bandFound, core(m)) : ""
-        case .noReader(let m): return tr(.bandNoReader, core(m))
-        }
-    }
+    private var note: String { pick.note(active: active) }
     private func edge(_ v: WritableKeyPath<BandModel.Band, Double>, _ name: String) -> some View {
         TextField(name, value: Binding(get: { pick.band?[keyPath: v] ?? 0 }, set: { n in
             guard var b = pick.band, n != b[keyPath: v] else { return }; b[keyPath: v] = n; if b.hi < b.lo { (b.lo, b.hi) = (b.hi, b.lo) }; pick.band = pick.clip(b); pick.changed()

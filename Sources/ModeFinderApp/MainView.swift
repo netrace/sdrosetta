@@ -186,7 +186,7 @@ struct Sidebar: View {
         List(selection: Binding(get: { Optional(desk.sel) }, set: { if let s = $0 { desk.sel = s } })) {
             Section(tr(.contents)) { ForEach(Page.allCases) { p in page(p).tag(Desk.Sel.page(p)) } }
             Section(tr(.signals)) {
-                if model.visible.isEmpty { Text(hint).font(.callout).foregroundStyle(.secondary).lineLimit(8).fixedSize(horizontal: false, vertical: true) }
+                if model.visible.isEmpty { Text(model.signalHint).font(.callout).foregroundStyle(.secondary).lineLimit(8).fixedSize(horizontal: false, vertical: true) }
                 ForEach(model.visible) { s in signal(s).tag(Desk.Sel.signal(s.id)) }
             }
         }
@@ -195,10 +195,6 @@ struct Sidebar: View {
         .changed(of: desk.sel, initial: true) { mark() }
     }
     private func mark() { if let p = desk.page, desk.seen[p] != count(p) { desk.seen[p] = count(p) } }
-    private var hint: String {
-        if model.listening, model.onKiwi, !model.linked { return tr(.connecting) }
-        return model.active ? tr(.waitSignals) : tr(.pressListen)
-    }
     private func page(_ p: Page) -> some View {
         let n = count(p), fresh = desk.page != p && n > 0 && n != desk.seen[p] ?? 0
         return HStack(spacing: 6) {
@@ -308,12 +304,9 @@ struct StartView: View {
 struct StatusBar: View {
     @ObservedObject var model: Model
     private var note: (String, String, Bool) {
-        if let m = model.message { return (core(m), "exclamationmark.triangle", true) }
-        if model.active, model.passband > 0, model.passband < 1200, !(model.onKiwi && model.tuned?.mode == .cw) { return (tr(.narrow, Int(model.passband / 10) * 10), "line.3.horizontal.decrease.circle", true) }
-        if let p = model.clipProblem { return (core(p), Old.icon("externaldrive.badge.exclamationmark", "externaldrive.badge.xmark"), true) }
-        if let f = model.fileName { return (tr(.readingFile, f), "waveform", false) }
-        if model.listening { return (model.onKiwi && !model.linked ? tr(.connecting) : tr(.listening), "ear", false) }
-        return (tr(.stopped), "pause.circle", false)
+        let n = model.status
+        let icon = switch n.kind { case .fault: "exclamationmark.triangle"; case .narrow: "line.3.horizontal.decrease.circle"; case .clips: Old.icon("externaldrive.badge.exclamationmark", "externaldrive.badge.xmark"); case .file: "waveform"; case .listening: "ear"; case .stopped: "pause.circle" }
+        return (n.text, icon, n.kind.warning)
     }
     var body: some View {
         let n = note

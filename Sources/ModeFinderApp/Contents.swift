@@ -189,16 +189,6 @@ struct SignalPage: View {
     @ObservedObject var model: Model
     @ObservedObject var desk: Desk
     var id: Int
-    /// Modes that give one message per row, on the Messages page.
-    static func asMessages(_ m: String) -> Bool {
-        ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "FLEX", "dPMR", "TETRA", "EDACS", "MPT1327", "RDS", "UAT", "Inmarsat-C", "ARDOP", "MSK144", "ACARS", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
-    }
-    /// The page where the content of a mode ends up, if it has one.
-    static func home(_ m: String) -> Page? {
-        if m == "HFDL" { return .air }; if asMessages(m) { return .messages }; if m.hasPrefix("FreeDV") || m.hasPrefix("Voce") { return .voice }
-        if m.hasPrefix("SSTV") || m.hasPrefix("Meteofax") || m == "LRPT" { return .images }
-        return Streamed.has(m) || ["CW", "RTTY", "PSK", "QPSK", "NAVTEX", "STANAG 4", "Feld Hell"].contains { m.hasPrefix($0) } ? .texts : nil
-    }
     var body: some View {
         if let s = model.signals.first(where: { $0.id == id }) {
             VStack(spacing: 0) {
@@ -227,7 +217,7 @@ struct SignalPage: View {
             if #available(macOS 13, *), !Old.pretend { Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) { rows(s) } }
             else { VStack(alignment: .leading, spacing: 6) { rows(s) } }
             if h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "dPMR"].contains(h.mode) { Toggle(tr(.digitalVoice), isOn: $model.digitalOn).toggleStyle(.switch).help(tr(.digitalVoiceHelp)) }
-            if let k = usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
+            if let k = model.usually(h) { Text(tr(.usually, k)).font(.callout).foregroundStyle(.secondary).help(tr(.usuallyHelp)) }
             QsoLine(q: s.qso)
             if let g = s.hell { HellView(g: g) }
             if !s.log.isEmpty { Text(s.log).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
@@ -235,17 +225,11 @@ struct SignalPage: View {
             if s.log.isEmpty, let e = model.texts.list.last(where: { $0.mode == h.mode && abs($0.hz - h.center) < max(100, h.hi - h.lo) }), !e.text.isEmpty {
                 QsoLine(q: e.qso); Text(String(e.text.suffix(1500))).font(.system(.body, design: .monospaced)).textSelection(.enabled)
             }
-            if let p = Self.home(h.mode) { Button(tr(p == .messages ? .seeMessages : p == .texts ? .seeTexts : p == .voice ? .seeVoice : p == .images ? .seeImages : .seePlanes)) { desk.sel = .page(p) } }
+            if let p = Contents.home(h.mode).flatMap(Page.init(rawValue:)) { Button(tr(p == .messages ? .seeMessages : p == .texts ? .seeTexts : p == .voice ? .seeVoice : p == .images ? .seeImages : .seePlanes)) { desk.sel = .page(p) } }
             // sure of the mode: the others stay at hand but out of the way
             if h.certainty == .verified, !s.likely.isEmpty { DisclosureGroup(tr(.likelyTitle)) { LikelyChips(pick: model.band, signal: s, active: model.active, titled: false).padding(.top, 6) }.foregroundStyle(.secondary) }
             else { LikelyChips(pick: model.band, signal: s, active: model.active) }
         }
-    }
-    /// What usually transmits here, if the KiwiSDR is near a known frequency.
-    private func usually(_ h: Hit) -> String? {
-        guard model.onKiwi, let t = model.tuned else { return nil }
-        let l = KnownFrequency.near(t.radio(h.center) ?? t.kHz)
-        return l.isEmpty ? nil : l.map { core($0.name) }.joined(separator: " · ")
     }
     @ViewBuilder private func fact(_ k: String, _ v: String) -> some View {
         if #available(macOS 13, *), !Old.pretend { GridRow { Text(k).foregroundStyle(.secondary); Text(v).monospacedDigit().textSelection(.enabled) } }

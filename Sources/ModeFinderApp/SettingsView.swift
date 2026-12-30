@@ -46,31 +46,15 @@ struct SettingsView: View {
     private var station: some View {
         form {
             Section {
-                checked(tr(.callsign), "IK1ABC", $prefs.call, prefs.callCheck, callText)
+                checked(tr(.callsign), "IK1ABC", $prefs.call, prefs.callCheck, prefs.callNote)
                     .changed(of: prefs.call) { let t = Check.tidyCall(prefs.call); if t != prefs.call { prefs.call = t } }
-                checked(tr(.locator), "JN45ab", $prefs.grid, prefs.gridCheck, gridText)
+                checked(tr(.locator), "JN45ab", $prefs.grid, prefs.gridCheck, prefs.gridNote)
                     .changed(of: prefs.grid) { let t = Check.tidyGrid(prefs.grid); if t != prefs.grid { prefs.grid = t } }
             } footer: { note(tr(.stationNote)) }
             Section {
                 TextField(tr(.rig), text: $prefs.rig, prompt: Text("IC-7300"))
                 TextField(tr(.antenna), text: $prefs.antenna, prompt: Text(tr(.antennaHint)))
             }
-        }
-    }
-    private var callText: String {
-        switch prefs.callCheck {
-        case .empty: tr(.callEmpty)
-        case .partial: tr(.callPartial)
-        case .bad: tr(.callBad)
-        case .good: SpokenCalls.country(prefs.call).map(core) ?? tr(.wellWritten)
-        }
-    }
-    private var gridText: String {
-        switch prefs.gridCheck {
-        case .empty: tr(.gridEmpty)
-        case .partial: tr(.gridPartial)
-        case .bad: tr(.gridBad)
-        case .good: Locator.center(prefs.grid).map { tr(.gridGood, num(abs($0.lat), 2) + "° " + ($0.lat < 0 ? "S" : "N"), num(abs($0.lon), 2) + "° " + ($0.lon < 0 ? tr(.west) : "E")) } ?? tr(.wellWritten)
         }
     }
     private func checked(_ name: String, _ hint: String, _ text: Binding<String>, _ c: Check, _ why: String) -> some View {

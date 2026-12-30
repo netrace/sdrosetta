@@ -60,8 +60,9 @@ final class ChuDecoder {
         } else { minute = (at, day, h, m, s, 1, f.errors == 0) }
     }
     private func reading(_ f: Double) -> [Reading] {
-        guard let t = minute else { return [] }
-        var s = "CHU · ", note = "", ok = t.clean || t.n > 1
+        // one frame alone can be found in a voice; the station sends eight in a row, all saying the same minute
+        guard let t = minute, t.n > 1 else { return [] }
+        var s = "CHU · ", note = "", ok = true
         // the year arrives once a minute and is valid for the following minutes too
         let e = extra.flatMap { abs(($0.at - t.at) / 60 - (($0.at - t.at) / 60).rounded()) < 0.005 && t.at - $0.at < 3600 && t.at - $0.at > -1 ? $0 : nil }
         if let e {

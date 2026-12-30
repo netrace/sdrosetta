@@ -21,7 +21,7 @@ let package = Package(
         .target(name: "AppCore", dependencies: ["ModeCore", "SpotCore", "Observing"], swiftSettings: portable),
         .executableTarget(name: "corebench", dependencies: ["AppCore", "ModeCore"]),
         // the whole app without a window, for a window in another language: see Sources/engine/main.swift
-        .executableTarget(name: "engine", dependencies: ["AppCore", "ModeCore", "CSystem"], swiftSettings: portable),
+        .executableTarget(name: "engine", dependencies: ["AppCore", "ModeCore", "SpotCore", "CSystem"], swiftSettings: portable),
         .executableTarget(name: "ModeFinderApp", dependencies: ["AppCore", "ModeCore", "SpotCore"]),
         // Reporting of heard callsigns to PSKReporter and WSPRnet, with its bench (fake server on localhost)
         .target(name: "SpotCore", dependencies: ["CSystem"]),
