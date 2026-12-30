@@ -35,6 +35,16 @@ jobs:
           if (-not (Test-Path "$bin\modebench.exe") -or -not (Test-Path "$bin\engine.exe")) { exit 1 }
           "BIN=$bin" >> $env:GITHUB_ENV
           "BENCH=$bin\modebench.exe" >> $env:GITHUB_ENV
+      - name: Gather the engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null; Copy-Item "$env:BIN\engine.exe" out
+          # the libraries of Swift and of Microsoft's compiler, which a user does not have
+          $rt = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes" -Recurse -Filter swiftCore.dll | Select-Object -First 1; Copy-Item "$($rt.DirectoryName)\*.dll" out
+          $vc = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1; Copy-Item "$($vc.FullName)\*.dll" out
+          Get-ChildItem out | Select-Object Name, Length | Out-Host
+      - uses: actions/upload-artifact@v4
+        with: { name: engine, path: out, retention-days: 7 }
       - name: Try
         shell: pwsh
         run: |
@@ -54,3 +64,35 @@ jobs:
           Try-It '--traps','--seeds','1','--base','40'
           "== engine"; python scripts/engine.py "$env:BIN\engine.exe" scene.wav 60; if ($LASTEXITCODE -ne 0) { $script:bad++ }
           exit $script:bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: scene, path: scene.wav, retention-days: 7 }
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet publish windows/SDRosetta -c Release -o out -clp:ErrorsOnly
+      - uses: actions/upload-artifact@v4
+        with: { name: window, path: out, retention-days: 7 }
+  together:
+    needs: [engine, window]
+    if: always() && needs.window.result == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - name: Open the window and photograph it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory app | Out-Null; Copy-Item all\window\* app -Recurse; Copy-Item all\engine\* app
+          foreach ($x in @(@('en','dark'), @('it','light'))) {
+            $f = "$PWD\photos\$($x[0])"; New-Item -ItemType Directory $f -Force | Out-Null
+            $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\all\scene\scene.wav",'--photos',$f,'--when','35','--language',$x[0],'--look',$x[1] -PassThru
+            if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
+          }
+          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 14 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: photos, path: photos, retention-days: 7 }
