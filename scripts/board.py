@@ -75,8 +75,16 @@ def verdicts(t):
     return out
 def ahead(n): return git("merge-base", "main", branch(n)) != git("rev-parse", "main")
 
+DEVELOPERS = ["dsp", "vhf", "core", "mac", "windows"]
+def noes(t): return sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in t["comments"])
+def unasked(t):
+    """A limit admitted by the developer that nobody in the role `pm` has accepted since (COE 003)."""
+    l = [x["body"] for x in t["comments"] if x["author"]["login"] == ME]; k = [i for i, b in enumerate(l) if re.match(rf"\*\*({'|'.join(DEVELOPERS)})\*\*", b) and re.search(r"known limit", b, re.I)]
+    return bool(k) and not any(b.startswith("**pm**") for b in l[k[-1] + 1:])
+
 def step(n):
     """What a ticket under way still needs, from what is on the board and in its branch."""
+    if noes(ticket(n)) >= 2: return "two 'no': stop it. What is left becomes a smaller ticket, a COE is written, then `move` it to parked and `drop` it"
     if not os.path.isdir(place(n)): return "its worktree is missing: `start` it again"
     if not git("log", "--oneline", "main.." + branch(n)): return "develop it"
     tip, last = git("rev-parse", branch(n)), verdicts(ticket(n))
@@ -135,6 +143,8 @@ def ask(n, k):
     if git("status", "--porcelain", "--untracked-files=no", cwd=place(n)): sys.exit("there are changes not committed: commit them first")
     if ahead(n): sys.exit("main has gone ahead: merge main into the branch and try it again first")
     want, tip, last = needs(n), git("rev-parse", branch(n)), verdicts(ticket(n))
+    if noes(ticket(n)) >= 2: sys.exit("this ticket already had two 'no': it is not asked again, see developer.md, step 8")
+    if unasked(ticket(n)): sys.exit("the ticket states a known limit: a new agent in the role `pm` must accept or refuse it on the ticket first")
     if k not in want: sys.exit(f"this change needs only: {', '.join(want)}")
     if k == "test" and "review" in want and last.get("review") != ("yes", tip): sys.exit("the review comes first, with a yes on this very commit")
     move(n, "review" if k == "review" else "testing")
@@ -194,7 +204,7 @@ def main(a):
     elif c == "verdict":
         n, k, yes, f = number(a[0]), pick(a[1], ["review", "test"], "verdict"), pick(a[2], ["yes", "no"], "answer"), a[3]
         say(n, f"verdict {k}", f"{yes} {git('rev-parse', branch(n))}\n\n{open(f, encoding='utf-8').read()}"); move(n, "doing" if yes == "no" else "testing")
-        if yes == "no" and sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in ticket(n)["comments"]) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
+        if yes == "no" and noes(ticket(n)) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
     elif c == "next": changed = False; print(next_job())
     elif c == "ask": print(ask(number(a[0]), pick(a[1], ["review", "test"], "verdict")))
     elif c == "merge": changed = False; merge(number(a[0]))

@@ -25,3 +25,4 @@ They are public and in English: no callsigns, no folders, no names. A hole in th
 ## Lessons
 - **001** What was or was not tried is written in one place (`docs/WINDOWS.md`) and updated as soon as someone says so: never copied from old notes.
 - **002** A trial and what depends on it are joined by `&&`: nothing is committed or published after a failed check.
+- **003** A condition that says "every" is checked over every case, not on the examples of whoever repaired it; a limit that breaks a condition is a question for `pm` before the review.
