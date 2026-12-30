@@ -123,7 +123,7 @@ final class Mt63Reader: LiveText {
     private var rows: [[Float]] = [], gone = 0, weak = 0, check = 0, trimmed = false
     private var L = 32, off = 0
     private static let look = 4
-    private var near: [(code: Int, fit: Float)] = [], text = "", high = false, lead = -1, fits: Float = 0, count = 0
+    private var near: [(code: Int, fit: Float)] = [], text = "", high = false, lead = -1, fits: Float = 0, count = 0, idle = false, rest = Rest()
 
     init?(_ hit: Hit, id: Int, audio: [Float], now: Int) {
         guard let w = Mt63.widths.first(where: { hit.mode.hasPrefix("MT63-\($0)") }) else { return nil }
@@ -227,10 +227,11 @@ final class Mt63Reader: LiveText {
         }
         if over { for i in max(0, near.count - Self.look)..<near.count { emit(i) } }
         if gone > 4000 { let k = gone - 200; rows.removeFirst(k); gone -= k; trimmed = true }
-        guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let still = rest.push(text.count, idle: idle, over: over, now: Double(base + buf.count) / FS)
+        guard text.count != had || over || still, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let b = band
-        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: (b.0 + b.1) / 2, snr: nil, text: text, from: Streamed.sender(text), to: nil, grid: nil)
-        r.checked = fits / Float(max(1, count)) > 16; r.done = over
+        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: (b.0 + b.1) / 2, snr: nil, text: text, from: Streamed.sender(text, ended: rest.ended), to: nil, grid: nil)
+        r.checked = fits / Float(max(1, count)) > 16; r.done = over; r.ended = rest.ended
         return r
     }
     /// A letter counts if it stands out together with its neighbours: alone it could come from the noise.
@@ -241,7 +242,7 @@ final class Mt63Reader: LiveText {
         if c.fit < 10 { if !text.isEmpty { text += "·" }; high = false; lead = -1; return }
         // 127 announces a letter beyond 128: Latin-1, or UTF-8 in two pieces
         if c.code == 127 { high = true; return }
-        let k = c.code + (high ? 128 : 0); high = false
+        let k = c.code + (high ? 128 : 0); high = false; idle = Streamed.idle(k)
         if k == 0xC2 || k == 0xC3 { lead = k; return }
         if lead > 0, k >= 128, k < 192 { text += Streamed.clean((lead & 3) << 6 | k & 63) } else if k >= 10 { text += Streamed.clean(k) }
         lead = -1
