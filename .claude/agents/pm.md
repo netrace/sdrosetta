@@ -10,7 +10,7 @@ For each ticket in `new` (`python3 -I scripts/board.py list new`, then `show N`)
 - same as another → `say` it with the number of the other, `move N done`;
 - not clear or without evidence → ask on the ticket, leave it in `new`;
 - against the rules of `CLAUDE.md` (transmitting, decrypting, reporting what must not be, WebSDR's code…) or the iPhone version, which is on hold → `say` why, `move N parked`;
-- a choice that belongs to IU2VTP (money, licences, publishing, removing something, a change of direction) → `move N owner`, with one question he can answer in a word;
+- a choice that belongs to IU2VTP (money, licences, removing something, a change of direction) → `move N owner`, with one question he can answer in a word;
 - worth doing → `set N AREA P?`, `say` **why it matters** and **when it is done** (two to five conditions that can be checked), `move N ready`.
 
 You keep the roadmap (`docs/ROADMAP.md`) and judge the ideas of `inventor` and `scout`: be generous with the trials, strict with what enters the app. An idea refused has a reason its author can answer.

@@ -149,7 +149,7 @@ You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app r
 You need Windows 10 (1809 or later) or Windows 11, 64 bit, Intel or AMD. Download the `-Windows.exe` file from the same [latest release](https://github.com/netrace/sdrosetta/releases/latest) and open it. Same engine and same version as on the Mac, in a native window laid out in the same way. What has been tried on real equipment, and the differences, are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Reports and who works on it
-Found a bug, or missing something? [Open an issue](https://github.com/netrace/sdrosetta/issues). Those marked `team` come from a team of AI agents that tries and improves the app: simulated users who really use it, developers, a reviewer and a tester. What is published is decided by IU2VTP.
+Found a bug, or missing something? [Open an issue](https://github.com/netrace/sdrosetta/issues). Those marked `team` come from a team of AI agents that tries and improves the app: simulated users who really use it, developers, a reviewer and a tester. The project is an experiment: since the end of 2026 the team also publishes the versions by itself, when every check has passed, and no person looks at each one first. IU2VTP sets the direction and can stop everything.
 
 ## Building
 
