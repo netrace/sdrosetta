@@ -54,31 +54,46 @@ jobs:
           $rt = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes" -Recurse -Filter swiftCore.dll | Select-Object -First 1; Copy-Item "$($rt.DirectoryName)\*.dll" out
           $vc = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1; Copy-Item "$($vc.FullName)\*.dll" out
           Get-ChildItem out | Select-Object Name, Length | Out-Host
-      - uses: actions/upload-artifact@v4
-        with: { name: engine, path: out, retention-days: 7 }
+      # what the window will need, tried at once: a sound card and a network receiver, both pretended
       - name: Try
         if: steps.ready.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          $script:bad = 0
-          function Try-It([string[]]$a, [int]$last = 40) {
-            "== $a"; $t = Get-Date
-            & $env:BENCH @a 2>&1 | Select-Object -Last $last | Out-Host
-            $c = $LASTEXITCODE; "   exit 0x{0:X8}, {1:N1} s" -f $c, ((Get-Date) - $t).TotalSeconds
-            if ($c -ne 0) { $script:bad++ }
-          }
-          Try-It '--scene','scene.wav'
-          Try-It 'scene.wav'
-          Try-It '--codes'
-          Try-It '--frequencies' 5
-          Try-It '--ftsens'
-          Try-It '--seeds','1','--base','900' 90
-          Try-It '--traps','--seeds','1','--base','40'
-          "== engine"; python scripts/engine.py "$env:BIN\engine.exe" scene.wav 60; if ($LASTEXITCODE -ne 0) { $script:bad++ }
-          exit $script:bad
+          Copy-Item "$env:BENCH" out; & out\modebench.exe --scene scene.wav; "scene: exit $LASTEXITCODE"
+          python scripts/engine.py out\engine.exe scene.wav 60; $a = $LASTEXITCODE
+          python scripts/engine.py out\engine.exe scene.wav 60 --kiwi; "sound card $a, receiver $LASTEXITCODE"
       - uses: actions/upload-artifact@v4
-        if: always()
         with: { name: scene, path: scene.wav, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: engine, path: out, retention-days: 7 }
+  libraries:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        uses: actions/cache@v4
+        with: { path: libs, key: "libs-${{ hashFiles('Libraries/**') }}" }
+      - if: steps.ready.outputs.cache-hit != 'true'
+        shell: bash
+        run: Libraries/windows.sh libs
+      - uses: actions/upload-artifact@v4
+        with: { name: libraries, path: libs, retention-days: 7 }
+  trials:
+    needs: [engine, libraries]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["scene.wav", "--codes", "--voices", "--frequencies", "--ftsens", "--seeds 1 --base 900", "--traps --seeds 1 --base 40"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - shell: pwsh
+        run: |
+          Copy-Item all\libraries\* all\engine; Copy-Item all\scene\scene.wav .; $a = '${{ matrix.what }}' -split ' '
+          & all\engine\modebench.exe @a 2>&1 | Tee-Object full.txt | Select-Object -Last 90; "exit 0x{0:X8}" -f $LASTEXITCODE; exit $LASTEXITCODE
   window:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -88,23 +103,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: window, path: out, retention-days: 7 }
   together:
-    needs: [engine, window]
-    if: always() && needs.window.result == 'success'
+    needs: [engine, libraries, window]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: all }
       - name: Open the window and photograph it
         shell: pwsh
         run: |
-          New-Item -ItemType Directory app | Out-Null; Copy-Item all\window\* app -Recurse; Copy-Item all\engine\* app
+          New-Item -ItemType Directory app | Out-Null; Copy-Item all\window\* app -Recurse; Copy-Item all\engine\* app; Copy-Item all\libraries\* app; Remove-Item app\modebench.exe
+          New-Item -ItemType Directory app\OmniRig | Out-Null; Copy-Item Libraries\omnirig\* app\OmniRig
           foreach ($x in @(@('en','dark'), @('it','light'))) {
             $f = "$PWD\photos\$($x[0])"; New-Item -ItemType Directory $f -Force | Out-Null
             $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\all\scene\scene.wav",'--photos',$f,'--when','35','--language',$x[0],'--look',$x[1] -PassThru
             if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
           }
-          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 14 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 18 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: SDRosetta-Windows, path: app, retention-days: 14 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: photos, path: photos, retention-days: 7 }

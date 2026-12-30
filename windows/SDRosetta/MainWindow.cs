@@ -17,6 +17,7 @@ namespace SDRosetta;
 sealed record SignalRow(int Id, string Mode, string Hz, string KHz, string Sure, string Note, string Heard);
 sealed record MessageRow(string Id, string When, string Snr, string Hz, string Mode, string Text, FontWeight Weight);
 sealed record StationRow(string Id, bool Logged, string Call, string Mode, string KHz, int Times);
+sealed record KnownRow(string Id, string Title, string KHz, string Mode, string Group, double Shade);
 sealed record ReceiverRow(string Url, string Name, string Note);
 sealed record Choice(string Id, string Name) { public override string ToString() => Name; }
 
@@ -97,7 +98,7 @@ sealed class MainWindow : Window
         Page("planes", planes);
         var save = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new(8) }; Say("saveImage", s => save.Content = s); save.Click += (_, _) => SavePicture();
         var im = new DockPanel(); DockPanel.SetDock(pictures, System.Windows.Controls.Dock.Left); im.Children.Add(pictures); im.Children.Add(Dock(save, picture)); Page("images", im);
-        Page("setup", Setup());
+        Page("known", Known()); Page("tabRig", Rig()); Page("setup", Setup());
 
         var v = new GridView(); var tick = new FrameworkElementFactory(typeof(CheckBox)); tick.SetBinding(ToggleButton.IsCheckedProperty, new Binding("Logged") { Mode = BindingMode.OneWay }); tick.SetValue(MinWidthProperty, 0.0);
         tick.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((o, _) => { if (o is CheckBox { DataContext: StationRow r } c) engine.Do("logged", new JsonObject { ["id"] = r.Id, ["on"] = c.IsChecked == true }); }));
@@ -129,6 +130,42 @@ sealed class MainWindow : Window
         var r2 = new WrapPanel { Margin = new(0, 10, 0, 14) }; foreach (var b in new[] { open, save, clear, records }) { b.Margin = new(0, 0, 8, 8); r2.Children.Add(b); } p.Children.Add(r2);
         var by = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7 }; Say("freeSoftware", s => by.Text = "SDRosetta · IU2VTP\n" + s); p.Children.Add(by);
         return new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    readonly ListView knownList = new(); readonly TextBox knownFind = new() { Width = 220 }; readonly ComboBox knownGroup = new() { Width = 190 }; readonly CheckBox knownNow = new(); readonly TextBlock knownCount = Plain("");
+    UIElement Known()
+    {
+        var v = new GridView(); Column(v, "receiver", "Title", 330, true); Column(v, "frequency", "KHz", 100); Column(v, "mode", "Mode", 70); Column(v, "knownGroup", "Group", 160); knownList.View = v;
+        Say("receiver", s => v.Columns[0].Header = ""); Say("knownGroup", s => v.Columns[3].Header = ""); Say("knownSearch", s => knownFind.ToolTip = s); Say("knownNow", s => knownNow.Content = s); Say("knownNowHelp", s => knownNow.ToolTip = s);
+        var tune = new Button(); Say("knownTune", s => tune.Content = s); void go() { if (knownList.SelectedItem is KnownRow r) engine.Do("knownGo", r.Id); }
+        void ask() { if (!filling) engine.Do("known", new JsonObject { ["text"] = knownFind.Text, ["group"] = (knownGroup.SelectedItem as Choice)?.Id, ["on"] = knownNow.IsChecked == true }); }
+        tune.Click += (_, _) => go(); knownList.MouseDoubleClick += (_, _) => go(); knownFind.TextChanged += (_, _) => ask(); knownGroup.SelectionChanged += (_, _) => ask(); knownNow.Click += (_, _) => ask();
+        var top = Row(knownFind, knownGroup, knownNow, tune, knownCount); top.Margin = new(8); return Dock(top, knownList);
+    }
+    readonly CheckBox catOn = new(), catLines = new(), catStops = new() { Content = "2 stop" }; readonly ComboBox catModel = new() { Width = 260 }, catPort = new() { Width = 160 }, catBaud = new() { Width = 160 }; readonly TextBox catHost = new() { Width = 200 }, catCiv = new() { Width = 90 }; readonly TextBlock catWord = Plain(""); readonly StackPanel catSerial = new(), catNet = new();
+    UIElement Rig()
+    {
+        var p = new StackPanel { Margin = new(14), MaxWidth = 700, HorizontalAlignment = HorizontalAlignment.Left };
+        void Line(StackPanel to, string key, UIElement e) { var t = new TextBlock { Width = 170, VerticalAlignment = VerticalAlignment.Center }; Say(key, s => t.Text = s); var r = Row(t, e); r.Margin = new(0, 0, 0, 10); to.Children.Add(r); }
+        TextBlock Note(string key) { var t = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new(0, 0, 0, 12) }; Say(key, s => t.Text = s); return t; }
+        Say("catOn", s => catOn.Content = s); catOn.Margin = new(0, 0, 0, 10); p.Children.Add(catOn); Line(p, "catState", catWord); Line(p, "catModel", catModel);
+        var add = new Button { Margin = new(0, 0, 0, 12) }; Say("catAdd", s => add.Content = s); p.Children.Add(add); p.Children.Add(Note("catNote"));
+        Line(catSerial, "catPort", catPort); Line(catSerial, "catSpeed", catBaud); Line(catSerial, "catCiv", catCiv); Say("catLines", s => catLines.Content = s); catSerial.Children.Add(catStops); catSerial.Children.Add(catLines); catSerial.Children.Add(Note("catLinesNote")); p.Children.Add(catSerial);
+        Line(catNet, "catHost", catHost); catNet.Children.Add(Note("catNet")); p.Children.Add(catNet);
+        void Set(string k, JsonNode? v) { if (!filling) engine.Do("cat", new JsonObject { [k] = v }); }
+        catOn.Click += (_, _) => engine.Do("catOn", catOn.IsChecked == true); catModel.SelectionChanged += (_, _) => { if (catModel.SelectedItem is Choice c) Set("model", c.Id); }; catPort.SelectionChanged += (_, _) => { if (catPort.SelectedItem is Choice c) Set("port", c.Id); };
+        catPort.DropDownOpened += (_, _) => engine.Do("catLook"); catBaud.SelectionChanged += (_, _) => { if (catBaud.SelectedItem is Choice c) Set("baud", int.Parse(c.Id)); }; catLines.Click += (_, _) => Set("lines", catLines.IsChecked == true); catStops.Click += (_, _) => Set("twoStops", catStops.IsChecked == true);
+        catHost.LostKeyboardFocus += (_, _) => Set("host", catHost.Text); catCiv.LostKeyboardFocus += (_, _) => { if (int.TryParse(catCiv.Text, System.Globalization.NumberStyles.HexNumber, null, out var n)) Set("address", n); };
+        add.Click += (_, _) => { var d = new OpenFileDialog { Filter = "OmniRig|*.ini" }; if (d.ShowDialog(this) == true) engine.Do("catAdd", new JsonObject { ["path"] = d.FileName }); };
+        return new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+    void ShowRig(JsonNode d)
+    {
+        catOn.IsChecked = B(d["on"]); catWord.Text = S(d["fault"]) is { Length: > 0 } f ? f : S(d["word"]); var net = S(d["kind"]) == "net"; catNet.Visibility = net ? Visibility.Visible : Visibility.Collapsed; catSerial.Visibility = net ? Visibility.Collapsed : Visibility.Visible;
+        Pick(catModel, d["models"]!.AsArray().Select(m => new Choice(S(m!["id"]), S(m["name"]).StartsWith(S(m["maker"])) ? S(m["name"]) : $"{S(m["maker"])} {S(m["name"])}")).Prepend(new Choice("", T("choose"))), S(d["model"]));
+        var ports = d["ports"]!.AsArray().Select(x => new Choice(S(x), S(x))).ToList(); if (S(d["port"]) is { Length: > 0 } q && ports.All(c => c.Id != q)) ports.Add(new(q, q)); Pick(catPort, ports, S(d["port"]));
+        var usual = d["models"]!.AsArray().FirstOrDefault(m => S(m!["id"]) == S(d["model"]))?["baud"]; Pick(catBaud, new[] { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 }.Select(b => new Choice(b.ToString(), b.ToString())).Prepend(new Choice("0", T("catUsual").Replace("%@", S(usual)))), S(d["baud"]));
+        catLines.IsChecked = B(d["lines"]); catStops.IsChecked = B(d["twoStops"]); if (!catHost.IsKeyboardFocused) catHost.Text = S(d["host"]); if (!catCiv.IsKeyboardFocused) catCiv.Text = ((int?)d["address"] is { } a && a != 0 ? a : (int?)d["factory"] ?? 0).ToString("X2");
     }
 
     // MARK: what the user does
@@ -197,6 +234,11 @@ sealed class MainWindow : Window
                 var was = (stations.SelectedItem as StationRow)?.Id; var rows = d["rows"]!.AsArray().Select(r => new StationRow(S(r!["id"]), B(r["logged"]), S(r["call"]), S(r["mode"]), Number(r["kHz"], "0.0"), (int)r["times"]!)).ToList();
                 stations.ItemsSource = rows; stations.SelectedItem = rows.FirstOrDefault(r => r.Id == was); book.Header = $"{T("stations")} · {d["total"]}"; break;
             case "band": Band(d); break;
+            case "cat": ShowRig(d); break;
+            case "known":
+                Pick(knownGroup, d["groups"]!.AsArray().Select(x => new Choice(S(x!["id"]), S(x["name"]))).Prepend(new Choice("", T("knownAll"))), S(d["group"])); var kid = (knownList.SelectedItem as KnownRow)?.Id;
+                var kl = d["list"]!.AsArray().Select(x => new KnownRow(S(x!["id"]), string.Join(" · ", new[] { S(x["title"]), S(x["place"]), S(x["label"]) }.Where(s => s != "")), S(x["kHz"]), S(x["mode"]), S(x["group"]), B(x["silent"]) ? 0.5 : 1)).ToList();
+                knownList.ItemsSource = kl; knownList.SelectedItem = kl.FirstOrDefault(r => r.Id == kid); knownCount.Text = S(d["total"]); break;
             case "setup":
                 if (!call.IsKeyboardFocused) call.Text = S(d["call"]); if (!grid.IsKeyboardFocused) grid.Text = S(d["grid"]); report.IsChecked = B(d["spotOn"]); clips.IsChecked = B(d["saveClips"]); Look(S(d["look"])); break;
             case "look": Look(S(d["look"])); break;

@@ -8,7 +8,7 @@ import AppCore
 // `--trial`: a folder of its own, and nothing is ever reported to the sites.
 
 Machine.host = Far.shared
-let far = Far.shared, m = Model()
+let far = Far.shared, m = Model(), known = KnownModel()
 var watching: [AnyCancellable] = [], stale = Set<String>(), last: [String: Data] = [:], fall = -1, pictures: [Int: Int] = [:]
 
 func opt(_ v: Any?) -> Any { v ?? NSNull() }
@@ -60,6 +60,17 @@ let sections: [String: () -> Any] = [
         var s = "", found: Any = NSNull(); if case .reading(let r) = b.state { s = "reading"; found = core(r) } else { s = "searching" }
         return ["band": opt(b.band.map { ["lo": $0.lo, "hi": $0.hi] }), "mode": opt(b.mode), "on": b.on, "state": s, "found": found, "text": b.text, "likely": b.band == nil ? [] : b.likely(m.signals).prefix(8).map { ["mode": $0.mode, "name": core($0.mode), "heard": $0.heard] as [String: Any] }] as [String: Any]
     },
+    "known": {
+        var l: [[String: Any]] = [], n = 0
+        for (g, rows) in known.shown { for r in rows { for f in r.list { n += 1; if l.count < 400 { l.append(["id": f.id, "group": core(g.rawValue), "title": r.title, "place": r.place, "label": knownLabel(f), "kHz": f.kHz, "mode": f.mode.rawValue, "silent": known.silent.contains(f.id)]) } } } }
+        return ["total": n, "search": known.search, "group": opt(known.group?.rawValue), "nowOnly": known.nowOnly, "groups": KnownFrequency.Group.allCases.map { ["id": $0.rawValue, "name": core($0.rawValue)] }, "list": l] as [String: Any]
+    },
+    "cat": {
+        let c = m.cat, s = c.setup
+        var kind = "serial"; if case .net? = c.model?.family { kind = "net" }
+        return ["on": c.on, "live": c.live, "word": c.word, "fault": opt(c.fault), "kind": kind, "ports": c.ports, "models": c.models.map { ["id": $0.id, "name": $0.name, "maker": $0.maker, "baud": $0.baud] as [String: Any] },
+                "model": s.model, "port": s.port, "baud": s.baud, "twoStops": s.twoStops, "address": s.address, "factory": opt(c.model?.address), "lines": s.lines, "host": s.host] as [String: Any]
+    },
     "setup": {
         let p = Prefs.shared
         return ["call": p.call, "grid": p.grid, "spotOn": p.spotOn, "spotPsk": p.spotPsk, "spotWspr": p.spotWspr, "language": p.language.rawValue, "look": p.look.rawValue, "saveClips": m.saveClips, "goodCall": p.goodCall != nil, "goodGrid": p.goodGrid != nil] as [String: Any]
@@ -68,7 +79,7 @@ let sections: [String: () -> Any] = [
 func watch(_ o: ObservableObjectPublisher, _ s: String...) { watching.append(o.sink { _ in if Thread.isMainThread { stale.formUnion(s) } else { DispatchQueue.main.async { stale.formUnion(s) } } }) }
 watch(m.objectWillChange, "state", "signals", "voice", "setup", "band"); watch(m.meter.objectWillChange, "meter"); watch(m.kiwi.objectWillChange, "tuning", "servers", "state"); watch(m.dial.objectWillChange, "tuning", "state")
 watch(m.ft.objectWillChange, "messages"); watch(m.texts.objectWillChange, "texts"); watch(m.air.objectWillChange, "planes"); watch(m.images.objectWillChange, "images"); watch(m.book.objectWillChange, "stations")
-watch(m.band.objectWillChange, "band"); watch(Prefs.shared.objectWillChange, "setup")
+watch(m.band.objectWillChange, "band"); watch(known.objectWillChange, "known"); watch(m.cat.objectWillChange, "cat"); watch(Prefs.shared.objectWillChange, "setup")
 
 func flush() {
     let s = stale; stale = []
@@ -132,11 +143,21 @@ func act(_ c: [String: Any]) {
     case "forget": if let s = station { m.book.remove(s) }
     case "forgetAll": m.book.clear()
     case "clearPlanes": m.clearAir()
-    case "language": if let l = Lang(rawValue: text) { Prefs.shared.language = l; everything() }
+    case "language": if let l = Lang(rawValue: text) { Prefs.shared.language = l; known.refresh(); everything() }
     case "look": if let l = Prefs.Look(rawValue: text) { Prefs.shared.look = l }
     case "call": Prefs.shared.call = text
     case "grid": Prefs.shared.grid = text
     case "report": Prefs.shared.spotOn = on
+    case "known": known.nowOnly = on; let g = (c["group"] as? String).flatMap { KnownFrequency.Group(rawValue: $0) }; if g != known.group { known.group = g }; if text != known.search { known.search = text }
+    case "knownGo": if let f = KnownFrequency.all.first(where: { $0.id == text }) { m.go(f) }
+    case "catLook": m.cat.refresh()
+    case "catOn": m.cat.on = on
+    case "catAdd": m.cat.add()
+    case "cat":        // only what is named changes
+        var s = m.cat.setup; func n(_ k: String) -> Int? { (c[k] as? NSNumber)?.intValue }
+        if let v = c["model"] as? String { s.model = v }; if let v = c["port"] as? String { s.port = v }; if let v = c["host"] as? String { s.host = v }
+        if let v = n("baud") { s.baud = v }; if let v = n("address") { s.address = v }; if let v = c["twoStops"] as? Bool { s.twoStops = v }; if let v = c["lines"] as? Bool { s.lines = v }
+        m.cat.setup = s
     default: tell("unknown", ["do": opt(c["do"])])
     }
 }
@@ -144,6 +165,6 @@ Pipe.listen({ k, d in
     if k == "A" { far.mic.heard(d) }
     else if k == "J", let c = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] { DispatchQueue.main.async { act(c) } }
 }, end: { DispatchQueue.main.async { m.stop(); exit(0) } })
-everything()
+known.refresh(); everything()
 let beat = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in flush() }
 RunLoop.main.run()
