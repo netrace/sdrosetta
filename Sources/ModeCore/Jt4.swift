@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// JT4 from A to G: 206 four-tone symbols in 47 seconds, 72-bit message like JT65, convolutional code like WSPR.
 /// The low bit of each tone is a known sequence (inverted in messages with a negative report), the high one carries the data.

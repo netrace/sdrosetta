@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public enum KiwiMode: String, CaseIterable, Codable, Sendable, Identifiable {
     case usb = "USB", lsb = "LSB", cw = "CW", am = "AM", fm = "NBFM"

@@ -1,4 +1,4 @@
-import Accelerate
+import Vectors
 import Foundation
 
 /// Inmarsat-C (STD-C), 1.5 GHz: the broadcast channel with the safety messages for ships (SafetyNET). BPSK at 1200 baud, frames of 8.64 s.

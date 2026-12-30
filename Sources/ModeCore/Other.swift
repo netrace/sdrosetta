@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 import CWCore
 
 /// Normalised correlation of a (zero-mean) series with itself at delay `lag`, even fractional.

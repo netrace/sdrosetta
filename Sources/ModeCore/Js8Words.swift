@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 
 /// JS8 dictionary: 262144 words in the order in which the protocol numbers them, compressed (xz, base64).
 /// Data from JS8Call, (c) 2018 Jordan Sherer, published under the MIT licence in the JS8Core project
@@ -6,11 +7,12 @@ import Foundation
 enum Js8Words {
     /// Opened at the first reading of a compressed text (about 2 MB in memory).
     static let all: (text: [UInt8], at: [Int32]) = {
-        guard let d = Data(base64Encoded: packed), let x = try? (d as NSData).decompressed(using: .lzma) as Data else { return ([], [0]) }
-        let t = [UInt8](x); var at: [Int32] = [0]; at.reserveCapacity(262145)
+        guard let d = Data(base64Encoded: packed), let t = open([UInt8](d)) else { return ([], [0]) }
+        var at: [Int32] = [0]; at.reserveCapacity(262145)
         for (i, b) in t.enumerated() where b == 1 { at.append(Int32(i + 1)) }
         at.append(Int32(t.count + 1)); return (t, at)
     }()
+    private static func open(_ d: [UInt8]) -> [UInt8]? { var t = [UInt8](repeating: 0, count: 4 << 20); let n = sys_unxz(d, Int64(d.count), &t, Int64(t.count)); return n > 0 ? Array(t[..<Int(n)]) : nil }
     static func word(_ i: Int) -> String? {
         guard i >= 0, i + 1 < all.at.count else { return nil }
         return String(all.text[Int(all.at[i])..<Int(all.at[i + 1]) - 1].map { Character(UnicodeScalar($0)) })

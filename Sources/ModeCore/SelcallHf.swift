@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// HF selective calling (CCIR 493-4): used by relief networks, NGOs and Australian travellers with Codan, Barrett and similar radios.
 /// Same characters as DSC, 100 baud and 170 Hz, but addresses of 4 or 6 digits and no check on the whole.

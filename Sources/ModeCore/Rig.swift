@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 
 /// CAT: reads frequency and mode from the user's radio and sets them. It never transmits: no command here keys the radio.
 /// Three ways: the makers' own commands (below), an OmniRig description file (`OmniRigFile.swift`), or `rigctld` of Hamlib over the network.
@@ -207,9 +208,10 @@ public final class RigLink: @unchecked Sendable {
     public var onState: ((State) -> Void)?, onReading: ((RigReading) -> Void)?
     private let lock = NSLock(); private var gen = 0, wantHz: Int?, wantMode: KiwiMode?
     public init() {}
-    /// Serial ports of this Mac, without those that are never a radio.
+    /// Serial ports of this computer, without those that are never a radio.
     public static func ports() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: "/dev")) ?? []).filter { $0.hasPrefix("cu.") && !$0.contains("Bluetooth") && !$0.contains("debug-console") && !$0.contains("wlan-debug") }.sorted()
+        var b = [CChar](repeating: 0, count: 16384); let n = Int(sys_ports(&b, Int32(b.count)))
+        return String(decoding: b[..<n].map { UInt8(bitPattern: $0) }, as: UTF8.self).split(separator: "\n").map(String.init).filter { !$0.contains("Bluetooth") && !$0.contains("debug-console") && !$0.contains("wlan-debug") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
     public func start(_ m: RigModel, _ s: RigSetup) {
         let g = lock.withLock { gen += 1; wantHz = nil; wantMode = nil; return gen }
@@ -257,46 +259,23 @@ public final class RigLink: @unchecked Sendable {
     /// A serial port or a network connection: the same calls serve both.
     final class Line {
         enum Answer: Equatable { case done(Bool), silence, lost }
-        private let fd: Int32, wait: Double, raw: Bool
-        private init(_ f: Int32, wait: Double, raw: Bool) { fd = f; self.wait = wait; self.raw = raw }
+        private let fd: Int, wait: Double, raw: Bool
+        private init(_ f: Int, wait: Double, raw: Bool) { fd = f; self.wait = wait; self.raw = raw }
         static func open(_ m: RigModel, _ s: RigSetup) -> Line? { if case .net = m.family { return net(s.host) }; return serial(s, baud: s.baud > 0 ? s.baud : m.baud) }
         private static func net(_ host: String) -> Line? {
             let p = host.split(separator: ":"); guard let h = p.first.map(String.init) else { return nil }
-            var hint = addrinfo(), res: UnsafeMutablePointer<addrinfo>?; hint.ai_socktype = SOCK_STREAM
-            guard getaddrinfo(h, p.count > 1 ? String(p[1]) : "4532", &hint, &res) == 0 else { return nil }; defer { freeaddrinfo(res) }
-            var a = res
-            while let i = a?.pointee {
-                let f = socket(i.ai_family, i.ai_socktype, i.ai_protocol); var one: Int32 = 1; setsockopt(f, SOL_SOCKET, SO_NOSIGPIPE, &one, 4); _ = fcntl(f, F_SETFL, O_NONBLOCK)
-                if connect(f, i.ai_addr, i.ai_addrlen) == 0 || errno == EINPROGRESS {
-                    var q = pollfd(fd: f, events: Int16(POLLOUT), revents: 0), e: Int32 = 0, n = socklen_t(4)
-                    if poll(&q, 1, 2000) > 0, getsockopt(f, SOL_SOCKET, SO_ERROR, &e, &n) == 0, e == 0 { return Line(f, wait: 2, raw: false) }
-                }
-                Darwin.close(f); a = i.ai_next
-            }
-            return nil
+            let f = sys_tcp(h, p.count > 1 ? String(p[1]) : "4532", 2000); return f == -1 ? nil : Line(f, wait: 2, raw: false)
         }
         private static func serial(_ s: RigSetup, baud: Int) -> Line? {
             guard !s.port.isEmpty else { return nil }
-            let f = Darwin.open(s.port.hasPrefix("/") ? s.port : "/dev/" + s.port, O_RDWR | O_NOCTTY | O_NONBLOCK); guard f >= 0 else { return nil }
-            guard ioctl(f, UInt(0x2000740D)) == 0 else { Darwin.close(f); return nil }      // TIOCEXCL: nobody else at the same time
-            // the system raises DTR and RTS on opening, and on some interfaces they key the transmitter: down at once
-            var bits = Int32(TIOCM_DTR | TIOCM_RTS); _ = ioctl(f, s.lines ? UInt(0x8004746C) : UInt(0x8004746B), &bits)
-            var t = termios(); guard tcgetattr(f, &t) == 0 else { Darwin.close(f); return nil }
-            cfmakeraw(&t); t.c_cflag |= UInt(CS8 | CLOCAL | CREAD); t.c_cflag &= ~UInt(PARENB | CRTSCTS); if s.twoStops { t.c_cflag |= UInt(CSTOPB) } else { t.c_cflag &= ~UInt(CSTOPB) }
-            cfsetspeed(&t, UInt(baud)); guard tcsetattr(f, TCSANOW, &t) == 0 else { Darwin.close(f); return nil }
-            tcflush(f, TCIOFLUSH); return Line(f, wait: baud < 4800 ? 1 : 0.5, raw: true)
+            let f = sys_serial(s.port, Int32(baud), s.twoStops ? 1 : 0, s.lines ? 1 : 0); return f == -1 ? nil : Line(f, wait: baud < 4800 ? 1 : 0.5, raw: true)
         }
         private func read(_ t: Double) -> [UInt8]? {      // nil: the line is gone
-            var q = pollfd(fd: fd, events: Int16(POLLIN), revents: 0); guard poll(&q, 1, Int32(max(0, t) * 1000)) > 0 else { return [] }
-            var b = [UInt8](repeating: 0, count: 512); let n = Darwin.read(fd, &b, 512)
-            return n > 0 ? Array(b[..<n]) : n < 0 && (errno == EAGAIN || errno == EINTR) ? [] : nil
+            var b = [UInt8](repeating: 0, count: 512); let n = Int(sys_read(fd, &b, 512, Int32(max(0, t) * 1000))); return n < 0 ? nil : Array(b[..<n])
         }
         func say(_ c: RigCommand, _ r: inout RigReading) -> Answer {
             while true { guard let old = read(0) else { return .lost }; if old.isEmpty { break } }      // leftovers of before
-            var i = 0; while i < c.code.count {
-                let n = c.code[i...].withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-                if n > 0 { i += n } else if errno == EAGAIN { Thread.sleep(forTimeInterval: 0.005) } else { return .lost }
-            }
+            guard sys_write(fd, c.code, Int32(c.code.count)) == 0 else { return .lost }
             guard let take = c.take else { if raw { Thread.sleep(forTimeInterval: 0.05) }; return .done(true) }
             var buf: [UInt8] = []; let end = Date() + wait
             while Date() < end {
@@ -305,6 +284,6 @@ public final class RigLink: @unchecked Sendable {
             }
             return .silence
         }
-        func close() { Darwin.close(fd) }
+        func close() { sys_close(fd) }
     }
 }

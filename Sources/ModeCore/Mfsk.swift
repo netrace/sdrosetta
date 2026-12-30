@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Many-tone modes: for each speed/spacing pair, measures how much of the energy, at the right time, sits in a single tone.
 enum Mfsk {

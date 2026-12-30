@@ -1,0 +1,43 @@
+# The engine built and tried on Windows, with signals made on the spot: no recording is needed.
+name: Windows
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SWIFT: "6.4.4"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $u = "https://download.swift.org/swift-$env:SWIFT-release/windows10/swift-$env:SWIFT-RELEASE/swift-$env:SWIFT-RELEASE-windows10.exe"
+          curl.exe -fsSL -o $env:RUNNER_TEMP\swift.exe $u
+          if ((Get-AuthenticodeSignature $env:RUNNER_TEMP\swift.exe).Status -ne 'Valid') { throw 'the Swift installer is not signed' }
+          Start-Process $env:RUNNER_TEMP\swift.exe -ArgumentList '/quiet','/norestart' -Wait
+          foreach ($where in 'Machine','User') {
+            foreach ($k in 'SDKROOT','DEVELOPER_DIR') { $v = [Environment]::GetEnvironmentVariable($k, $where); if ($v) { "$k=$v" >> $env:GITHUB_ENV } }
+            [Environment]::GetEnvironmentVariable('Path', $where) -split ';' | Where-Object { $_ -match 'Swift' } | ForEach-Object { $_ >> $env:GITHUB_PATH }
+          }
+      - name: Build
+        shell: pwsh
+        run: |
+          swift --version
+          swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | Tee-Object build.txt | Select-String 'error|warning: unre|Compiling|Build' | Select-Object -Last 80
+          if (-not (Test-Path .build\release\modebench.exe)) { Select-String -Path build.txt -Pattern 'error' -Context 0,3 | Select-Object -First 60; exit 1 }
+      - name: Try
+        shell: pwsh
+        run: |
+          $b = "$PWD\.build\release\modebench.exe"
+          & $b --scene scene.wav; Measure-Command { & $b scene.wav | Out-Default } | Select-Object TotalSeconds
+          & $b --codes
+          & $b --callsigns | Select-Object -Last 5
+          & $b --ftsens
+          & $b --seeds 1 --base 900
+          & $b --traps --seeds 1 --base 40

@@ -1,3 +1,4 @@
+#if !os(Windows)
 import Foundation
 import ModeCore
 
@@ -112,3 +113,4 @@ enum RigBench {
         print("transmit commands: \(f.keyed)")
     }
 }
+#endif

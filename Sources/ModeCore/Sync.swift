@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Slotted modes (WSJT family and JS8): the sync sequence is searched, which is known and different for each mode.
 struct SyncMode {

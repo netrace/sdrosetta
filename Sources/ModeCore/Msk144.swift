@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// MSK144: contacts on meteor trails, the same 77 bits as FT8 in 72 ms, repeated for as long as the trail lasts. 2000 baud around 1500 Hz.
 final class Msk144 {
@@ -71,8 +71,8 @@ final class Msk144 {
                 for m in mask { for k in 0..<n { let j = m * n + k, u = i[at - n + j], v = q[at - n + j], c = Float(cos(w * Double(j))), s = Float(sin(w * Double(j))); x[k] += u * c + v * s; y[k] += v * c - u * s } }
                 let xx = x + x[..<(len)], yy = y + y[..<(len)]; var p = [Float](repeating: 0, count: n), re = p, im = p, t = p
                 // both words, half a frame apart, added with their phase
-                vDSP_conv(xx, 1, mi, 1, &re, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_conv(yy, 1, mq, 1, &t, 1, vDSP_Length(n), vDSP_Length(len)); vDSP.add(re, t, result: &re)
-                vDSP_conv(yy, 1, mi, 1, &im, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_conv(xx, 1, mq, 1, &t, 1, vDSP_Length(n), vDSP_Length(len)); vDSP.subtract(im, t, result: &im)
+                vDSP_conv(xx, 1, mi, 1, &re, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_conv(yy, 1, mq, 1, &t, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_vadd(re, 1, t, 1, &re, 1, vDSP_Length(n))
+                vDSP_conv(yy, 1, mi, 1, &im, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_conv(xx, 1, mq, 1, &t, 1, vDSP_Length(n), vDSP_Length(len)); vDSP_vsub(t, 1, im, 1, &im, 1, vDSP_Length(n))
                 for k in 0..<n { let g = (k + 224) % n, u = re[k] + re[g], v = im[k] + im[g]; p[k] = u * u + v * v }
                 let one = p.indices.max { p[$0] < p[$1] }!; best.append((p[one], one, off + df, (x, y)))
                 if let two = p.indices.filter({ min(abs($0 - one), n - abs($0 - one)) > 7 }).max(by: { p[$0] < p[$1] }) { best.append((p[two], two, off + df, (x, y))) }

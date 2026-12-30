@@ -1,6 +1,6 @@
 import Foundation
-import Accelerate
-import CommonCrypto
+import Vectors
+import CSystem
 
 /// LoRa: chirps 125 or 250 kHz wide, spreading factors 7 to 12, around the tuned frequency. Header, parity and CRC are checked before showing anything.
 /// Bit order and whitening as described by gr-lora_sdr (EPFL, GPL-3) and by the papers it is based on.
@@ -91,9 +91,9 @@ struct LoraFrame {
         return c
     }
     static func turn(_ d: [UInt8], id: [UInt8], from: [UInt8]) -> [UInt8] {
-        let iv = id + [0, 0, 0, 0] + from + [0, 0, 0, 0]; var c: CCCryptorRef?, o = [UInt8](repeating: 0, count: d.count), n = 0
-        guard CCCryptorCreateWithMode(CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding), iv, open, 16, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &c) == 0 else { return [] }
-        CCCryptorUpdate(c, d, d.count, &o, o.count, &n); CCCryptorRelease(c); return o
+        let iv = id + [0, 0, 0, 0] + from + [0, 0, 0, 0]; var o = [UInt8](repeating: 0, count: d.count)
+        guard open.count >= 16, iv.count == 16 else { return [] }
+        sys_aes_ctr(open, 16, iv, d, &o, Int32(d.count)); return o
     }
     /// Protocol Buffers: number, value, bytes. Nil if it does not add up to the end.
     static func fields(_ d: [UInt8]) -> [(Int, UInt64, [UInt8])]? {

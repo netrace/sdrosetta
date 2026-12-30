@@ -1,6 +1,9 @@
+import Foundation
+#if canImport(Speech)
 import AVFoundation
 import NaturalLanguage
 import Speech
+#endif
 
 /// A transcribed piece of speech. `sure` is the model's confidence, word by word.
 public struct SpokenLine: Identifiable, Sendable {
@@ -10,6 +13,7 @@ public struct SpokenLine: Identifiable, Sendable {
     public var text: String { words.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
+#if canImport(Speech)
 /// Transcribes voice with the macOS models already on the Mac: the audio never leaves it.
 /// `add` and `reset` must always be called from the same queue; `onLine` arrives from another.
 public final class SpeechWriter {
@@ -128,3 +132,17 @@ public final class SpeechWriter {
         return try await read.value.filter { $0.text != " " || $0.sure == 1 }
     }
 }
+#else
+/// No transcription yet on this system: it says so and hears nothing.
+public final class SpeechWriter {
+    public static let languages: [(String, String)] = []
+    public var onLine: ((SpokenLine) -> Void)?, locales: [String] = [], most = 20.0
+    public init() {}
+    public static let supported = false
+    public static func installed() async -> [String] { [] }
+    public func reset() {}
+    public func add(_ x: [Float], _ r: Double, voice: Bool) {}
+    public func finish() {}
+    public func wait() async {}
+}
+#endif

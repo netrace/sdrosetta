@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 
 /// The codec2 library (LGPL), opened as a separate file: if it is missing, FreeDV is only identified. See `Libraries/`.
 enum Codec2 {
@@ -16,14 +17,10 @@ enum Codec2 {
         let onCall: @convention(c) (P, P, CallRx, P?) -> Void
     }
     static let handle: P? = {
-        let here = Bundle.main.privateFrameworksPath.map { $0 + "/libcodec2.dylib" }
         // the test bench takes it from where `Libraries/codec2.sh` puts it
-        let dev = Bundle.main.bundlePath.hasSuffix(".app") ? nil : (CommandLine.arguments[0] as NSString).deletingLastPathComponent + "/../libcodec2.dylib"
-        let dev2 = dev.map { ($0 as NSString).deletingLastPathComponent + "/../libcodec2.dylib" }
-        for p in [here, dev, dev2, dev == nil ? nil : FileManager.default.currentDirectoryPath + "/.build/libcodec2.dylib"] { if let p, FileManager.default.fileExists(atPath: p), let h = dlopen(p, RTLD_NOW | RTLD_LOCAL) { return h } }
-        return nil
+        Helper.path(Helper.library("codec2"), framework: true).flatMap { sys_library($0) }
     }()
-    static func f<T>(_ n: String, _ t: T.Type) -> T? { handle.flatMap { dlsym($0, n) }.map { unsafeBitCast($0, to: t) } }
+    static func f<T>(_ n: String, _ t: T.Type) -> T? { handle.flatMap { sys_symbol($0, n) }.map { unsafeBitCast($0, to: t) } }
     static let api: Api? = {
         guard let a = f("freedv_open", (@convention(c) (Int32) -> P?).self), let b = f("freedv_close", (@convention(c) (P) -> Void).self),
               let c = f("freedv_nin", (@convention(c) (P) -> Int32).self), let d = f("freedv_get_n_max_modem_samples", (@convention(c) (P) -> Int32).self),

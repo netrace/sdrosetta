@@ -1,4 +1,4 @@
-import Accelerate
+import Vectors
 import Foundation
 
 /// The text compression of PACTOR-2, 3 and 4: one plain Huffman tree and, for German and for English, sixteen trees chosen by the previous letter.

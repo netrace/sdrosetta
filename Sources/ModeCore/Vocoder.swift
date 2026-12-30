@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 
 /// One stretch of digital voice as it arrives from the air: 20 ms, or 40 for the M17 ones.
 struct VoiceFrame {
@@ -13,8 +14,8 @@ final class Vocoder {
     private typealias Bare = @convention(c) (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Int32>, P, P, P, P, P, Int32) -> Void
     private struct Mbe { let start: @convention(c) (P, P, P) -> Void, half: Run, star: Run, full: Run, bare: Bare }
     private static let mbe: Mbe? = {
-        guard let p = Helper.path("libmbe.dylib", framework: true), let h = dlopen(p, RTLD_NOW | RTLD_LOCAL) else { return nil }
-        func f<T>(_ n: String, _ t: T.Type) -> T? { dlsym(h, "mbe_" + n).map { unsafeBitCast($0, to: t) } }
+        guard let p = Helper.path(Helper.library("mbe"), framework: true), let h = sys_library(p) else { return nil }
+        func f<T>(_ n: String, _ t: T.Type) -> T? { sys_symbol(h, "mbe_" + n).map { unsafeBitCast($0, to: t) } }
         guard let a = f("initMbeParms", (@convention(c) (P, P, P) -> Void).self), let b = f("processAmbe3600x2450Framef", Run.self), let c = f("processAmbe3600x2400Framef", Run.self),
               let d = f("processImbe7200x4400Framef", Run.self), let e = f("processAmbe2450Dataf", Bare.self) else { return nil }
         return Mbe(start: a, half: b, star: c, full: d, bare: e)

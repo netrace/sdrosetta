@@ -4,7 +4,7 @@
 # With --accept the current situation becomes the expected one.
 cd "${0:A:h}/.."; [[ -x .build/release/modebench ]] || ./mb.sh
 python3 -I scripts/words.py
-T=$(mktemp -d); export B=.build/${INTEL:+intel/}release/modebench
+T=$(mktemp -d); export B=${BENCH:-.build/${INTEL:+intel/}release/modebench}
 # the real recordings are not in the repository: they contain voices and transmissions of others
 R=(recordings/*.wav(N)); V=(); for f in scripts/voices/*.wav(N); do V+=(--voice $f); done
 $B --seeds 1 --base 900 > $T/tab & $B --traps --seeds 2 --base 40 $V > $T/trap & wait

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A radio reached over the Internet. Everything is called on the queue given at creation.
 public protocol NetRadio: AnyObject {

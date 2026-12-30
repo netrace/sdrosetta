@@ -1,11 +1,14 @@
 import Foundation
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 @testable import ModeCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
 // Each bench takes up to 1.5 GB: thirteen at once froze and restarted a 16 GB Mac (25/12/2026).
 // At most three run at a time, across the whole Mac and at low priority; the others wait their turn.
+#if !os(Windows)
 setpriority(PRIO_PROCESS, 0, 10)
 var turn: Int32 = -1
 while turn < 0 {
@@ -16,11 +19,17 @@ while turn < 0 {
     }
     if turn < 0 { usleep(200_000) }
 }
+#endif
 func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 func load(_ p: String) -> ([Float], Double)? {
+    #if canImport(AVFoundation)
     guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: p)), let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)), (try? f.read(into: b)) != nil, let c = b.floatChannelData else { return nil }
     let ch = Int(f.processingFormat.channelCount)
     return ((0..<Int(b.frameLength)).map { i in (0..<ch).reduce(Float(0)) { $0 + c[$1][i] } / Float(ch) }, f.processingFormat.sampleRate)
+    #else
+    guard let f = try? WavFile(URL(fileURLWithPath: p)), let x = f.next(f.count) else { return nil }
+    return ((0..<x.count / f.channels).map { i in (0..<f.channels).reduce(Float(0)) { $0 + x[i * f.channels + $1] } / Float(f.channels) }, f.rate)
+    #endif
 }
 func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
     var all: [Int: Signal] = [:]
@@ -139,10 +148,16 @@ if args.contains("--air") { GenAir.bench(Int(opt("--tries") ?? "12")!); exit(0) 
 if args.contains("--trunk") { GenTrunk.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // FLEX, fast packet, dPMR, TETRA, MPT1327, RDS
 if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) }      // digital voice, pagers and balloons from generated raw signals
 setvbuf(stdout, nil, _IOLBF, 0)
+#if canImport(Network)
 if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app
+#endif
 if args.contains("--lrpt") { GenLrpt.run(args.dropFirst().filter { $0.hasSuffix(".wav") }); exit(0) }      // weather satellites
+#if !os(Windows)
 if args.contains("--rig") { exit(RigBench.run(opt("--rig")) ? 0 : 1) }
+#endif
+#if !os(Windows)
 if let k = opt("--fakerig") { RigBench.stay(k, Double(opt("--seconds") ?? "") ?? 60); exit(0) }
+#endif
 if let o = opt("--cu8"), let f = opt("--sky") { try! Data(GenLrpt.stick(f)).write(to: URL(fileURLWithPath: o)); exit(0) }      // for scripts/fakestick.c
 if let k = opt("--wide") { GenWide.run(k, args.dropFirst().filter { $0.hasSuffix(".cu8") || $0.hasSuffix(".bin") }); exit(0) }      // aircraft and sensors from recordings of a stick
 if args.contains("--iq") { iqFiles(); exit(0) }      // --iq FILE…: raw 48 kHz signal from OpenWebRX (.s16… or .adpcm…)
@@ -212,7 +227,9 @@ if args.count > 1, !args[1].hasPrefix("-") {
     exit(0)
 }
 
+#if canImport(CoreGraphics)
 if let dir = opt("--showcase") { Showcase.run(dir); exit(0) }      // sample signals for the pictures in the README
+#endif
 if let out = opt("--scene") {   // several stations together, to try the app
     var r = RNG(s: 7); let D = 60.0, n = Int(D * fs); var mix = [Float](repeating: 0, count: n)
     func put(_ x: [Float], _ a: Float, _ at: Double) { for i in x.indices where i + Int(at * fs) < n { mix[i + Int(at * fs)] += a * x[i] } }
@@ -220,13 +237,8 @@ if let out = opt("--scene") {   // several stations together, to try the app
     put(olivia(1550, 8, 250, D, contestia: false, &r), 0.8, 0)
     let ft8 = SyncMode.all[0]
     for t in [0.5, 15.5, 30.5, 45.5] { for f in [1850.0, 2010, 2130, 2400] { put(slot(ft8, f, &r), 0.3, t) } }
-    var x = channel(mix, pre: 0, total: D, Chan(snr: 12), &r)
-    let fmt = AVAudioFormat(standardFormatWithSampleRate: fs, channels: 1)!
-    autoreleasepool {
-        let f = try! AVAudioFile(forWriting: URL(fileURLWithPath: out), settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: fs, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
-        let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n))!; b.frameLength = AVAudioFrameCount(n)
-        b.floatChannelData![0].update(from: &x, count: n); try! f.write(from: b)
-    }
+    let x = channel(mix, pre: 0, total: D, Chan(snr: 12), &r)
+    try! WavFile.save(x, rate: fs, to: URL(fileURLWithPath: out))
     exit(0)
 }
 

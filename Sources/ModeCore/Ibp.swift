@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 import CWCore
 
 /// IBP/NCDXF beacons: 18 stations taking turns on the same frequency, ten seconds each, always in the same order.

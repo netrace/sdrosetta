@@ -1,6 +1,6 @@
 import Foundation
-import Accelerate
-import Network
+import CSystem
+import Vectors
 
 /// From the fast stream of a stick (8 bit pairs) to one channel, usually at 48 kHz. The channel sits a quarter of the rate above the tuned centre, away from the spike in the middle.
 struct Tuner {
@@ -65,7 +65,7 @@ public final class StickSource: NetRadio {
     public private(set) var smeter = -127.0
     private let queue: DispatchQueue
     private var tune = KiwiTune(), use = WideUse.none, tuner = Tuner(rate: 960_000), ear = FmEar(), raw: RawEar?, gen = 0
-    private var usb: UsbStick?, net: NWConnection?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, chirps: LoraReader?, sky: (Tuner, LrptReader)?, uat: Uat?, wide: (Tuner, Broadcast)?, odd: UInt8?
+    private var usb: UsbStick?, net: TcpLine?, head = false, timer: DispatchSourceTimer?, last = DispatchTime.now(), planes: ModeS?, sensors: SensorReader?, chirps: LoraReader?, sky: (Tuner, LrptReader)?, uat: Uat?, wide: (Tuner, Broadcast)?, first: [UInt8] = []
     private var state = KiwiSource.State.off { didSet { if state != oldValue { onState?(state) } } }
     public init(queue: DispatchQueue) { self.queue = queue }
 
@@ -89,27 +89,27 @@ public final class StickSource: NetRadio {
             }
             return
         }
-        let p = t.url.replacingOccurrences(of: "rtl_tcp://", with: "").split(separator: ":"); guard let h = p.first, let port = NWEndpoint.Port(p.count > 1 ? String(p[1]) : "1234") else { state = .failed("Indirizzo del ricevitore non valido"); return }
-        let c = NWConnection(host: .init(String(h)), port: port, using: .tcp); net = c; head = false; odd = nil
-        c.stateUpdateHandler = { [weak self] s in
+        let p = t.url.replacingOccurrences(of: "rtl_tcp://", with: "").split(separator: ":"); guard let h = p.first, let port = UInt16(p.count > 1 ? String(p[1]) : "1234") else { state = .failed("Indirizzo del ricevitore non valido"); return }
+        let c = TcpLine(String(h), port, queue: queue); net = c; head = false; first = []
+        c.start(ready: { [weak self] in if let self, g == gen { apply() } }, data: { [weak self] in if let self, g == gen { heard($0, data) } }, lost: { [weak self] once in
             guard let self, g == gen else { return }
-            switch s { case .ready: apply(); read(c, g, data); case .failed, .waiting: stop(); state = .failed("rtl_tcp non raggiungibile a questo indirizzo"); default: break }
-        }
-        c.start(queue: queue)
+            stop(); state = .failed(once ? "rtl_tcp ha chiuso il collegamento" : "rtl_tcp non raggiungibile a questo indirizzo")
+        })
         let k = DispatchSource.makeTimerSource(queue: queue); k.schedule(deadline: .now() + 5, repeating: 5); last = .now()
         k.setEventHandler { [weak self] in guard let self else { return }; if DispatchTime.now().uptimeNanoseconds - last.uptimeNanoseconds > 8_000_000_000 { stop(); state = .failed("rtl_tcp non manda più dati") } }
         k.resume(); timer = k
     }
-    private func read(_ c: NWConnection, _ g: Int, _ data: @escaping ([UInt8]) -> Void) {
-        c.receive(minimumIncompleteLength: head ? 16384 : 12, maximumLength: head ? 262_144 : 12) { [weak self] d, _, end, e in
-            guard let self, g == gen else { return }
-            if let d {
-                if head { var b = [UInt8](d); if let o = odd { b.insert(o, at: 0); odd = nil }; if b.count & 1 == 1 { odd = b.removeLast() }; data(b) }
-                else if d.prefix(4) == Data("RTL0".utf8) { head = true } else { stop(); state = .failed("A questo indirizzo non risponde rtl_tcp"); return }
-            }
-            if end || e != nil { stop(); state = .failed("rtl_tcp ha chiuso il collegamento"); return }
-            read(c, g, data)
+    private func heard(_ d: [UInt8], _ data: ([UInt8]) -> Void) {
+        var b = first + d; first = []
+        if !head {
+            guard b.count >= 12 else { first = b; return }
+            guard b.prefix(4) == Array("RTL0".utf8)[...] else { stop(); state = .failed("A questo indirizzo non risponde rtl_tcp"); return }
+            head = true; b.removeFirst(12)
         }
+        // whole pairs, not too small pieces
+        guard b.count >= 16384 else { first = b; return }
+        if b.count & 1 == 1 { first = [b.removeLast()] }
+        data(b)
     }
     public func stop() {
         gen += 1; let u = usb; usb = nil; if let u { DispatchQueue.global().async { u.close() } }
@@ -138,7 +138,7 @@ public final class StickSource: NetRadio {
             command(3, tune.gain == nil ? 0 : 1); if let g = tune.gain { command(4, UInt32(g * 10)) }
         }
     }
-    private func command(_ c: UInt8, _ v: UInt32) { net?.send(content: Data([c, UInt8(v >> 24), UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)]), completion: .idempotent) }
+    private func command(_ c: UInt8, _ v: UInt32) { net?.send([c, UInt8(v >> 24), UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)]) }
     private func got(_ d: [UInt8]) {
         last = .now(); state = .on
         if let c = planes?.push(d), !c.isEmpty { onCalls?(c) }
@@ -158,8 +158,8 @@ public final class StickSource: NetRadio {
 final class UsbStick {
     struct Trouble: Error { let text: String }
     typealias P = OpaquePointer
-    private static let lib: UnsafeMutableRawPointer? = Helper.path("librtlsdr.dylib", framework: true).flatMap { dlopen($0, RTLD_NOW) }
-    private static func f<T>(_ n: String, _ t: T.Type) -> T? { lib.flatMap { dlsym($0, "rtlsdr_" + n) }.map { unsafeBitCast($0, to: t) } }
+    private static let lib: UnsafeMutableRawPointer? = Helper.path(Helper.library("rtlsdr"), framework: true).flatMap { sys_library($0) }
+    private static func f<T>(_ n: String, _ t: T.Type) -> T? { lib.flatMap { sys_symbol($0, "rtlsdr_" + n) }.map { unsafeBitCast($0, to: t) } }
     private typealias Set1 = @convention(c) (P, Int32) -> Int32; private typealias SetU = @convention(c) (P, UInt32) -> Int32
     private typealias Got = @convention(c) (UnsafeMutablePointer<UInt8>?, UInt32, UnsafeMutableRawPointer?) -> Void
     private static let gate = NSLock(); private static var before: [StickSource.Attached] = []
@@ -222,9 +222,19 @@ final class UsbStick {
 
 /// Files shipped beside the app: in the bench they are in the build folder.
 enum Helper {
-    static func path(_ n: String, framework: Bool) -> String? {
-        let app = Bundle.main.bundlePath.hasSuffix(".app"), root = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
-        let all = app ? [framework ? Bundle.main.privateFrameworksPath.map { $0 + "/" + n } : Bundle.main.bundlePath + "/Contents/Helpers/" + n] : [root + "/../../" + n, root + "/../" + n, FileManager.default.currentDirectoryPath + "/.build/" + n]
+    #if os(Windows)
+    private static let end = ".exe"
+    static func library(_ n: String) -> String { n + ".dll" }
+    #elseif canImport(Darwin)
+    private static let end = ""
+    static func library(_ n: String) -> String { "lib" + n + ".dylib" }
+    #else
+    private static let end = ""
+    static func library(_ n: String) -> String { "lib" + n + ".so" }
+    #endif
+    static func path(_ name: String, framework: Bool) -> String? {
+        let n = framework ? name : name + end, app = Bundle.main.bundlePath.hasSuffix(".app"), root = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
+        let all = app ? [framework ? Bundle.main.privateFrameworksPath.map { $0 + "/" + n } : Bundle.main.bundlePath + "/Contents/Helpers/" + n] : [Bundle.main.bundlePath + "/" + n, root + "/../../" + n, root + "/../" + n, FileManager.default.currentDirectoryPath + "/.build/" + n]
         return all.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0) }
     }
 }

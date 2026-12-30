@@ -1,6 +1,6 @@
 import Foundation
 import CWCore
-import Accelerate
+import Vectors
 
 /// STANAG 4285: 2400 symbols/s, frame of 256 = 80 of sync + 32 data, 16 known, 32, 16, 32, 16, 32.
 enum Stanag {

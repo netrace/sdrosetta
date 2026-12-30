@@ -1,4 +1,4 @@
-import Accelerate
+import Vectors
 import Foundation
 
 /// Lets only one band through, at any sample rate and in pieces of any length. It can also turn a voice the right way up (LSB heard in USB) or take it off its carrier (AM).

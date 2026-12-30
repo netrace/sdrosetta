@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Resampler from any rate → 8 kHz (polyphase windowed sinc).
 public final class Resampler {

@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Codes of FST4 (77 bits) and FST4W (50 bits): 24-bit CRC and LDPC (240,101) or (240,74), synchronisation of five eight-tone words.
 /// The check tables are those of the protocol, published with WSJT-X; everything else is written here.

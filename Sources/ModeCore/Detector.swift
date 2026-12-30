@@ -1,5 +1,6 @@
 import Foundation
-import Accelerate
+import CSystem
+import Vectors
 import CWCore
 
 /// A signal tracked over time.
@@ -242,7 +243,7 @@ public final class ModeDetector {
                 add(h)
             }
         }
-        DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
+        DispatchQueue.concurrentPerform(iterations: jobs.count) { i in let t = sys_thread_ns(); jobs[i](); Prof.add(i < self.searches.count ? "sync " + self.searches[i].m.name : "job \(i - self.searches.count)", t) }
 
         // the end of a WSPR message can also pass for a JT9 one
         reads.removeAll { r in ["JT9", "JT65"].contains(r.mode) && signals.contains { s in s.hit.mode == "WSPR" && time - s.last < 130 && s.others.contains { abs($0 - r.freq) < 15 } } }
@@ -333,7 +334,7 @@ public final class ModeDetector {
         hits = resolve(hits.filter { h in psd.passes(h.center) || psd.passes(h.lo) || psd.passes(h.hi) })
         if enough {
             // CW: narrow lines not explained by anything else
-            for f in narrow(psd) where !explained(f, hits) && !(time - ibp.heard.at < 30 && abs(f - ibp.heard.freq) < 40) { let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
+            for f in narrow(psd) where !explained(f, hits) && !(time - ibp.heard.at < 30 && abs(f - ibp.heard.freq) < 40) { let t = sys_thread_ns(); if let h = Morse.test(x, f, psd) { hits.append(h) }; Prof.add("cw", t) }
             hits += carriers.map { var h = Hit(mode: "Portante fissa", lo: $0 - 8, hi: $0 + 8, certainty: .described, score: 0); h.snr = raw.snr($0 - 8, $0 + 8); return h }
             if !hits.contains(where: { $0.certainty > .described }), psd.passWidth > 1000, !signals.contains(where: { Self.slotted($0.hit.mode) && time - $0.last < 35 }), Voice.present(x) {
                 var h = Hit(mode: "Voce", lo: 300, hi: 2700, certainty: .described, score: 0, detail: "parlato in SSB o AM"); h.snr = psd.snr(300, 2700); hits.append(h)
@@ -529,5 +530,5 @@ enum Prof {
     nonisolated(unsafe) static var on = false
     nonisolated(unsafe) static var t: [String: Double] = [:]
     static let l = NSLock()
-    static func add(_ k: String, _ t0: UInt64) { guard on else { return }; let d = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t0) / 1e9; l.lock(); t[k, default: 0] += d; l.unlock() }
+    static func add(_ k: String, _ t0: UInt64) { guard on else { return }; let d = Double(sys_thread_ns() - t0) / 1e9; l.lock(); t[k, default: 0] += d; l.unlock() }
 }

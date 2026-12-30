@@ -1,4 +1,5 @@
 import Foundation
+import CSystem
 
 /// Mode S and ADS-B at 1090 MHz from 8 bit pairs at 2.4 million a second.
 final class ModeS {
@@ -88,7 +89,7 @@ final class SensorReader {
         guard let p = Helper.path("rtl_433", framework: false) else { return nil }
         task.executableURL = URL(fileURLWithPath: p); task.arguments = ["-c", "/dev/null", "-s", "\(Int(rate))", "-r", wide ? "cs16:-" : "cu8:-", "-F", "json", "-M", "nolevel"]
         task.standardInput = input; task.standardOutput = output; task.standardError = FileHandle.nullDevice
-        signal(SIGPIPE, SIG_IGN)
+        sys_no_pipe_signal()
         output.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData; guard let self, !d.isEmpty else { h.readabilityHandler = nil; return }
             rest += d

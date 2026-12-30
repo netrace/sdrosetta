@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Reads FT8, FT4 and JS8 messages from an audio stream, with no need for the clock: it searches for synchronisation at every instant.
 /// What has been read is subtracted from the audio, so the weaker stations underneath come out too.

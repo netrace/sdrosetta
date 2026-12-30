@@ -1,4 +1,4 @@
-import Accelerate
+import Vectors
 import Foundation
 
 /// Decoding requested by the user: a hand-picked band and a mode, or "find it yourself" inside that band.

@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Single-tone MIL-STD-188-110A (text in MIL-STD-188-110C, 5.3.2): 2400 symbols/s on 1800 Hz, 8 phases, from 75 to 4800 bit/s.
 /// The preamble (0.2 s segments) declares speed and interleaver; then 20 data symbols and 20 known ones, or 32 and 16.

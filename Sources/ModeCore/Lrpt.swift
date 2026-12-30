@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Images of the Russian Meteor-M weather satellites (LRPT, 137.1 and 137.9 MHz): 72000 or 80000 symbols per second in four phases, about 120 kHz wide,
 /// so it needs a stick and not an audio channel. Studied on meteor_decode by dbdexter-dev and on SatDump.
@@ -56,7 +56,7 @@ final class LrptModem {
     private func acquire() -> Bool {
         let n = Self.block, r = Array(re[0..<n]), m = Array(im[0..<n]); var p = [Float](repeating: 0, count: n), q = p, w = p
         for k in 0..<n { p[k] = r[k] * r[k] - m[k] * m[k]; q[k] = 2 * r[k] * m[k]; w[k] = r[k] * r[k] + m[k] * m[k] }
-        let mean = vDSP.mean(w); guard mean > 0 else { return false }
+        var mean: Float = 0; vDSP_meanv(w, 1, &mean, vDSP_Length(w.count)); guard mean > 0 else { return false }
         let bin = rate / Double(n); func b(_ f: Double) -> Int { ((Int((f / bin).rounded()) % n) + n) % n }
         var best: (q: Float, f: Double, k: Kind) = (0, 0, kind)
         func above(_ s: [Float], _ k: Int) -> Float {       // a line over what is around it

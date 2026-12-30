@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Streaming FIR filter on real samples (symmetric taps).
 final class Fir {

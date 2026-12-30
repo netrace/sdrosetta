@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Throb and ThrobX: each letter is a pair of tones (or a single one) that rises and dies within the symbol.
 /// There is no error correction: the signal is believed when it pulses at the right rate, sits on two tones and the letters look like a language.

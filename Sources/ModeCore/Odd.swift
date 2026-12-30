@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 import CWCore
 
 /// Signals that carry no text but have a name: radar, AM radio, encrypted synchronous teleprinters.

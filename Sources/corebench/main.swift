@@ -21,24 +21,12 @@ final class Bare: AppHost {
         func start() {}
         func stop() {}
     }
-    /// 16 bit WAV.
     final class Wav: SoundFile {
-        let rate: Double, channels: Int
-        private var x: [Float] = [], at = 0
-        init(_ u: URL) throws {
-            let d = [UInt8](try Data(contentsOf: u))
-            func n(_ i: Int, _ k: Int) -> Int { (0..<k).reduce(0) { $0 | Int(d[i + $1]) << (8 * $1) } }
-            var i = 12, r = 0.0, c = 0
-            while i + 8 <= d.count {
-                let l = min(n(i + 4, 4), d.count - i - 8), k = String(decoding: d[i..<i + 4], as: UTF8.self)
-                if k == "fmt ", l >= 16 { c = n(i + 10, 2); r = Double(n(i + 12, 4)); if n(i + 22, 2) != 16 { c = 0 } }
-                if k == "data" { x = stride(from: i + 8, to: i + 7 + l, by: 2).map { Float(Int16(truncatingIfNeeded: n($0, 2))) / 32768 } }
-                i += 8 + l + l % 2
-            }
-            guard c > 0, r > 0, !x.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-            rate = r; channels = c
-        }
-        func next(_ frames: Int) -> [Float]? { let e = min(x.count, at + frames * channels); guard e > at else { return nil }; defer { at = e }; return Array(x[at..<e]) }
+        private let f: WavFile
+        init(_ u: URL) throws { f = try WavFile(u) }
+        var rate: Double { f.rate }
+        var channels: Int { f.channels }
+        func next(_ frames: Int) -> [Float]? { f.next(frames) }
     }
     func soundIn(_ q: DispatchQueue) -> SoundIn { Deaf() }
     func soundOut() -> SoundOut { Mute() }

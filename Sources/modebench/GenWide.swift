@@ -127,6 +127,7 @@ enum GenLora {
     }
 }
 
+#if canImport(Network)
 /// Pretends to be `rtl_tcp` with a stick: --rtltcp PORT [--air FILE.bin] [--fm FILE.s16|.adpcm…] [sensor FILE.cu8…]. What it sends depends on the frequency asked for.
 import Network
 enum FakeStick {
@@ -159,3 +160,4 @@ enum FakeStick {
         l.start(queue: q); print("ready on \(port)"); dispatchMain()
     }
 }
+#endif

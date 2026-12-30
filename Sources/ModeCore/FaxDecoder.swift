@@ -1,4 +1,4 @@
-import Accelerate
+import Vectors
 import Foundation
 
 /// Weather fax: 1500 Hz black, 2300 Hz white, IOC 576. The image grows for as long as the transmission lasts.

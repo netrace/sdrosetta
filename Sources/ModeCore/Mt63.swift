@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// MT63 (SP9VRC): 64 DBPSK carriers, each letter is a 64-bit Walsh sequence spread in time over 32 or 64 symbols.
 /// Odd carriers change phase half a symbol after the even ones: this is the fingerprint that tells it from everything else.

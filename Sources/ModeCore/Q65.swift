@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Q65 code: 13 content symbols (78 bits) and 2 of CRC, plus 50 chained checks, all in GF(64). The two CRC ones are not transmitted.
 /// Each check ties three symbols: p[j] = p[j-1] + w[j]·x[i[j]]. The table is that of the protocol, published with WSJT-X.

@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import Foundation
 import AVFoundation
 import CoreGraphics
@@ -70,3 +71,4 @@ enum Showcase {
         save(mix(118, [(martin(), 1, 1)], noise: 0.05), dir + "/sstv.wav")
     }
 }
+#endif

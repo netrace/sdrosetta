@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Tuning parameters (the test bench can change them through environment variables).
 enum Tune {

@@ -1,5 +1,5 @@
 import Foundation
-import Accelerate
+import Vectors
 
 /// Parts shared by the slow modes (WSPR, JT65, JT9): audio memory and places where the sync emerges.
 class SlowReader {
