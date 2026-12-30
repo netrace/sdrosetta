@@ -60,7 +60,7 @@ def move(n, to):
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
-RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|recordings/(table|expected)\.txt$"
+RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|recordings/table\.txt$"
 def needs(n):
     """Who has to say yes: only the tester for a small change of words, pictures or pages, the reviewer too for everything else."""
     l = [x.split("\t") for x in git("diff", "--numstat", "--no-renames", "main..." + branch(n)).splitlines()]
