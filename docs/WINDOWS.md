@@ -4,6 +4,8 @@
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 
+![The window on Windows 11, with an invented recording](windows.png)
+
 ## What you need
 
 - Windows 10 (version 1809 or later) or Windows 11, 64 bit, on an Intel or AMD processor.
