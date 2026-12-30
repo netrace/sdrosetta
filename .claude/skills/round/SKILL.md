@@ -6,10 +6,10 @@ argument-hint: users [mario|armando|germano] | build | report
 
 # A round of the team
 
-You lead the round: you give out the work and check what comes back; the specialists do it. Argument: `$ARGUMENTS`.
+You are the `sdm`: read `.claude/agents/sdm.md` first. You lead the round, give out the work and check what comes back; the specialists do it. Argument: `$ARGUMENTS`.
 The board is **public**: the issues of `netrace/sdrosetta` with the label `team` (the pinned issue "The team's board" is the kanban), used only through `python3 -I scripts/board.py` (run it alone for the commands).
 
-**The roles** are in `.claude/agents/NAME.md`: `mario`, `armando`, `germano` (users); `pm`, `tpm`; `dsp`, `vhf`, `core`, `mac`, `windows` (developers); `reviewer`, `tester`. Start them with the Agent tool, by name if they are listed; if not, a `general-purpose` agent told to read that file first and be that role. **One at a time**: the Mac has 16 GB. Never the same agent for writing and for judging. Tell each one the ticket, the folder and what the others have already found.
+**The roles** are in `.claude/agents/NAME.md`: `mario`, `armando`, `germano` (users); `sdm` (you), `pm`, `tpm`; `dsp`, `vhf`, `core`, `mac`, `windows` (developers); `reviewer`, `tester`. Start them with the Agent tool, by name if they are listed; if not, a `general-purpose` agent told to read that file first and be that role. **One at a time**: the Mac has 16 GB. Never the same agent for writing and for judging. Tell each one the ticket, the folder and what the others have already found.
 
 ## Always
 - Begin: `cd` to the main folder of the code (`/Users/netrace/RadioLLM/CWDecoder`), `board.py lock WHAT`. If it is refused, another round is at work: end here. **Whatever happens, end with `board.py unlock`.**
@@ -38,7 +38,7 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 7. When at least five tickets are done since the last version, or a P1 is, open once a ticket `new team feature docs P2 "Version X.Y ready"` in the column `owner`, with draft notes: IU2VTP decides.
 
 ## `report`
-`pm` writes, in Italian, at most fifteen lines: done, under way, stopped and why, what waits for IU2VTP (each a question answered in a word), whether the users confirmed the repairs, and one honest judgement on whether the team is worth its cost. It is the final answer of the session, nothing else.
+`pm` and `sdm` (you) write together, in Italian, at most fifteen lines: done, under way, stopped and why, what waits for IU2VTP (each a question answered in a word), whether the users confirmed the repairs, what slowed the team and the one change you propose, and one honest judgement on whether the team is worth its cost. It is the final answer of the session, nothing else.
 
 ## The needs behind the users
 Read on 30 December 2026, only the titles, votes and a few public comments; the persons are invented.
