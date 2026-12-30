@@ -1,3 +1,4 @@
+#define _USE_MATH_DEFINES
 #include "CVectors.h"
 #include <math.h>
 #include <stdlib.h>
