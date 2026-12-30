@@ -48,7 +48,7 @@ let sections: [String: () -> Any] = [
         return ["total": m.ft.total, "modes": m.ft.modes, "onlyCQ": m.ft.onlyCQ, "rows": m.ft.shown.suffix(500).map { ["id": $0.id.uuidString, "when": $0.when, "mode": core($0.mode), "snr": opt($0.snr), "hz": $0.freq, "text": $0.said, "from": opt($0.from), "cq": $0.cq, "me": $0.calls(me), "sure": $0.checked] as [String: Any] }] as [String: Any]
     },
     "texts": { m.texts.list.map { ["id": $0.id, "mode": core($0.mode), "hz": $0.hz, "kHz": opt($0.kHz), "first": $0.first, "text": String($0.text.suffix(20000)), "sure": $0.certain, "from": opt($0.qso.from), "to": opt($0.qso.to)] as [String: Any] } },
-    "voice": { ["languages": m.speechLanguages, "lines": m.spoken.suffix(300).map { ["id": $0.id, "when": $0.when, "text": $0.text] as [String: Any] }] as [String: Any] },
+    "voice": { ["languages": m.speechLanguages.map { l in ["id": l, "name": core(SpeechWriter.languages.first { $0.0 == l }?.1 ?? l)] }, "speech": m.speech, "lines": m.spoken.suffix(300).map { ["id": $0.id, "when": $0.when, "text": $0.text] as [String: Any] }] as [String: Any] },
     "planes": { ["text": m.air.log.suffix(200).map(\.text), "fleet": m.air.fleet.count] as [String: Any] },
     "images": { m.images.list.map { ["id": $0.id, "mode": core($0.mode), "when": $0.when, "kHz": opt($0.kHz), "width": $0.width, "height": $0.height, "rows": $0.rows, "done": $0.done] as [String: Any] } },
     "stations": {
@@ -142,6 +142,12 @@ func act(_ c: [String: Any]) {
     case "logged": if let s = station { m.book.setLogged(s, on) }
     case "forget": if let s = station { m.book.remove(s) }
     case "forgetAll": m.book.clear()
+    case "speech":         // the languages the window can transcribe
+        SpeechWriter.outside = FarVoice.ask; SpeechWriter.outsideLanguages = c["languages"] as? [String] ?? []; m.lookForSpeech()
+    case "speechUse": m.speech = text
+    case "spoken":
+        let w = (c["words"] as? [[String: Any]] ?? []).compactMap { d in (d["text"] as? String).map { SpokenLine.Word(text: $0, sure: (d["sure"] as? NSNumber)?.doubleValue ?? 0) } }
+        FarVoice.came((c["id"] as? NSNumber)?.intValue ?? 0, w.isEmpty ? nil : (c["language"] as? String ?? "", w))
     case "clearPlanes": m.clearAir()
     case "language": if let l = Lang(rawValue: text) { Prefs.shared.language = l; known.refresh(); everything() }
     case "look": if let l = Prefs.Look(rawValue: text) { Prefs.shared.look = l }

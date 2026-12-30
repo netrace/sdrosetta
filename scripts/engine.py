@@ -16,9 +16,11 @@ def hear():
     while len(h := p.stdout.read(4)) == 4:
         b = p.stdout.read(struct.unpack("<I", h)[0]); k = chr(b[0]); count[k] = count.get(k, 0) + 1
         if k == "J": d = json.loads(b[1:]); now[d["section"]] = d["data"]
+        elif k == "S":      # voice to be transcribed: words that anybody can tell from real ones
+            n, rate, l = struct.unpack("<III", b[1:13]); do("spoken", id=n, language="en_GB", words=[{"text": "hello from " + "india uniform two victor tango papa ", "sure": 0.9}, {"text": "%.0f seconds" % ((len(b) - 13 - l) / 4 / rate), "sure": 0.9}])
         elif k == "W": now["fall"] = struct.unpack("<II", b[1:9]) + (len(b) - 9,)
 threading.Thread(target=hear, daemon=True).start()
-do("inputs", list=[{"id": "card", "name": "Card"}], usual="card"); do("language", text="en"); do("clear"); 
+do("inputs", list=[{"id": "card", "name": "Card"}], usual="card"); do("language", text="en"); do("speech", languages=["en_GB"]); do("clear"); 
 if kiwi: do("servers", text="KiwiSDR"); do("server", text="http://127.0.0.1:18073", name="Fake")
 else: do("input", text="card")
 do("frequency", text="14074"); do("mode", mode="USB"); do("listen")
@@ -32,6 +34,6 @@ time.sleep(4); alive = p.poll() is None; s = now
 print("capture", s.get("capture"), "| state", {k: s["state"][k] for k in ("listening", "input", "tuned", "message", "watched")}); print("language", s["labels"]["language"], s["labels"]["text"]["listen"], len(s["labels"]["text"]))
 for x in s["signals"]: print("signal ", x["mode"], round(x["center"]), "Hz", x["kHz"], x["label"], x["detail"][:40])
 print("messages", s["messages"]["total"], [x["text"] for x in s["messages"]["rows"][-4:]]); print("texts   ", [(x["mode"], x["text"][-40:]) for x in s["texts"]]); print("stations", [x["call"] for x in s["stations"]["rows"]])
-print("known   ", s["known"]["total"], [(x["title"], x["kHz"]) for x in s["known"]["list"][:3]], "| cat", len(s["cat"]["models"]), "models", s["cat"]["ports"], s["cat"]["word"]); print("band    ", {k: s["band"][k] for k in ("on", "mode", "state", "found")}, s["band"]["text"][-60:]); print("fall", s.get("fall"), "| pieces", count)
+print("voice   ", [x["text"] for x in s["voice"]["lines"]]); print("known   ", s["known"]["total"], [(x["title"], x["kHz"]) for x in s["known"]["list"][:3]], "| cat", len(s["cat"]["models"]), "models", s["cat"]["ports"], s["cat"]["word"]); print("band    ", {k: s["band"][k] for k in ("on", "mode", "state", "found")}, s["band"]["text"][-60:]); print("fall", s.get("fall"), "| pieces", count)
 do("clear"); do("forgetAll"); do("stop"); time.sleep(0.5); p.stdin.close(); code = p.wait(10); far.kill() if kiwi else None; print("exit", code)
 sys.exit(0 if alive and code == 0 and s["signals"] and s.get("fall") and count.get("A") else 1)

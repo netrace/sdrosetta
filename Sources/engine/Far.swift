@@ -55,10 +55,24 @@ final class Far: AppHost {
     func show(file: URL) { tell("show", ["path": file.path, "file": true]) }
     func raise() { tell("raise", [:]) }
     func stayAwake(_ why: String?) { tell("awake", ["on": why != nil]) }
-    /// No list of what is plugged in yet: it is looked at once.
-    func watchUsb(_ f: @escaping () -> Void) -> AnyObject? { f(); return nil }
+    /// Looked at every few seconds: asking the driver for its list costs nothing.
+    func watchUsb(_ f: @escaping () -> Void) -> AnyObject? { f(); return Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in f() } }
     func dress(_ l: Prefs.Look) { tell("look", ["look": l.rawValue]) }
     func png(_ p: ImageEntry) -> Data? { nil }
+}
+
+/// The transcription is done by the window, with a model of its own: here the pieces of voice leave and the words come back.
+enum FarVoice {
+    private static let lock = NSLock()
+    private static var waiting: [Int: CheckedContinuation<(String, [SpokenLine.Word])?, Never>] = [:], next = 1
+    static func ask(_ x: [Float], _ rate: Double, _ langs: [String]) async -> (String, [SpokenLine.Word])? {
+        await withCheckedContinuation { c in
+            lock.lock(); let id = next; next += 1; waiting[id] = c; lock.unlock()
+            let l = Data(langs.joined(separator: ",").utf8)
+            Pipe.send("S", [Pipe.numbers([UInt32(id), UInt32(rate), UInt32(l.count)]), l, x.withUnsafeBytes { Data($0) }])
+        }
+    }
+    static func came(_ id: Int, _ r: (String, [SpokenLine.Word])?) { lock.lock(); let c = waiting.removeValue(forKey: id); lock.unlock(); c?.resume(returning: r) }
 }
 
 func tell(_ section: String, _ v: Any) {

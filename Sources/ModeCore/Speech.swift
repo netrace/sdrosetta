@@ -7,14 +7,16 @@ import Speech
 
 /// A transcribed piece of speech. `sure` is the model's confidence, word by word.
 public struct SpokenLine: Identifiable, Sendable {
-    public struct Word: Sendable { public let text: String, sure: Double }
+    public struct Word: Sendable {
+        public let text: String, sure: Double
+        public init(text: String, sure: Double) { self.text = text; self.sure = sure }
+    }
     public let id: Int, start: Double, language: String, words: [Word]
     public let calls: [String: Int]      // callsigns heard and how many times, from all the versions
     public var text: String { words.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-#if canImport(Speech)
-/// Transcribes voice with the macOS models already on the Mac: the audio never leaves it.
+/// Transcribes voice with the macOS models already on the Mac, or with `outside`: the audio never leaves the computer.
 /// `add` and `reset` must always be called from the same queue; `onLine` arrives from another.
 public final class SpeechWriter {
     public static let languages = [("it_IT", "Italiano"), ("en_GB", "Inglese"), ("fr_FR", "Francese"), ("es_ES", "Spagnolo"), ("de_DE", "Tedesco")]
@@ -29,12 +31,25 @@ public final class SpeechWriter {
     /// Seconds after which a voice without pauses is transcribed anyway: less is quicker, more reads better.
     public var most = 20.0
     public init() {}
-    public static var supported: Bool { if #available(macOS 26, iOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
+    /// Another transcriber, for the systems without Apple's: a piece of voice, its rate and the languages allowed → the language and the words. Set before listening.
+    public static var outside: (([Float], Double, [String]) async -> (String, [SpokenLine.Word])?)?, outsideLanguages: [String] = []
+    public static var supported: Bool {
+        if outside != nil { return true }
+        #if canImport(Speech)
+        if #available(macOS 26, iOS 26, *) { return SpeechTranscriber.isAvailable }
+        #endif
+        return false
+    }
     /// Languages already downloaded by macOS, the only ones used.
     public static func installed() async -> [String] {
+        if outside != nil { return languages.map(\.0).filter { outsideLanguages.contains($0) } }
+        #if canImport(Speech)
         guard #available(macOS 26, iOS 26, *), SpeechTranscriber.isAvailable else { return [] }
         let have = Set(await SpeechTranscriber.installedLocales.map { $0.identifier })
         return languages.map(\.0).filter { have.contains($0) }
+        #else
+        return []
+        #endif
     }
 
     public func reset() {
@@ -66,7 +81,7 @@ public final class SpeechWriter {
     }
     private func cut(at n: Int) {
         var x = Array(buf[0..<n]); let start = Double(base) / rate, r = rate, langs = locales, g = generation; drop(n)
-        guard Double(x.count) > 1.5 * r, #available(macOS 26, iOS 26, *) else { return }
+        guard Double(x.count) > 1.5 * r, Self.supported else { return }
         let top = x.reduce(Float(0)) { max($0, abs($1)) }
         guard top > 0 else { return }
         for i in x.indices { x[i] *= 0.7 / top }
@@ -80,12 +95,15 @@ public final class SpeechWriter {
         }
     }
 
-    @available(macOS 26, iOS 26, *)
     private static func best(_ x: [Float], _ r: Double, _ langs: [String]) async -> (String, [SpokenLine.Word], [String: Int])? {
         var all: [(String, [SpokenLine.Word])] = []
-        for l in langs { if let w = try? await run(x, r, l) { all.append((l, w)) } }
+        if let outside { if let a = await outside(x, r, langs) { all = [a] } }
+        #if canImport(Speech)
+        if outside == nil, #available(macOS 26, iOS 26, *) { for l in langs { if let w = try? await run(x, r, l) { all.append((l, w)) } } }
+        #endif
         guard !all.isEmpty else { return nil }
         var pick = all[0]
+        #if canImport(Speech)
         if all.count > 1 {
             // confidences of different models are not comparable; the language is recognised from the words of all the versions together
             let rec = NLLanguageRecognizer()
@@ -93,6 +111,7 @@ public final class SpeechWriter {
             rec.processString(all.map { $0.1.map(\.text).joined() }.joined(separator: " "))
             if let d = rec.dominantLanguage, let a = all.first(where: { $0.0.hasPrefix(d.rawValue) }) { pick = a }
         }
+        #endif
         let w = pick.1
         // on noise and signals the model makes things up with almost no confidence
         let c = w.filter { $0.text != " " }.map(\.sure)
@@ -107,6 +126,7 @@ public final class SpeechWriter {
         return (pick.0, pick.1, calls)
     }
 
+    #if canImport(Speech)
     @available(macOS 26, iOS 26, *)
     private static func run(_ x: [Float], _ r: Double, _ lang: String) async throws -> [SpokenLine.Word] {
         let t = SpeechTranscriber(locale: Locale(identifier: lang), transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
@@ -131,18 +151,5 @@ public final class SpeechWriter {
         if let e = try await an.analyzeSequence(stream) { try await an.finalizeAndFinish(through: e) } else { await an.cancelAndFinishNow() }
         return try await read.value.filter { $0.text != " " || $0.sure == 1 }
     }
+    #endif
 }
-#else
-/// No transcription yet on this system: it says so and hears nothing.
-public final class SpeechWriter {
-    public static let languages: [(String, String)] = []
-    public var onLine: ((SpokenLine) -> Void)?, locales: [String] = [], most = 20.0
-    public init() {}
-    public static let supported = false
-    public static func installed() async -> [String] { [] }
-    public func reset() {}
-    public func add(_ x: [Float], _ r: Double, voice: Bool) {}
-    public func finish() {}
-    public func wait() async {}
-}
-#endif

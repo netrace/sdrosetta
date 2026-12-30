@@ -6,6 +6,7 @@ import CSystem
 //   A  sound: rate and channels (4 bytes each), then 32 bit floats. From the window what the card hears, from here what to play
 //   W  waterfall: width, height, then rows from the top, 4 bytes per pixel (R G B X)
 //   I  image: id, width, height, rows ready, then 4 bytes per pixel (R G B X)
+//   S  voice to be transcribed: id, rate, length of the languages, the languages (it_IT,en_GB), then 32 bit floats. The answer is the command "spoken"
 enum Pipe {
     private static let q = DispatchQueue(label: "pipe")
     static func send(_ kind: Character, _ parts: [Data]) {

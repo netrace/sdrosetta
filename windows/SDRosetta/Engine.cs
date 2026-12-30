@@ -13,6 +13,7 @@ sealed class Engine
     public event Action<int, int, byte[]>? Fall;                     // width, height, pixels
     public event Action<int, int, int, int, byte[]>? Picture;        // id, width, height, rows ready, pixels
     public event Action<int, int, byte[]>? Sound;                    // rate, channels, 32 bit floats
+    public event Action<int, int, string[], float[]>? Voice;         // id, rate, languages, sound to be transcribed
     /// The engine ended by itself; true if it has been started again.
     public event Action<bool>? Died;
     Process? process; Stream? to; readonly object gate = new(); bool closing; readonly List<DateTime> falls = [];
@@ -60,6 +61,7 @@ sealed class Engine
                 case 'J': var j = JsonNode.Parse(b)!; Section?.Invoke((string)j["section"]!, j["data"]); break;
                 case 'W': Fall?.Invoke(N(0), N(1), b[8..]); break;
                 case 'I': Picture?.Invoke(N(0), N(1), N(2), N(3), b[16..]); break;
+                case 'S': var l = N(2); Voice?.Invoke(N(0), N(1), System.Text.Encoding.UTF8.GetString(b, 12, l).Split(',', StringSplitOptions.RemoveEmptyEntries), MemoryMarshal.Cast<byte, float>(b.AsSpan(12 + l)).ToArray()); break;
                 case 'A': Sound?.Invoke(N(0), N(1), b[8..]); break;
             }
         }

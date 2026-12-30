@@ -8,7 +8,7 @@ compile() {      # folder for the objects, flags…, reads the list of sources
 }
 if ! fresh $B/librtlsdr.dylib $L/rtlsdr || ! fresh $B/librtlsdr.dylib $L/libusb; then
     T=$B/rtlsdr; F=(-O2 -w -fPIC $V -Dlibusb_STATIC -DENABLE_LOGGING -I$L/libusb -I$L/rtlsdr)
-    print -l $L/libusb/*.c $L/libusb/os/*.c $L/rtlsdr/*.c | compile $T $F
+    print -l $L/libusb/*.c $L/libusb/os/{darwin_usb,events_posix,threads_posix}.c $L/rtlsdr/*.c | compile $T $F
     cc -dynamiclib $V -install_name @rpath/librtlsdr.dylib -o $B/librtlsdr.dylib $T/*.o -framework IOKit -framework CoreFoundation -framework Security; echo "Done: librtlsdr.dylib"
 fi
 if ! fresh $B/rtl_433 $L/rtl_433; then

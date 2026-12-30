@@ -25,7 +25,7 @@ sealed record Choice(string Id, string Name) { public override string ToString()
 sealed class MainWindow : Window
 {
     const string Network = "kiwisdr";
-    readonly Engine engine = new(); readonly Sound sound = new(); readonly Fall fall = new();
+    readonly Engine engine = new(); readonly Sound sound = new(); readonly Fall fall = new(); readonly Speech speech;
     readonly Dictionary<string, string> words = []; readonly List<Action> say = [];       // what to write again when the language changes
     JsonObject state = [], tuning = []; bool filling; string known = ""; readonly DispatcherTimer watch = new() { Interval = TimeSpan.FromSeconds(3) };
 
@@ -36,6 +36,7 @@ sealed class MainWindow : Window
     readonly Dictionary<int, WriteableBitmap> images = []; readonly Dictionary<int, (TextBlock head, TextBox body)> blocks = [];
     readonly Border bandBar = new() { Padding = new(8), Visibility = Visibility.Collapsed }; readonly TextBlock bandWhere = Plain(""), bandState = Plain(""); readonly ComboBox bandMode = new() { Width = 170 }; readonly Button bandGo = new(), bandClose = new() { Content = "✕" }; readonly TextBox bandText = Mono();
     readonly CheckBox onlyCQ = new(), unknown = new(), clips = new(), report = new(), digital = new(); readonly TextBox call = new() { Width = 140 }, grid = new() { Width = 140 }; readonly ComboBox language = new() { Width = 160 }, look = new() { Width = 160 }; readonly GroupBox book = new();
+    readonly TextBox voice = Mono(); readonly ComboBox speechUse = new() { Width = 200 }; readonly Button speechGet = new() { HorizontalAlignment = HorizontalAlignment.Left }; readonly TextBlock speechNote = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new(0, 8, 0, 0) };
     Receivers? receivers;
 
     static TextBlock Plain(string s) => new() { Text = s, VerticalAlignment = VerticalAlignment.Center };
@@ -46,15 +47,15 @@ sealed class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "SDRosetta"; Width = 1280; Height = 820; MinWidth = 900; MinHeight = 560; Content = Build(); Wire();
+        Title = "SDRosetta"; Width = 1280; Height = 820; MinWidth = 900; MinHeight = 560; speech = new Speech(engine); Content = Build(); Wire();
         engine.Section += (s, d) => Dispatcher.BeginInvoke(() => Take(s, d));
         engine.Fall += (w, h, p) => Dispatcher.BeginInvoke(() => fall.Show(w, h, p));
         engine.Picture += (id, w, h, rows, p) => Dispatcher.BeginInvoke(() => Paint(id, w, h, p));
         engine.Sound += sound.Play;
-        engine.Died += again => Dispatcher.BeginInvoke(() => { sound.Stop(); known = ""; if (again) Devices(); else status.Text = "engine.exe ✕"; });
+        engine.Died += again => Dispatcher.BeginInvoke(() => { sound.Stop(); known = ""; if (again) { Devices(); speech.Offer(); } else status.Text = "engine.exe ✕"; });
         sound.Heard += (r, c, x) => engine.Heard(r, c, x); sound.Fault += t => engine.Do("fault", t);
         try { engine.Start(Program.Trial ? "--trial" : ""); } catch (System.ComponentModel.Win32Exception e) { MessageBox.Show("engine.exe: " + e.Message, "SDRosetta"); Environment.Exit(1); }
-        Devices(); watch.Tick += (_, _) => Devices(); watch.Start();
+        speech.Offer(); Devices(); watch.Tick += (_, _) => Devices(); watch.Start();
         if (Program.Option("--language") is { } l) engine.Do("language", l);
         if (Program.Option("--look") is { } k) engine.Do("look", k);
         if (Program.Option("--file") is { } f) engine.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
@@ -95,6 +96,8 @@ sealed class MainWindow : Window
         Say("showUnknown", s => unknown.Content = s); unknown.Margin = new(8);
         Page("signals", Dock(unknown, signals)); Page("messages", Dock(onlyCQ, messages));
         texts.Margin = new(10); Page("texts", new ScrollViewer { Content = texts, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var vt = new StackPanel { Margin = new(8) }; vt.Children.Add(speechUse); speechUse.HorizontalAlignment = HorizontalAlignment.Left; vt.Children.Add(speechGet); vt.Children.Add(speechNote); Page("voice", Dock(vt, voice)); speechGet.Click += (_, _) => GetSpeech(); say.Add(SpeechState);
+        speechUse.SelectionChanged += (_, _) => { if (!filling && speechUse.SelectedItem is Choice c) engine.Do("speechUse", c.Id); };
         Page("planes", planes);
         var save = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new(8) }; Say("saveImage", s => save.Content = s); save.Click += (_, _) => SavePicture();
         var im = new DockPanel(); DockPanel.SetDock(pictures, System.Windows.Controls.Dock.Left); im.Children.Add(pictures); im.Children.Add(Dock(save, picture)); Page("images", im);
@@ -132,6 +135,17 @@ sealed class MainWindow : Window
         return new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
+    void SpeechState()
+    {
+        speechGet.Content = T("speechGet"); speechGet.Visibility = speech.Ready ? Visibility.Collapsed : Visibility.Visible; speechUse.Visibility = speech.Ready ? Visibility.Visible : Visibility.Collapsed; if (speechGet.IsEnabled) speechNote.Text = T("speechGetNote");
+    }
+    async void GetSpeech()
+    {
+        speechGet.IsEnabled = false; string? wrong = null;
+        try { await speech.Fetch(n => Dispatcher.BeginInvoke(() => { if (!speechGet.IsEnabled) speechNote.Text = T("speechGetting").Replace("%@", n.ToString()); })); }
+        catch (Exception e) when (e is IOException or HttpRequestException or TaskCanceledException or UnauthorizedAccessException) { wrong = e.Message; }
+        speechGet.IsEnabled = true; SpeechState(); if (wrong != null) speechNote.Text = T("speechGetFailed").Replace("%@", wrong);
+    }
     readonly ListView knownList = new(); readonly TextBox knownFind = new() { Width = 220 }; readonly ComboBox knownGroup = new() { Width = 190 }; readonly CheckBox knownNow = new(); readonly TextBlock knownCount = Plain("");
     UIElement Known()
     {
@@ -215,7 +229,7 @@ sealed class MainWindow : Window
         {
             case "labels":
                 words.Clear(); foreach (var (k, v) in d["text"]!.AsObject()) words[k] = S(v);
-                words["snr"] = "dB"; words["hz"] = "Hz"; words["times"] = "×"; words["sureColumn"] = ""; words["setup"] = S(d["language"]) == "it" ? "Impostazioni" : "Settings";
+                words["snr"] = "dB"; words["hz"] = "Hz"; words["times"] = "×"; words["sureColumn"] = "";
                 say.ForEach(f => f()); Pick(language, d["languages"]!.AsArray().Select(x => new Choice(S(x!["id"]), S(x["name"]))), S(d["language"])); State(); break;
             case "state": state = d.AsObject(); State(); break;
             case "tuning": tuning = d.AsObject(); if (mode.ItemsSource == null) mode.ItemsSource = d["modes"]!.AsArray().Select(S).ToList(); if (!frequency.IsKeyboardFocused) Dial(); mode.SelectedItem = S(Now?["mode"]); break;
@@ -233,6 +247,9 @@ sealed class MainWindow : Window
             case "stations":
                 var was = (stations.SelectedItem as StationRow)?.Id; var rows = d["rows"]!.AsArray().Select(r => new StationRow(S(r!["id"]), B(r["logged"]), S(r["call"]), S(r["mode"]), Number(r["kHz"], "0.0"), (int)r["times"]!)).ToList();
                 stations.ItemsSource = rows; stations.SelectedItem = rows.FirstOrDefault(r => r.Id == was); book.Header = $"{T("stations")} · {d["total"]}"; break;
+            case "voice":
+                voice.Text = string.Join("\r\n", d["lines"]!.AsArray().Select(x => $"{S(x!["when"])}  {S(x["text"])}")); voice.ScrollToEnd();
+                Pick(speechUse, d["languages"]!.AsArray().Select(x => new Choice(S(x!["id"]), S(x["name"]))).Prepend(new Choice("off", T("speechNone"))).Prepend(new Choice("auto", T("speechAuto"))), S(d["speech"])); break;
             case "band": Band(d); break;
             case "cat": ShowRig(d); break;
             case "known":
@@ -343,6 +360,6 @@ sealed class Receivers : Window
     {
         filling = true; typed = (string?)d["typed"];
         list.ItemsSource = d["list"]!.AsArray().Select(x => new ReceiverRow((string)x!["url"]!, string.Join(" · ", new[] { (string?)x["place"], (string?)x["name"] }.Where(s => !string.IsNullOrEmpty(s))), x["max"] != null ? $"{x["free"]}/{x["max"]}" : x["km"] is { } k ? $"{k} km" : "")).ToList();
-        note.Text = (string?)d["error"] ?? ((bool)d["loading"]! ? main.T("loadingList") : typed != null ? $"{main.T("useAddress")} {typed}" : main.T("receiversNote")); filling = false;
+        note.Text = (string?)d["error"] ?? ((bool)d["loading"]! ? main.T("loadingList") : typed != null ? $"{main.T("useAddress")} {typed}" : (string?)d["kind"] == "RTL-SDR" ? main.T("stickDriver") : main.T("receiversNote")); filling = false;
     }
 }

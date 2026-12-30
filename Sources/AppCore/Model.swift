@@ -150,7 +150,7 @@ package final class Model: ObservableObject {
                 }
             }
         }
-        Task { [weak self] in let l = await SpeechWriter.installed(); await MainActor.run { self?.speechLanguages = l; self?.setSpeech() } }
+        lookForSpeech()
         queue.async { let c = self.clipText; DispatchQueue.main.async { self.clipInfo = c } }
         band.start = { [weak self] id, m, lo, hi in self?.queue.async { self?.bandWriter.finish(); self?.detector?.force(id: id, mode: m, lo: lo, hi: hi) } }
         band.stop = { [weak self] in self?.queue.async { self?.bandWriter.finish(); self?.detector?.unforce() } }
@@ -199,6 +199,8 @@ package final class Model: ObservableObject {
             if g.hit.certainty == .verified { spots.hear(c, mode: m.hasPrefix("RTTY") ? "RTTY" : m, kHz: tuned?.radio(g.hit.center), snr: g.hit.snr, at: Date().addingTimeInterval(g.last - now), times: n, remote: onKiwi) }
         }
     }
+    /// The languages that can be transcribed, now and when a model is added.
+    package func lookForSpeech() { Task { [weak self] in let l = await SpeechWriter.installed(); await MainActor.run { self?.speechLanguages = l; self?.setSpeech() } } }
     private func setSpeech() {
         let auto = speechLanguages.filter { $0 == "it_IT" || $0 == "en_GB" }
         let l = speech == "off" ? [] : speech != "auto" && speechLanguages.contains(speech) ? [speech] : auto

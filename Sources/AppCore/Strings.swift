@@ -108,5 +108,8 @@ package enum T: CaseIterable {
     case tabRig, catOn, catModel, catFiles, catOther, catAdd, catPick, catNote, catPort, catHost, catSpeed, catCiv, catStops, catLines, catLinesNote, catNet, catState, catOff, catConnect, catMode, catUsual, catFactory
     case dialTitle, dialNote, dialBad, dialUse, dialHint, presets
     // first steps and links between pages
+    // Windows only
+    case setup, speechGet, speechGetNote, speechGetting, speechGetFailed, stickDriver
+    // first steps
     case startTitle, startRadio, startFile, seeTexts, seeVoice, seeImages, seePlanes, helpGuide, modeColumn, meterLabel
 }

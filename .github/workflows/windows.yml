@@ -120,9 +120,20 @@ jobs:
             $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\all\scene\scene.wav",'--photos',$f,'--when','35','--language',$x[0],'--look',$x[1] -PassThru
             if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
           }
-          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 18 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 20 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+      - name: Make the installer, install and open what it installed
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE app\LICENSE.txt; Copy-Item CREDITS.md app\CREDITS.txt
+          $i = (Get-Command iscc -ErrorAction SilentlyContinue).Source; if (-not $i) { $i = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }; if (-not (Test-Path $i)) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
+          & $i /Q "/DApp=$PWD\app" /DVersion=0.1 windows\installer.iss; if ($LASTEXITCODE) { exit 1 }
+          $s = Get-Item SDRosetta-0.1-Windows.exe; "{0}: {1:N0} MB" -f $s.Name, ($s.Length / 1MB)
+          Start-Process $s.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait; $d = "$env:LOCALAPPDATA\Programs\SDRosetta"
+          New-Item -ItemType Directory photos\installed -Force | Out-Null
+          $p = Start-Process "$d\SDRosetta.exe" -ArgumentList '--trial','--photos',"$PWD\photos\installed",'--when','5' -PassThru; if (-not $p.WaitForExit(90000)) { $p.Kill(); exit 1 }
+          Start-Process "$d\unins000.exe" -ArgumentList '/VERYSILENT' -Wait; "opened: $($p.ExitCode), left behind: $((Get-ChildItem $d -ErrorAction SilentlyContinue).Count)"; exit $p.ExitCode
       - uses: actions/upload-artifact@v4
-        with: { name: SDRosetta-Windows, path: app, retention-days: 14 }
+        with: { name: installer, path: SDRosetta-0.1-Windows.exe, retention-days: 14 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: photos, path: photos, retention-days: 7 }
