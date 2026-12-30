@@ -113,6 +113,22 @@ jobs:
           New-Item -ItemType Directory out\Licences -Force | Out-Null; $l = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk.winui\*" -Recurse -Filter license.txt | Select-Object -First 1; if (-not $l) { exit 1 }; Copy-Item $l.FullName "out\Licences\Windows App SDK (Microsoft).txt"
       - uses: actions/upload-artifact@v4
         with: { name: window, path: out, retention-days: 7 }
+  # the same window on the screens people have, where Windows enlarges everything
+  scales:
+    needs: [engine, bench, libraries, window]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - shell: powershell
+        run: |
+          New-Item -ItemType Directory app | Out-Null; Copy-Item all\window\* app -Recurse; Copy-Item all\engine\* app; Copy-Item all\libraries\* app
+          windows\scales.ps1 app\SDRosetta.exe "$PWD\all\bench\scene.wav" "$PWD\scales"; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: scales, path: scales, retention-days: 7 }
   together:
     needs: [engine, bench, libraries, window]
     runs-on: windows-latest

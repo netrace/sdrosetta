@@ -24,7 +24,7 @@ sealed partial class MainWindow : Window
 
     readonly Sound sound = new(); readonly Speech speech = new(Core); readonly Updater updater; readonly Fall fall = new(); readonly Grid root, center = new(), work; readonly Rows<Side> side; readonly Dictionary<string, FrameworkElement> pages = [];
     readonly MessagesPage messages = new(); readonly TextsPage texts = new(); readonly VoicePage voice; readonly PlanesPage planes; readonly ImagesPage images; readonly SignalPage signal; readonly StationsPanel stations; readonly BandBar band; readonly TuneBar tune; readonly ReceiverPanel receivers; readonly Flyout receiversOut;
-    readonly ComboBox input; readonly Button receiver, listen, stop, record, more; readonly ToggleButton hear, book; readonly TextBlock receiverName = new(), level = Ui.Text("– dB", 11, "Soft"), smeter = Ui.Text("", 13, "Soft"), clock = Ui.Text("", 13), status = Ui.Text("", 13, "Soft"), statusIcon = Ui.Text("", 14, "Soft"); readonly Border bar = new() { Height = 5, CornerRadius = new(2.5), HorizontalAlignment = HorizontalAlignment.Left }; readonly FontIcon dot = Ui.Icon("\uE7C8"); readonly HyperlinkButton ear, recorded; readonly Button clips; readonly Grid title; readonly Grip bookGrip;
+    readonly ComboBox input; readonly Button receiver, listen, stop, record, more; readonly ToggleButton hear, book; readonly TextBlock receiverName = new(), level = Ui.Text("– dB", 11, "Soft"), smeter = Ui.Text("", 13, "Soft"), clock = Ui.Text("", 13), status = Ui.Text("", 13, "Soft"), statusIcon = Ui.Text("", 14, "Soft"); readonly Border bar = new() { Height = 5, CornerRadius = new(2.5), HorizontalAlignment = HorizontalAlignment.Left }; readonly FontIcon dot = Ui.Icon("\uE7C8"); readonly HyperlinkButton ear, recorded; readonly Button clips; readonly Grid title; readonly StackPanel tools; readonly Grip bookGrip;
     readonly DispatcherQueueTimer watch, beat, minute, first; string known = "", page = "messages"; int? chosen; readonly Dictionary<string, int> seen = []; double fallHeight = 200, sideWidth = 210, bookWidth = 270; bool showBook = true, laid; Window? settings, frequencies; SettingsPanel? settingsPanel;
 
     public MainWindow()
@@ -38,7 +38,7 @@ sealed partial class MainWindow : Window
         hear = new ToggleButton { Content = Ui.Icon("\uE74F"), Padding = new(8, 6, 8, 6), VerticalAlignment = VerticalAlignment.Center }; hear.Click += (_, _) => Do("sound", hear.IsChecked == true); Ui.SayTip(hear, "monitorHelp"); record = new Button { Content = Ui.Row(6, dot, clock), Padding = new(8, 6, 8, 6), VerticalAlignment = VerticalAlignment.Center }; record.Click += (_, _) => Do("record"); clock.Seen(false);
         book = new ToggleButton { Content = Ui.Icon("\uE90D"), Padding = new(8, 6, 8, 6), VerticalAlignment = VerticalAlignment.Center }; book.Click += (_, _) => { showBook = book.IsChecked == true; Do("layout", new JsonObject { ["showBook"] = showBook }); Lay(); }; listen = Ui.Button("listen", () => Do("listen"), "\uE768", true); Ui.SayTip(listen, "listenHelp"); stop = Ui.Button("stop", () => Do("stop"), "\uE71A"); Ui.SayTip(stop, "stopHelp");
         foreach (var k in new[] { "", "PointerOver", "Pressed" }) { foreach (var b in new[] { hear, book }) { b.Resources["ToggleButtonBackgroundChecked" + k] = Ui.Ink(128, 128, 128, (byte)(k == "" ? 70 : 100)); b.Resources["ToggleButtonForegroundChecked" + k] = Ui.Ink(56, 150, 240); } stop.Resources["ButtonBackground" + k] = Ui.Ink(k == "" ? 214 : 190, 48, 42); stop.Resources["ButtonForeground" + k] = Ui.Ink(255, 255, 255); } more = Ui.Flat("\uE712", () => More().ShowAt(more!)); Ui.SayTip(more, "setup");
-        var hold = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), MinWidth = 24 }; title = Ui.Cells("48", "a * a a", (0, 0, Ui.Row(8, input, receiver).With(r => r.Margin = new(12, 0, 0, 0))), (0, 1, hold), (0, 2, Ui.Row(8, smeter, meter, hear, record, book, listen, stop, more).With(r => r.Margin = new(0, 0, 8, 0)))); SetTitleBar(hold);
+        var hold = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), MinWidth = 24 }; tools = Ui.Row(8, smeter, meter, hear, record, book, listen, stop, more).With(r => r.Margin = new(0, 0, 8, 0)); title = Ui.Cells("48", "a * a a", (0, 0, Ui.Row(8, input, receiver).With(r => r.Margin = new(12, 0, 0, 0))), (0, 1, hold), (0, 2, tools)); tools.SizeChanged += (_, _) => Share(); SetTitleBar(hold);
 
         side = new(s => s.Key, () => Ui.Cells("a", "26 * a a", (0, 0, Ui.Text("", 15)), (0, 1, Ui.Column(0, Ui.Text("", 14), Ui.Text("", 12, "Soft"))), (0, 2, new Border { Width = 7, Height = 7, CornerRadius = new(3.5), Style = Ui.Look("ChipOn"), Margin = new(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }), (0, 3, Ui.Text("", 12, "Soft").With(t => t.Margin = new(6, 0, 0, 0)))), (e, s) =>
         {
@@ -65,7 +65,7 @@ sealed partial class MainWindow : Window
         Core.Start(Program.Trial ? "--trial" : ""); speech.Offer(); Devices();
         watch = Every(3, Devices); beat = Every(0.5, Clock); first = DispatcherQueue.CreateTimer(); first.Interval = TimeSpan.FromSeconds(5); first.IsRepeating = false; first.Tick += (_, _) => updater.Daily(); first.Start(); minute = Every(60, () => { updater.Daily(); if (frequencies != null) Do("knownLook"); });
         if (Program.Option("--language") is { } l) Core.Do("language", l); if (Program.Option("--look") is { } o) Core.Do("look", o); if (Program.Option("--file") is { } f && Program.Option("--model") == null) Core.Do("open", new JsonObject { ["path"] = Path.GetFullPath(f) });
-        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = 900; p.PreferredMinimumHeight = 600; } Place(this, 1280, 840); Again(); if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
+        Place(this, 1280, 840); Again(); Least(); root.Loaded += (_, _) => root.XamlRoot.Changed += (_, _) => { if (scaled != root.XamlRoot.RasterizationScale) { Least(); Lay(); } }; if (Program.Option("--photos") is { } to) { var once = false; root.Loaded += (_, _) => { if (!once) { once = true; Photos(to); } }; }
         Closed += (_, _) => { Remember(); watch.Stop(); beat.Stop(); minute.Stop(); first.Stop(); settings?.Close(); frequencies?.Close(); sound.Dispose(); Core.Close(); }; Go("messages");
     }
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(nint w);
@@ -74,6 +74,19 @@ sealed partial class MainWindow : Window
     void Place(Window w, int width, int height)
     {
         var s = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; var a = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea; int x = Math.Min((int)(width * s), a.Width), y = Math.Min((int)(height * s), a.Height); w.AppWindow.MoveAndResize(new(a.X + (a.Width - x) / 2, a.Y + (a.Height - y) / 2, x, y));
+    }
+    double scaled;
+    /// The narrowest window where everything still fits. Windows wants it in points of the screen, which are smaller when the user enlarges texts and apps (125%, 150%…).
+    void Least()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter p) return; var s = scaled = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; var a = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        p.PreferredMinimumWidth = Math.Min((int)(900 * s), a.Width); p.PreferredMinimumHeight = Math.Min((int)(600 * s), a.Height);
+    }
+    /// The bar of the title: the source and the receiver share what the buttons leave, so that no button ever goes under the edge.
+    void Share()
+    {
+        if (root.ActualWidth == 0) return; tools.Measure(new(double.PositiveInfinity, 48)); var free = root.ActualWidth - tools.DesiredSize.Width - title.ColumnDefinitions[3].Width.Value - 36; var two = receiver.Visibility == Visibility.Visible;
+        input.Width = Math.Clamp(two ? free - 190 : free, 130, 300); receiverName.MaxWidth = Math.Clamp(free - input.Width - 56, 40, 260);
     }
     static readonly string Frame = Path.Combine(Path.GetDirectoryName(Speech.Folder)!, "window.txt");
     void Remember()
@@ -102,7 +115,7 @@ sealed partial class MainWindow : Window
     void Lay()
     {
         var air = chosen == null && page == "air"; var on = showBook && !air; root.RowDefinitions[2].Height = new(Math.Min(fallHeight, Math.Max(90, root.ActualHeight - 330))); work.ColumnDefinitions[0].Width = new(sideWidth); work.ColumnDefinitions[4].Width = new(on ? Math.Min(bookWidth, Math.Max(220, root.ActualWidth - sideWidth - 380)) : 0);
-        stations.View.Seen(on); bookGrip.Seen(on); book.IsChecked = showBook; book.IsEnabled = !air; Ui.Tip(book, T(showBook ? "hideStations" : "showStations")); var scale = root.XamlRoot?.RasterizationScale ?? 1; title.ColumnDefinitions[3].Width = new(Math.Max(0, AppWindow.TitleBar.RightInset / scale));
+        stations.View.Seen(on); bookGrip.Seen(on); book.IsChecked = showBook; book.IsEnabled = !air; Ui.Tip(book, T(showBook ? "hideStations" : "showStations")); var scale = root.XamlRoot?.RasterizationScale ?? 1; title.ColumnDefinitions[3].Width = new(Math.Max(0, AppWindow.TitleBar.RightInset / scale)); Share();
     }
     void Keep() => Do("layout", new JsonObject { ["fall"] = fallHeight, ["side"] = sideWidth, ["book"] = bookWidth });
     void Dress(string l) { var t = l == "dark" ? ElementTheme.Dark : l == "light" ? ElementTheme.Light : ElementTheme.Default; foreach (var w in new[] { this, settings, frequencies }) if (w?.Content is FrameworkElement e && e.RequestedTheme != t) e.RequestedTheme = t; }
@@ -141,7 +154,7 @@ sealed partial class MainWindow : Window
     void Inputs(JsonNode d)
     {
         var net = B(d["network"]); var l = L(d["inputs"]).Select(x => new Choice(S(x["id"]), S(x["name"]))).ToList(); var now = net ? S(d["stick"]) is { Length: > 0 } k ? Stick + k : Network : S(d["input"]); l.AddRange(L(d["sticks"]).Select(x => new Choice(Stick + S(x["id"]), T("stickInput", S(x["name"]))))); l.Add(new(Network, T("kiwiInput"))); if (l.All(c => c.Id != now)) l.Insert(0, new(now, T("choose"))); input.Pick(l, now);
-        receiver.Seen(net); var n = Last("tuning")?["network"]; receiverName.Text = S(n?["url"]) == "" ? T("chooseReceiver") : S(n?["name"]);
+        receiver.Seen(net); var n = Last("tuning")?["network"]; receiverName.Text = S(n?["url"]) == "" ? T("chooseReceiver") : S(n?["name"]); Share();
     }
     void Input(string id)
     {
@@ -177,7 +190,7 @@ sealed partial class MainWindow : Window
         var m = new MenuFlyout(); var active = B(Last("state")?["active"]); m.Items.Add(Ui.Item(T("menuOpen"), OpenFile, "\uE8E5")); m.Items.Add(Ui.Item(T("menuSave"), async () => { if (await Save(T("signals"), ".txt") is { } p) Do("export", new JsonObject { ["path"] = p }); }, "\uE74E")); m.Items.Add(Ui.Item(T("menuClear"), () => Do("clear"), "\uE894")); m.Items.Add(new MenuFlyoutSeparator());
         m.Items.Add(Ui.Item(T("knownOpen"), Frequencies, "\uE721")); m.Items.Add(Ui.Item(T("menuRecords"), () => Do("records"), "\uE7C8")); m.Items.Add(Ui.Item(T("menuClips"), () => Do("openClips"), "\uE838")); m.Items.Add(new MenuFlyoutSeparator()); m.Items.Add(Ui.Item(T("setup"), () => Settings("tabGeneral"), "\uE713")); m.Items.Add(Ui.Item(T("updLook"), () => _ = updater.Look(true), "\uE896").With(i => i.IsEnabled = !updater.Busy)); m.Items.Add(Ui.Item(T("helpGuide"), () => _ = Launcher.LaunchUriAsync(new("https://github.com/netrace/sdrosetta/blob/main/docs/WINDOWS.md")), "\uE897")); return m;
     }
-    void Receivers() { if (!receiver.Seen(true)) return; if (!B(Last("state")?["network"])) Do("input", Network); DispatcherQueue.TryEnqueue(() => receiversOut.ShowAt(receiver)); }
+    void Receivers() { if (!receiver.Seen(true)) return; if (!B(Last("state")?["network"])) Do("input", Network); receivers.View.Height = Math.Clamp(root.ActualHeight - 100, 380, 560); DispatcherQueue.TryEnqueue(() => receiversOut.ShowAt(receiver)); }
     async void Name(JsonNode s) { if (await StationsPanel.Ask(T("whichMode"), T("whichModeText"), T("whichModeHint"), S(s["name"])) is { } n) Do("rename", new JsonObject { ["id"] = I(s["id"]), ["text"] = n }); }
     async void OpenFile() { if (await Open(".wav") is { } p) Do("open", new JsonObject { ["path"] = p }); }
     async Task<string?> Open(string kind) { var p = new FileOpenPicker(AppWindow.Id); p.FileTypeFilter.Add(kind); return (await p.PickSingleFileAsync())?.Path; }
@@ -203,7 +216,9 @@ sealed partial class MainWindow : Window
             if (L(Last("signals")).FirstOrDefault(s => I(s["sure"]) == 2) is { } first) { var id = I(first["id"]); Go(null, id); Do("band", new JsonObject { ["id"] = id }); await wait(0.5); Do("bandGo"); fall.Point(400); await wait(6); await photo(root, "signal"); Do("bandClose"); }
             if (Program.Option("--model") != null) File.WriteAllText(Path.Combine(folder, "voice.txt"), voice.Text + "\n" + string.Join("\n", stations.Calls));
             foreach (var n in SettingsPanel.Names) { Settings(n); await wait(0.8); await photo(settings!.Content, n); } Frequencies(); await wait(1.5); await photo(frequencies!.Content, "known");
-            Go("messages"); Receivers(); await wait(8); await photo(receivers.View, "receivers"); receiversOut.Hide(); await wait(0.5); await photo(root, "network"); Close();
+            Go("messages"); Receivers(); await wait(8); await photo(receivers.View, "receivers"); receiversOut.Hide(); await wait(0.5); await photo(root, "network");
+            // the narrowest window, with a receiver of long name
+            Do("server", new JsonObject { ["text"] = "http://127.0.0.1:9", ["name"] = "A receiver with quite a long name, 80/40/20 m dipole" }); if (AppWindow.Presenter is OverlappedPresenter o) AppWindow.Resize(new(o.PreferredMinimumWidth ?? 900, o.PreferredMinimumHeight ?? 600)); await wait(1.5); foreach (var id in new[] { "messages", "texts", "air" }) { Go(id); await wait(0.8); await photo(root, "narrow " + id); } Close();
         }
         catch (Exception e) { Program.Told(e); }
     }

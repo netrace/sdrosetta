@@ -17,7 +17,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>SDRosetta.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3</Version>
+    <Version>0.4</Version>
     <Product>SDRosetta</Product>
     <Company>IU2VTP</Company>
     <Copyright>GPL-3.0-or-later</Copyright>
