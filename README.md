@@ -145,7 +145,7 @@ You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app r
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".
 
 ### Windows
-There is a first trial version for Windows 10 and 11: [SDRosetta 0.3 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.3). Same engine, a native window laid out like the one on the Mac. It has not been tried yet on a real Windows computer: how to install it, what it does and what is missing is in [docs/WINDOWS.md](docs/WINDOWS.md).
+There is a first trial version for Windows 10 and 11: [SDRosetta 0.4 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.4). Same engine, a native window laid out like the one on the Mac. It has not been tried yet on a real Windows computer: how to install it, what it does and what is missing is in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Building
 
