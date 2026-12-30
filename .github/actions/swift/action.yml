@@ -1,0 +1,15 @@
+name: Install Swift
+description: The Swift compiler for Windows, only if signed
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $v = "6.4.4"
+        curl.exe -fsSL -o $env:RUNNER_TEMP\swift.exe "https://download.swift.org/swift-$v-release/windows10/swift-$v-RELEASE/swift-$v-RELEASE-windows10.exe"
+        if ((Get-AuthenticodeSignature $env:RUNNER_TEMP\swift.exe).Status -ne 'Valid') { throw 'the Swift installer is not signed' }
+        Start-Process $env:RUNNER_TEMP\swift.exe -ArgumentList '/quiet','/norestart' -Wait
+        foreach ($where in 'Machine','User') {
+          foreach ($k in 'SDKROOT','DEVELOPER_DIR') { $x = [Environment]::GetEnvironmentVariable($k, $where); if ($x) { "$k=$x" >> $env:GITHUB_ENV } }
+          [Environment]::GetEnvironmentVariable('Path', $where) -split ';' | Where-Object { $_ -match 'Swift' } | ForEach-Object { $_ >> $env:GITHUB_PATH }
+        }

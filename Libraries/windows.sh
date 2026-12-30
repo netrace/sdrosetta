@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds for Windows, with MinGW's gcc: mbe.dll and codec2.dll (digital voice), rtlsdr.dll (sticks, with libusb inside) and rtl_433.exe (sensors). Usage, in Git Bash: windows.sh FOLDER
-set -e; cd "$(dirname "$0")"; mkdir -p "$1"; O=$(cd "$1" && pwd); T=$(mktemp -d); J=$(nproc)
+set -e; mkdir -p "$1"; O=$(cd "$1" && pwd); cd "$(dirname "$0")"; T=$(mktemp -d); J=$(nproc)
 compile() { local t=$1; shift; mkdir -p "$t"; xargs -d '\n' -P "$J" -I{} sh -c 'c=$1; o=$2/$(basename "$1" .c).o; shift 2; gcc "$@" -c "$c" -o "$o"' _ {} "$t" "$@"; }
 printf '%s\n' mbelib/*.c | compile "$T/mbe" -O3 -w -Imbelib; gcc -shared -static-libgcc -o "$O/mbe.dll" "$T"/mbe/*.o -Wl,--export-all-symbols; echo mbe.dll
 D=codec2; G=$T/gen; mkdir -p "$G/codec2" "$T/c2"
