@@ -4,7 +4,7 @@ import Foundation
 final class OliviaReader {
     let mode: String
     private let cont: Bool, n: Int, bps: Int, T: Double, spacing: Double, id: Int
-    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0, idle = false
+    private var f0: Double, buf: [Float], base: Int, at = 0.0, first = 0.0, parts: [String] = [], bad = 0, sum: Float = 0, count = 0, idle = false, rest = Rest()
     private(set) var over = false
     var band: (Double, Double) { (f0, f0 + Double(n) * spacing) }
     private var L: Int { cont ? 32 : 64 }
@@ -62,7 +62,7 @@ final class OliviaReader {
         }
         let k = Int(at - T) - base; if k > 80_000 { buf.removeFirst(k); base += k }
         guard new || over, count > 0 else { return nil }
-        let text = parts.joined(), ended = over && idle
+        let text = parts.joined(); _ = rest.push(text.count, idle: idle, over: over, now: Double(base + buf.count) / FS); let ended = rest.ended
         var r = Reading(id: id, mode: mode, start: first / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: nil, text: text, from: Streamed.sender(text, ended: ended), to: nil, grid: nil)
         r.checked = sum / Float(count) > limit + 0.08; r.done = over; r.ended = ended
         return r

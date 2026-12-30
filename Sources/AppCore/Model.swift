@@ -59,7 +59,8 @@ package final class Model: ObservableObject {
     package let ft = FtBook(), dial = DialModel(), cat = CatModel(), spots = SpotLink()
     private var counted: Set<Int> = []       // readings already counted in the callsign list
     private var tally: [Int: [String: Int]] = [:]      // for each text with its own reader, how many times each callsign was counted
-    private var early: Set<String> = []      // callsigns that the recogniser gave before the reader of that mode began
+    private var weak: Set<Int> = []      // of those, the ones whose quality has fallen since: until it comes back the recogniser counts again
+    private var early: [String: Date] = [:]      // callsigns that the recogniser gave before the reader of that mode began, and when
     package let texts = TextBook(), images = ImageBook(), meter = Meter()
     package let waterfall = Waterfall(), band = BandModel()
 
@@ -197,11 +198,11 @@ package final class Model: ObservableObject {
             guard let c = g.qso.from else { continue }
             // a mode with its own reader: once that one gives a text to be trusted, the recogniser's (ten seconds at a time, cut at the edges) is not needed
             let own = Streamed.reports(g.hit.mode)
-            if own, let t = texts.list.last(where: { $0.mode == g.hit.mode && $0.hz > g.hit.lo && $0.hz < g.hit.hi }), tally[t.id] != nil { continue }
+            if own, let t = texts.list.last(where: { $0.mode == g.hit.mode && $0.hz > g.hit.lo && $0.hz < g.hit.hi }), tally[t.id] != nil, !weak.contains(t.id) { continue }
             let n = g.whole.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == c }.count
             guard n > 0 else { continue }
             let m = g.hit.mode, psk = m.hasPrefix("PSK")
-            if own { early.insert(Streamed.adif(m) + c) }
+            if own { early[Streamed.adif(m) + c] = Date() }
             book.hear(c, mode: own ? Streamed.adif(m) : psk ? "PSK" : m.hasPrefix("RTTY") ? "RTTY" : m, submode: psk && !own ? m : nil, kHz: tuned?.radio(g.hit.center), at: Date(), times: n, total: true)
             if g.hit.certainty == .verified { spots.hear(c, mode: m.hasPrefix("RTTY") ? "RTTY" : m, kHz: tuned?.radio(g.hit.center), snr: g.hit.snr, at: Date().addingTimeInterval(g.last - now), times: n, remote: onKiwi) }
         }
@@ -311,7 +312,7 @@ package final class Model: ObservableObject {
         source.stop(); intake.async { self.stopRadio() }; later { self.writer.finish(); self.digitalWriter.finish(); self.bandWriter.finish() }; linked = false; cancelFile(); listening = false; meter.level = -120; settle()
         host.stayAwake(nil)
     }
-    package func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; tally = [:]; early = []; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.bandWriter.reset(); self.bandFed = 0; self.spokenNow = nil; self.clips.newSession() } }
+    package func reset() { endRecording(); band.forget(); intake.async { self.recorder.forget() }; signals = []; signalMark = []; names = [:]; spoken = []; spokenTotal = 0; ft.clear(); counted = []; tally = [:]; weak = []; early = [:]; texts.clear(); images.clear(); intake.async { self.fall = nil; self.measured = 0 }; later { self.detector = nil; self.writer.reset(); self.digitalWriter.reset(); self.fed = 0; self.bandWriter.reset(); self.bandFed = 0; self.spokenNow = nil; self.clips.newSession() } }
 
     /// Name given by hand: it stays in the clip's sheet.
     package func rename(_ s: Signal, _ name: String) {
@@ -559,13 +560,14 @@ package final class Model: ObservableObject {
 
     /// The callsigns of a text that grows: each station that says "DE", as many times as it is there. Only the times not yet counted are added.
     private func count(_ m: Reading, _ now: Date) {
-        guard m.checked else { return }
+        guard m.checked else { if tally[m.id] != nil { weak.insert(m.id) }; return }
+        weak.remove(m.id)
         let old = tally[m.id] ?? [:], mode = Streamed.adif(m.mode); tally[m.id] = old
         guard let from = m.from else { return }      // text that names nobody on purpose, such as military modems
         var all = Streamed.heard(m.text, ended: m.ended, twice: m.twice); if !all.contains(where: { $0.call == from }) { all.append((from, max(1, m.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.filter { $0 == from }.count))) }      // given by the mode itself, not by a "DE"
         for (c, n) in all where n > old[c] ?? 0 {
             tally[m.id]![c] = n
-            let known = early.remove(mode + c) != nil
+            let known = early.removeValue(forKey: mode + c).map { -$0.timeIntervalSinceNow < 60 } ?? false      // an older one is another transmission
             book.hear(c, mode: mode, kHz: heard(m), at: now, times: known ? n : n - (old[c] ?? 0), total: known)
         }
     }

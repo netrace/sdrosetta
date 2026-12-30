@@ -161,9 +161,10 @@ final class PskRReader: LiveText {
             take(conv.push(c))
         }
         if over, fed { take(conv.push([], end: true)) }
-        guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text, ended: over && letters.idle), to: nil, grid: nil)
-        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over; r.ended = over && letters.idle
+        let still = rest.push(text.count, idle: letters.idle, over: over, now: Double(base + buf.count) / FS)
+        guard text.count != had || over || still, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text, ended: rest.ended), to: nil, grid: nil)
+        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over; r.ended = rest.ended
         return r
     }
     private func take(_ v: (bits: [UInt8], fit: Float)) {
@@ -172,5 +173,5 @@ final class PskRReader: LiveText {
         let all = tail + v.bits; tail = Array(all.suffix(20)); fits += v.fit; count += 1
         if text.count < 80, let k = PskR.opening(all) { letters.reset(); text = letters.push(Array(all[k...])).text } else { text += letters.push(v.bits).text }
     }
-    private var tail: [UInt8] = [], fed = false
+    private var tail: [UInt8] = [], fed = false, rest = Rest()
 }

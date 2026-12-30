@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Signals for log.sh: python3 -I scripts/olivia.py OUT.wav
-An Olivia 8/250 text with two stations at 1500 Hz and a CW one at 700 Hz, strong, with invented callsigns that stay valid when their last letters are missing.
+"""Signals for log.sh: python3 -I scripts/olivia.py OUT.wav HOLES.wav
+OUT: an Olivia 8/250 text with two stations at 1500 Hz and a CW one at 700 Hz. HOLES: an Olivia text with two blocks missing. Strong, with invented callsigns that stay valid when their last letters are missing.
 An Olivia block carries three letters: the letter in front of the text makes the first callsign end across two blocks."""
 import math, random, struct, sys, wave
 FS = 8000
@@ -33,11 +33,25 @@ def cw(text, f, wpm):
     return out
 
 
-a = olivia("XCQ DE OH1TST OH1TST PSE K  OH1TST DE IK0TST K  ", 1500)
-b = cw("CQ CQ DE IK0TST IK0TST PSE K  THE QUICK BROWN  IK0TST DE OH1TST OH1TST K ", 700, 25)
-random.seed(3); x = [0.0] * (3 * FS + max(len(a), len(b)) + 6 * FS)
-for start, s in ((3, a), (5, b)):       # from the fifth second two windows of the recogniser end inside a CW callsign
-    for i, v in enumerate(s): x[start * FS + i] += 0.2 * v
-with wave.open(sys.argv[1], "wb") as w:
-    w.setnchannels(1); w.setsampwidth(2); w.setframerate(FS)
-    w.writeframes(b"".join(struct.pack("<h", int((v + 0.02 * random.gauss(0, 1)) * 32000)) for v in x))
+def gap(text, f, *blocks):
+    """The same with some blocks missing, as when a signal fades: three letters each."""
+    x = olivia(text, f); size = len(x) // -(-len(text) // 3)
+    for k in blocks: x[k * size:(k + 1) * size] = [0.0] * size
+    return x
+
+
+def save(path, *parts):
+    """`parts`: second at which it starts, samples."""
+    x = [0.0] * (max(t * FS + len(s) for t, s in parts) + 6 * FS)
+    for t, s in parts:
+        for i, v in enumerate(s): x[t * FS + i] += 0.2 * v
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(FS)
+        w.writeframes(b"".join(struct.pack("<h", int((v + 0.02 * random.gauss(0, 1)) * 32000)) for v in x))
+
+
+random.seed(3)
+# from the fifth second two windows of the recogniser end inside a CW callsign
+save(sys.argv[1], (3, olivia("XCQ DE OH1TST OH1TST PSE K  OH1TST DE IK0TST K  ", 1500)), (5, cw("CQ CQ DE IK0TST IK0TST PSE K  THE QUICK BROWN  IK0TST DE OH1TST OH1TST K ", 700, 25)))
+# a hole before DE takes nothing from the callsign after it; between DE and the callsign others may have been named: OH3TST must not be listed
+save(sys.argv[2], (3, gap("CQ CQ CQ OM DE OH2TST PSE K K DE CQ OH3TST PSE K", 1500, 3, 11)))

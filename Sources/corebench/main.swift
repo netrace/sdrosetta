@@ -65,7 +65,8 @@ func faults() -> [String] {
     // Olivia and the like have their own reader: every station that says "DE" counts, and the list has the ADIF name of the mode. SITOR-B enters as the others do
     func own(_ mode: String) -> Bool { TextBook.streamed(mode) && !mode.hasPrefix("SITOR") }
     func listed(_ mode: String) -> String { own(mode) ? Streamed.adif(mode) : mode.hasPrefix("RTTY") ? "RTTY" : mode }
-    func words(_ t: TextEntry) -> [String] { t.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" }.map(String.init) }
+    // a hole in the reading of a mode with its own reader counts as a sign: a callsign that touches one, or that has one between itself and "DE", is not to be listed
+    func words(_ t: TextEntry) -> [String] { t.text.uppercased().split { !$0.isLetter && !$0.isNumber && $0 != "/" && !(own(t.mode) && "·…".contains($0)) }.map(String.init) }
     func place(_ s: Station) -> String { "\(s.submode ?? s.mode) \(num(s.kHz ?? 0, 1)) kHz" }
     let texts = m.texts.list.filter { $0.qso.from != nil }; var bad: [String] = []
     for t in texts {
@@ -79,6 +80,14 @@ func faults() -> [String] {
         let w = words(t), others = Set(w.indices.dropFirst().filter { w[$0 - 1] == "DE" && SpokenCalls.amateur(w[$0]) != nil }.map { w[$0] })
         let missing = others.filter { c in !m.book.list.contains { $0.call == c && ($0.submode ?? $0.mode) == k } }.count
         if missing > 0 { bad.append("\(t.mode) \(num(t.hz)) Hz: \(missing) stations of the text are not in the list") }
+    }
+    // the signals are known: the list must have these callsigns and no other, whatever the texts say
+    if let i = a.firstIndex(of: "--expect"), i + 1 < a.count {
+        let want = Set(a[i + 1].split(separator: ",").map(String.init)), got = Set(m.book.list.map(\.call))
+        for c in want.subtracting(got).sorted() { bad.append("\(c) was sent and is not in the list") }
+        for c in got.subtracting(want).sorted() { bad.append("\(c) is in the list and must not be") }
+        // no text of a mode means that nothing was tried
+        if let i = a.firstIndex(of: "--read"), i + 1 < a.count { for k in a[i + 1].split(separator: ",") where !m.texts.list.contains(where: { $0.mode.hasPrefix(k) && $0.text.contains("DE OH") }) { bad.append("\(k): no text to try") } }
     }
     if texts.isEmpty { bad.append("no text with From: nothing was tried") }
     for s in m.book.list where ["CW", "RTTY", "PSK"].contains(where: { s.mode.hasPrefix($0) }) || m.texts.list.contains(where: { TextBook.streamed($0.mode) && [$0.mode, listed($0.mode)].contains(s.mode) }) {

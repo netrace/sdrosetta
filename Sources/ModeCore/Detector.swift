@@ -9,19 +9,22 @@ public struct Signal: Identifiable, Sendable {
     public var hit: Hit
     public var first: Double, last: Double      // seconds of audio
     public var seen = 1                         // consecutive analyses in which it appeared
-    public var log = ""                         // text of all the windows, joined
+    public private(set) var log = ""            // text of all the windows, joined: it changes only through the three functions below
     public var hell: HellImage?                 // drawn text, Feld Hell only
-    public var qso = Qso()                      // data read from the text
+    public private(set) var qso = Qso()         // data read from the text
+    private var plain = false                   // text in which nobody is looked for
     var rivals: [String: Int] = [:]             // discarded modes seen here, with how many times
     public var others: [Double] = []            // other stations of the same mode (FT8, …)
     public var count: Int { max(1, others.count) }
     public private(set) var whole = ""          // `log` without the last word, as long as that may still be arriving
     private var grown = 0.0                     // when the text last changed
+    /// Text that is not amateur traffic: it is shown as it is and never goes through `Qso`, not even later, or its callsigns would end up in the list.
+    mutating func show(_ t: String) { log = t; plain = true; qso = Qso(); whole = "" }
     mutating func replace(_ t: String) { if t != log { log = t; grown = last }; parse() }
     mutating func read(_ t: String) { if !t.isEmpty { let n = Qso.stitch(log, t); if n != log { log = n; grown = last } }; parse() }
     /// Who transmits is taken from whole words only. The last word is whole when something follows it, or when the signal goes on without letters for longer than a window.
     private mutating func parse() {
-        guard !log.isEmpty else { return }
+        guard !log.isEmpty, !plain else { return }
         let w = last - grown > ModeDetector.window ? log : Streamed.closed(log)
         qso = Qso.parse(String(log.suffix(260))); if w != log { qso.from = Qso.parse(String(w.suffix(260))).from }
         whole = w
@@ -381,7 +384,7 @@ public final class ModeDetector {
             }
         }
         for i in signals.indices where StanagReader.modes.contains(signals[i].hit.mode) {
-            if let r = stanag, r.id == signals[i].id { signals[i].hit.detail = r.detail; if !r.text.isEmpty { signals[i].log = r.text } }
+            if let r = stanag, r.id == signals[i].id { signals[i].hit.detail = r.detail; if !r.text.isEmpty { signals[i].show(r.text) } }
             else if (stanagTries[signals[i].id]?.n ?? 0) >= 2 { signals[i].hit.detail = "trama riconosciuta, ma il sincronismo non si riconosce" }
         }
     }
