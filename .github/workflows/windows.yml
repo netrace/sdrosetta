@@ -107,6 +107,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: dotnet publish windows/SDRosetta -c Release -o out -clp:ErrorsOnly
+      # Microsoft's terms for the Windows App SDK travel with its files
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory out\Licences -Force | Out-Null; $l = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk.winui\*" -Recurse -Filter license.txt | Select-Object -First 1; if (-not $l) { exit 1 }; Copy-Item $l.FullName "out\Licences\Windows App SDK (Microsoft).txt"
       - uses: actions/upload-artifact@v4
         with: { name: window, path: out, retention-days: 7 }
   together:
@@ -127,7 +131,7 @@ jobs:
             $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\all\bench\scene.wav",'--photos',$f,'--when','35','--language',$x[0],'--look',$x[1] -PassThru
             if (-not $p.WaitForExit(120000)) { "still open"; $p.Kill() }; "exit $($p.ExitCode)"; Get-ChildItem $f | Select-Object Name, Length | Out-Host; Get-Content "$f\error.txt" -ErrorAction SilentlyContinue
           }
-          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 20 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
+          if ((Get-ChildItem photos -Recurse -Filter *.png).Count -lt 28 -or (Get-ChildItem photos -Recurse -Filter error.txt)) { exit 1 }
       # a voice made by Windows itself, read by the real Whisper: model downloaded once and kept
       - uses: actions/cache@v4
         with: { path: models, key: whisper-small-q5_1 }
@@ -139,7 +143,7 @@ jobs:
           New-Item -ItemType Directory photos\voice, models -Force | Out-Null
           $p = Start-Process app\SDRosetta.exe -ArgumentList '--trial','--file',"$PWD\voice.wav",'--model',"$PWD\models\small.bin",'--photos',"$PWD\photos\voice",'--when','170','--language','en' -PassThru; if (-not $p.WaitForExit(300000)) { $p.Kill(); "still open" }
           Copy-Item voice.wav photos\voice; Get-Content photos\voice\speech.txt, photos\voice\voice.txt, photos\voice\error.txt, $env:TEMP\SDRosetta-speech.txt -ErrorAction SilentlyContinue
-          if (-not (Select-String -Quiet -Path photos\voice\voice.txt -Pattern 'weather')) { exit 1 }
+          if (-not (Select-String -Quiet -Path photos\voice\voice.txt -Pattern 'weather') -or -not (Select-String -Quiet -Path photos\voice\voice.txt -Pattern 'dipole')) { exit 1 }
       - name: Make the installer, install and open what it installed
         shell: pwsh
         run: |

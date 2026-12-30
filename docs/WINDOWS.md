@@ -1,8 +1,8 @@
 # SDRosetta for Windows
 
-> **Trial version: [SDRosetta 0.1 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.1).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
+> **Trial version: [SDRosetta 0.2 for Windows](https://github.com/netrace/sdrosetta/releases/tag/windows-0.2).** It is built and tried on GitHub's servers. It has never run on a real Windows computer with a real sound card, stick or radio: reports are welcome, good or bad.
 
-The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program.
+The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 
 ## What you need
 
@@ -11,7 +11,7 @@ The recognition and decoding are the same as on the Mac: the same code, built fo
 
 ## Installing
 
-Download `SDRosetta-0.1-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
+Download `SDRosetta-0.2-Windows.exe` from the page above and open it. The installer is for your user only and needs no administrator. It is not signed: Windows may warn about an unknown publisher the first time, and you have to choose to run it anyway.
 
 ## First steps
 
@@ -53,7 +53,7 @@ Not tried yet: a real sound card, a real stick, a real radio on CAT.
 
 ## Building
 
-The window is written in C# (WPF), the engine in Swift; they talk through a pipe. You need the [Swift toolchain](https://www.swift.org/install/windows/), the [.NET 9 SDK](https://dotnet.microsoft.com), Git Bash with MinGW's gcc for the libraries and [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer.
+The window is written in C# with WinUI 3, Windows' own interface library, the engine in Swift; they talk through a pipe. You need the [Swift toolchain](https://www.swift.org/install/windows/), the [.NET 9 SDK](https://dotnet.microsoft.com), Git Bash with MinGW's gcc for the libraries and [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer.
 
 ```bash
 swift build -c release --product engine -Xswiftc -enable-testing

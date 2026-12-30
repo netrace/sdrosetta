@@ -65,7 +65,7 @@ static class Ui
         b.Content = glyph == null ? t : Row(6, Icon(glyph, 12), t); b.Click += (_, _) => f(); Hub.Say(key, s => AutomationProperties.SetName(b, s)); return b;
     }
     public static CheckBox Check(string key, Action<bool> f) { var c = new CheckBox { MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }; Hub.Say(key, s => c.Content = s); c.Click += (_, _) => f(c.IsChecked == true); return c; }
-    public static ToggleSwitch Switch(Action<bool> f) { var t = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }; t.Toggled += (_, _) => { if (!Hub.Filling) f(t.IsOn); }; return t; }
+    public static ToggleSwitch Switch(Action<bool> f) { var t = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, Margin = new(0, 0, -12, 0), VerticalAlignment = VerticalAlignment.Center }; t.Toggled += (_, _) => { if (!Hub.Filling) f(t.IsOn); }; return t; }
     public static ComboBox Combo(Action<string> f, double width = double.NaN) { var c = new ComboBox { Width = width, VerticalAlignment = VerticalAlignment.Center }; c.SelectionChanged += (_, _) => { if (!Hub.Filling && c.SelectedItem is Choice x) f(x.Id); }; return c; }
     /// Rewrites the list only if it has changed: an open one would close.
     public static void Pick(this ComboBox c, IEnumerable<Choice> l, string id)

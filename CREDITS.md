@@ -53,7 +53,7 @@ Internet receivers: the messages of OpenWebRX were learned from the source code 
 
 ## Windows version
 
-Besides the parts marked above, it carries the runtime libraries of [Swift](https://github.com/swiftlang/swift) (Apache 2.0 with Runtime Library Exception), of [.NET](https://github.com/dotnet/runtime) and [WPF](https://github.com/dotnet/wpf) (MIT) and of Microsoft Visual C++ (redistributable under Microsoft's terms). The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell and Martijn Laan. The licences are in the `Licences` folder beside the program.
+Besides the parts marked above, it carries the runtime libraries of [Swift](https://github.com/swiftlang/swift) (Apache 2.0 with Runtime Library Exception), of [.NET](https://github.com/dotnet/runtime) (MIT), of Microsoft Visual C++ and of the [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) with WinUI 3. The last two are redistributable under Microsoft's own terms, which are not a free software licence. WinUI is used only by the window, `SDRosetta.exe`, written entirely by IU2VTP; every part taken from others under the GPL is in separate programs and libraries that do not use it. The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell and Martijn Laan. The licences are in the `Licences` folder beside the program.
 
 ## codec2
 

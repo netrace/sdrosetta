@@ -13,13 +13,13 @@ sealed class SettingsPanel
     public readonly Grid View; readonly SelectorBar tabs = new(); readonly List<ScrollViewer> pages = []; readonly Func<string, Task<string?>> pick; readonly Action receiver; readonly Speech speech;
     public SettingsPanel(Speech s, Func<string, Task<string?>> open, Action chooseReceiver)
     {
-        speech = s; pick = open; receiver = chooseReceiver; var room = new Grid(); foreach (var (n, p) in Names.Zip(new[] { General(), Station(), Rig(), Listen(), Clips(), Spots() })) { var i = new SelectorBarItem(); Say(n, x => i.Text = x); tabs.Items.Add(i); var v = new ScrollViewer { Content = p, Visibility = Visibility.Collapsed }; pages.Add(v); room.Children.Add(v); }
+        speech = s; pick = open; receiver = chooseReceiver; var room = new Grid(); foreach (var (n, p) in Names.Zip(new[] { General(), Station(), Rig(), Listen(), Clips(), Spots() })) { var i = new SelectorBarItem(); Say(n, x => i.Text = x); tabs.Items.Add(i); var v = new ScrollViewer { Content = p, Visibility = Visibility.Collapsed }; v.SizeChanged += (_, e) => p.Width = Math.Min(720, e.NewSize.Width); pages.Add(v); room.Children.Add(v); }
         tabs.SelectionChanged += (_, _) => { var k = tabs.Items.IndexOf(tabs.SelectedItem); for (var i = 0; i < pages.Count; i++) pages[i].Seen(i == k); if (k == 2) Do("catLook"); }; tabs.HorizontalAlignment = HorizontalAlignment.Center; View = Ui.Cells("a a *", "*", (0, 0, tabs), (1, 0, Ui.Line()), (2, 0, room)); Turn("tabGeneral");
     }
     public void Turn(string n) => tabs.SelectedItem = tabs.Items[Math.Max(0, Array.IndexOf(Names, n))];
 
     // MARK: pieces
-    static StackPanel Page(params UIElement[] l) => Ui.Column(8, l).With(p => { p.Padding = new(24, 16, 24, 24); p.MaxWidth = 720; });
+    static StackPanel Page(params UIElement[] l) => Ui.Column(8, l).With(p => { p.Padding = new(24, 16, 24, 24); });
     /// Lines on one card, each with its name on the left.
     static Border Card(params FrameworkElement[] l) { var c = new StackPanel(); foreach (var e in l) { if (c.Children.Count > 0) c.Children.Add(Ui.Line()); e.Margin = new(16, 9, 16, 9); c.Children.Add(e); } return new Border { Style = Ui.Look("Card"), Child = c }; }
     static Grid Line(string key, FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Right; return Ui.Cells("a", "* a", (0, 0, Ui.Label(key).With(t => { t.TextWrapping = TextWrapping.Wrap; t.Margin = new(0, 0, 12, 0); })), (0, 1, e)).With(g => g.MinHeight = 32); }
@@ -40,7 +40,7 @@ sealed class SettingsPanel
         TextBlock callIcon = Ui.Text("", 13), callNote = Ui.Text("", 13), gridIcon = Ui.Text("", 13), gridNote = Ui.Text("", 13); static void tell(TextBlock i, TextBlock t, string check, string s) { Ui.Sure(i, check == "good" ? 2 : 0); if (check == "bad") i.Text = "\uE7BA"; i.Seen(check is "good" or "bad"); t.Text = s; i.Style = t.Style = Ui.Look(check == "good" ? "Good" : check == "bad" ? "Warn" : "Soft"); }
         On("setup", d => { call.Put(S(d["call"])); grid.Put(S(d["grid"])); rig.Put(S(d["rig"])); antenna.Put(S(d["antenna"])); tell(callIcon, callNote, S(d["callCheck"]), S(d["callNote"])); tell(gridIcon, gridNote, S(d["gridCheck"]), S(d["gridNote"])); });
         foreach (var (f, k) in new[] { (call, "call"), (grid, "grid") }) f.TextChanged += (_, _) => { if (f.FocusState != FocusState.Unfocused) Do(k, f.Text); };       // checked while typing
-        static StackPanel both(TextBox f, TextBlock i, TextBlock t) => Ui.Column(4, f, Ui.Row(4, i, t).With(r => r.HorizontalAlignment = HorizontalAlignment.Right));
+        static StackPanel both(TextBox f, TextBlock i, TextBlock t) => Ui.Column(4, f.With(x => x.HorizontalAlignment = HorizontalAlignment.Right), Ui.Row(4, i, t).With(r => r.HorizontalAlignment = HorizontalAlignment.Right));
         return Page(Card(Line("callsign", both(call, callIcon, callNote)), Line("locator", both(grid, gridIcon, gridNote))), Ui.Note("stationNote"), Card(Line("rig", rig), Line("antenna", antenna)));
     }
     StackPanel Rig()
@@ -61,7 +61,7 @@ sealed class SettingsPanel
     StackPanel Listen()
     {
         var input = Ui.Combo(s => Do("input", s), 300); var channel = Ui.Combo(s => Do("channel", s), 300); ToggleSwitch play = Ui.Switch(v => Do("play", v)), monitor = Ui.Switch(v => Do("monitor", v)), digital = Ui.Switch(v => Do("digital", v)); var volume = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.01, Width = 200, IsThumbToolTipEnabled = false }; volume.ValueChanged += (_, e) => Do("volume", e.NewValue); var name = Ui.Text("", 14, "Soft"); name.MaxWidth = 260; var words = Ui.Combo(s => Do("speechUse", s), 220); var help = Ui.Text("", 12, "Soft"); help.TextWrapping = TextWrapping.Wrap; var spoken = Card(Line("speechLanguage", words));
-        On("state", d => { input.Pick(L(d["inputs"]).Select(x => new Choice(S(x["id"]), S(x["name"]))), S(d["input"])); channel.IsEnabled = !B(d["network"]); Put(play, B(d["play"])); Put(monitor, B(d["monitor"])); Put(digital, B(d["digital"])); volume.Value = D(d["volume"]) ?? 0.5; channel.Pick(new[] { "Mix", "Left", "Right" }.Zip(Channels).Select(x => new Choice(x.Second, T("channel" + x.First))), S(d["channel"])); });
+        On("state", d => { var cards = L(d["inputs"]).Select(x => new Choice(S(x["id"]), S(x["name"]))).ToList(); if (cards.All(c => c.Id != S(d["input"]))) cards.Insert(0, new(S(d["input"]), T("choose"))); input.Pick(cards, S(d["input"])); channel.IsEnabled = !B(d["network"]); Put(play, B(d["play"])); Put(monitor, B(d["monitor"])); Put(digital, B(d["digital"])); volume.Value = D(d["volume"]) ?? 0.5; channel.Pick(new[] { "Mix", "Left", "Right" }.Zip(Channels).Select(x => new Choice(x.Second, T("channel" + x.First))), S(d["channel"])); });
         On("tuning", d => { var n = d["network"]!; name.Text = S(n["url"]) == "" ? T("noneChosen") : $"{S(n["name"])} · {S(n["text"])} kHz {S(n["mode"])}"; });
         On("voice", d => { spoken.Seen(speech.Ready); help.Text = T(speech.Ready ? "speechHelp" : "speechGetNote"); words.Pick(L(d["languages"]).Select(x => new Choice(S(x["id"]), S(x["name"]))).Prepend(new Choice("auto", T("speechAuto"))).Append(new Choice("off", T("speechNone"))), S(d["speech"])); });
         Say("monitorHelp", s => { Ui.Tip(play, s); Ui.Tip(monitor, s); }); Say("digitalVoiceHelp", s => Ui.Tip(digital, s));
