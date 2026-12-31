@@ -1,6 +1,6 @@
 # COE 003: the same ticket got a second "no" on the callsign list
 
-Date: 2026-12-30 · Status: open · Part of the team: `core` · Tickets: #4, #5, #6
+Date: 2026-12-30 · Status: open · Part of the team: `core` · Tickets: #4, #5, #6, #10
 
 **What happened.** Ticket #4 was to keep cut callsigns out of the list without losing whole ones. The first version lost some whole ones; the repair let some cut ones back in, and left out a case that the first review had named.
 
@@ -27,6 +27,6 @@ Date: 2026-12-30 · Status: open · Part of the team: `core` · Tickets: #4, #5,
 |---|---|---|
 | A bench that damages a known sentence at every position (character, block, idle, pause, lost packets) and asks both conditions each time, run by `scripts/log.sh` | #5 | as a prototype, not in the repository: on e111c50 it finds both faults, 8 cut callsigns in 18 PACTOR trials and the callsign lost after "DE" |
 | `board.py ask` refuses while the developer states a "known limit" and nobody in the role `pm` has answered since | with this file | yes: tried on #4 as it was, refused |
-| The same bench must also lose the signal at every instant of the text, not only after idle, in every mode | #5, not done | yes: the review's sweep finds it on 773b903 |
+| The same bench must also lose the signal at every instant of the text, not only after idle, in every mode | written on the branch of #5, not in `main`: comes with #10 | yes: it fails on 773b903 |
 
 **Lesson.** A condition that says "every" is checked over every case, not on the examples of whoever repaired it; a limit that breaks a condition is a question for `pm` before the review, not a line on the ticket.
