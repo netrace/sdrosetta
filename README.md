@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="SDRosetta icon">
+
 # SDRosetta
 
 **The Rosetta Stone of radio signals.**

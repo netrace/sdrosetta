@@ -47,6 +47,10 @@ Known frequencies: broadcast, coast station and other schedules by [EiBi](http:/
 
 Internet receivers: the messages of OpenWebRX were learned from the source code of [OpenWebRX](https://github.com/jketterl/openwebrx) (Jakob Ketterl and contributors, AGPL 3) and [OpenWebRX+](https://github.com/luarvique/openwebrx) (Marat Fayzullin); none of it is included. The list of OpenWebRX and WebSDR receivers comes from [Receiverbook](https://www.receiverbook.de). [WebSDR](http://websdr.org) is by Pieter-Tjerk de Boer, PA3FWM: SDRosetta contains none of its code and shows the original page of each receiver.
 
+## Icon
+
+`icon.png` was generated with ChatGPT (OpenAI) for this project and chosen by IU2VTP; `icon.swift` cuts it to the sizes of the two programs.
+
 ## RTL-SDR driver, libusb and rtl_433
 
 `Contents/Frameworks/librtlsdr.dylib` contains the RTL-SDR driver and libusb, `Contents/Helpers/rtl_433` is a program of its own that SDRosetta starts when needed. Both are built from the unmodified sources in `Libraries/` by `Libraries/radio.sh`, so you can replace them. On Windows they are `rtlsdr.dll` and `rtl_433.exe`, beside the program, built by `Libraries/windows.sh`. rtl_433 also contains mongoose (Cesanta, GPL 2) and jsmn (Serge Zaitsev, MIT). The licences are in the app's `Contents/Resources` folder.
