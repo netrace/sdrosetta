@@ -51,12 +51,22 @@ def line(t): return f"#{t['number']} [{column(t)}] {t['title']}  ({', '.join(x f
 def place(n): return os.path.join(CODE, ".claude", "worktrees", f"ticket-{n}")
 def branch(n): return f"ticket/{n}"
 
+# the state that GitHub itself shows on top of a ticket; closing one gives Done by itself (#19, asked for by IU2VTP)
+SHOWN = {"idea": "Backlog", "new": "Backlog", "parked": "Backlog", "owner": "Backlog", "ready": "Todo", "doing": "In progress", "review": "In review", "testing": "In review"}
+def show_state(n, to):
+    """Only for who looks: the labels stay the truth, and a refusal here stops nothing."""
+    q = lambda text, **v: gh("api", "graphql", "-f", "query=" + text, *[x for k, y in v.items() for x in ("-f", f"{k}={y}")], ok=False)
+    try:
+        d = json.loads(q(f'query{{repository(owner:"{R.split("/")[0]}",name:"{R.split("/")[1]}"){{issue(number:{number(n)}){{id status{{name}}}} planningStatuses(first:30){{nodes{{id name}}}}}}}}'))["data"]["repository"]
+        want = next(x["id"] for x in d["planningStatuses"]["nodes"] if x["name"] == SHOWN[to])
+        if (d["issue"]["status"] or {}).get("name") != SHOWN[to]: json.loads(q("mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}", i=d["issue"]["id"], s=want))["data"]["setIssueStatus"]["clientMutationId"]
+    except (ValueError, KeyError, TypeError, StopIteration): print(f"the state shown by GitHub on #{n} was not changed", file=sys.stderr)
 def move(n, to):
     pick(to, COLUMNS, "column"); t = ticket(n)
     if to == "done": gh("issue", "close", n, "-R", R); return
     if t["state"] == "CLOSED": gh("issue", "reopen", n, "-R", R)
     old = [c for c in COLUMNS if c in tags(t) and c != to]
-    gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else []))
+    gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else [])); show_state(n, to)
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
