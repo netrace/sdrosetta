@@ -10,13 +10,14 @@ func holesBench() {
     let modes = ["MFSK16", "MFSK32", "THOR 16", "DominoEX 16", "MT63-1000S", "MT63-1000L", "PSK125R", "PSK250R", "Olivia 8/250", "Olivia 16/500", "Contestia 8/500"].filter(want)
     if args.contains("--weak") { weakList(modes, talk); return }
     if !args.contains("--idle") { wrong += lossHoles(modes, talk) }; let loss = args.contains("--loss")
-    if !loss, want("text") { wrong += textHoles(talk) }
+    if !loss, want("text") { wrong += textHoles(talk); wrong += writerHoles(talk) }
     if !loss, want("PACTOR-1") { wrong += pactorHoles(talk) }
     if !loss, want("PACTOR-3") { wrong += pactor3Holes(talk) }
     if !loss, !modes.isEmpty { wrong += idleHoles(modes, talk) }
     print(wrong == 0 ? "holes: all as they must be" : "holes: \(wrong) WRONG"); if wrong > 0 { exit(1) }
 }
-private let C = "OH1TST", other = opt("--base").flatMap(Int.init) ?? 0
+private let C = "OH1TST", near = "IK0TST", short = "TT0T"        // the others: one as long, one so short that it is easily lost whole
+private let other = opt("--base").flatMap(Int.init) ?? 0
 private func names(_ t: String, _ ended: Bool = false, _ twice: Bool = false) -> Set<String> { Set(Streamed.heard(t, ended: ended, twice: twice).map(\.call)) }
 
 // MARK: the text alone
@@ -55,6 +56,39 @@ private func textHoles(_ talk: Bool) -> Int {
     // the end was heard: the last word is whole; not if a hole touches it
     for (t, yes) in [("CQ DE \(C)", true), ("CQ DE \(C) … ", true), ("CQ DE \(C)·", true), ("CQ DE ·\(C)", false), ("CQ DE … \(C)", false)] { n += 1; if names(t, true) != (yes ? [C] : []) { say("“\(t)” at the end: must \(yes ? "" : "not ")be listed") } }
     print("text: \(n) cases, \(listed) to be listed, \(bad) wrong"); return bad
+}
+
+/// What the readers' own writers put in the text for one, two and many unread letters, in one piece and cut in two at every bit: one letter is "·", more are at least "··" and never a single one.
+/// The unread bits arrive as sent, or as the error correction makes them up: all zeros, all ones, at random. Those may join two letters into one code, and the one after the hole: from three on they must still be seen.
+private func writerHoles(_ talk: Bool) -> Int {
+    var bad = 0, n = 0
+    func bits(_ t: some StringProtocol) -> [UInt8] { t.utf8.flatMap { String(Varicode.mfsk[Int($0)], radix: 2).utf8.map { $0 - 48 } } }
+    /// Marks between the two halves of a text.
+    func judge(_ who: String, _ got: String, _ head: String, _ rest: String, _ gone: Int, _ sent: Bool, _ calls: Set<String>) {
+        n += 1; let a = head.trimmingCharacters(in: .whitespaces); var why: String?
+        if !names(got).isSubset(of: calls) { why = "lists \(names(got).sorted())" }
+        else if !got.hasPrefix(a) || !got.hasSuffix(sent ? rest : String(rest.dropFirst())) { why = "letters lost beside the hole" }
+        else { let k = got.filter { $0 == "·" }.count, far = got.contains("…"); if sent ? gone == 1 ? k != 1 || far : k < 2 && !far : gone > 2 && k < 2 && !far { why = "\(k) marks for \(gone) letters" } }
+        if let why { bad += 1; if talk || bad < 13 { print("  \(who): \(why) in “\(got)”") } }
+    }
+    for O in [near, short] {
+        let c = Array("TU DE \(O) K \(C) DE \(O) K "), at = 6
+        for from in at - 1...at + O.count + 2 { for gone in 1...(O.count + 3) where from + gone <= at + O.count + 3 {
+            let head = String(c[..<from]), lost = String(c[from..<from + gone]), rest = String(c[(from + gone)...])
+            // the first bit of the hole is still sure: it closes the letter before
+            let x = bits(head), y = bits(lost), z = bits(rest); var r = RNG(s: UInt64(from * 100 + gone))
+            for (kind, made) in [("as sent", y), ("zeros", y.indices.map { $0 == 0 ? 1 : 0 }), ("ones", y.map { _ in 1 }), ("random", y.indices.map { $0 > 0 && r.u() < 0.5 ? 0 : 1 })] {
+                let all = x + made + z, blank = all.indices.map { $0 > x.count && $0 < x.count + y.count }, who = "\(gone) unread, \(kind)"
+                for cut in x.count - 1...x.count + y.count + 1 {
+                    var m = MfskText(); _ = m.push(bits("\0")); let t = m.push(Array(all[..<cut]), blank: Array(blank[..<cut])).text + m.push(Array(all[cut...]) + [1], blank: Array(blank[cut...]) + [false]).text
+                    judge("MfskText, \(who), cut at \(cut - x.count)", t, head, rest, gone, kind == "as sent", [O])
+                }
+            }
+            var w = Wording(.mfsk); for ch in head.utf8 { w.add(Int(ch), bonus: 1.5) }; for _ in 0..<gone { w.add(-1) }; for ch in rest.utf8 { w.add(Int(ch), bonus: 1.5) }
+            judge("Wording, \(gone) unread", w.text, head, rest, gone, true, [O])
+        } }
+    }
+    print("writers: \(n) cases, \(bad) wrong"); return bad
 }
 
 // MARK: signals
@@ -208,14 +242,15 @@ private func weakList(_ modes: [String], _ talk: Bool) {
 }
 
 /// The signal lost while a callsign is being sent, with no idle before: every mode, from before "DE" to after the last callsign, for 0.3 to 7 s. Only who says "DE" may be listed, and whole.
-/// A: one station. B: another one answers it, and is then called: `C` is sent whole, but never after "DE". B1: the same with each callsign sent once.
+/// A: one station. B: another one answers it, and is then called: `C` is sent whole, but never after "DE". B1: the same with each callsign sent once. S, S1: as B and B1, with a short callsign.
 /// Each instant is tried with two of the seven lengths, others with another `--base`; `--fine`: with all of them. `--burst 1`: in place of the signal, a crash of static as loud.
 private func lossHoles(_ modes: [String], _ talk: Bool) -> Int {
-    let O = "OH2XYZ", lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
+    let lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
     for m in modes {
         // what a program sends before and after the text (interleaver run out, idle) is counted in the length: start as much earlier
         let (heard, width) = shape(m), after = " THE QUICK BROWN FOX JUMPS "; var all = 0, right = 0, wrong = 0
-        for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C), ("B", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) \(O) K \(C) \(C) DE \(O)", O), ("B1", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) K \(C) DE \(O)", O)] {
+        for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C)] + [("B", near), ("S", short)].flatMap { k, O in
+            [(k, "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) \(O) K \(C) \(C) DE \(O)", O), (k + "1", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) K \(C) DE \(O)", O)] } {
             let full = wave(m, head + mid + after), from = max(0, wave(m, head).count - wave(m, "").count - 16000), to = wave(m, head + mid).count, step = max(800, (to - from) / 40), first = from + step * (other % 5) / 5
             var jobs: [(Int, Double)] = []
             for (i, at) in stride(from: first, to: to, by: step).enumerated() { for d in fine ? Array(lengths.indices) : [(i + other) % 7, (i + other + 3) % 7] { jobs.append((at, lengths[d])) } }
