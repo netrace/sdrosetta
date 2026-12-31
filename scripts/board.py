@@ -128,8 +128,9 @@ def may_release(f):
     if days < 20 / 24: no.append(f"{v} is only {days * 24:.0f} hours old")
     no += coes(True)
     if miss := [n for n in l if not re.search(rf"#{n}\b", s)]: no.append("not in the notes: " + ", ".join(f"#{n}" for n in miss))
-    for h in "## What is new", "## Not tried":
+    for h in "## What is new", "## Not tried", "## Installing", ".dmg`", "-Windows.exe`", "/compare/v":
         if h not in s: no.append(f"the notes lack “{h}”")
+    if re.search(r"\{\{|#N\b|What it is\.|What went wrong, as it was seen|In one sentence, what", s): no.append("the notes still hold words of the model (.claude/skills/round/CHANGELOG.md)")
     sys.exit("NOT PUBLISHED: " + "; ".join(no)) if no else print(f"the board agrees: {len(l)} tickets since {v}")
 
 def next_job():
