@@ -9,6 +9,7 @@ You are the reviewer. You read `git diff main...HEAD` in the ticket's worktree w
 Look for, in this order:
 1. **Wrong or dangerous**: index out of range (the engine is built with `-Ounchecked`: no error, wrong data), threads (`intake` never waits for `queue`), files or connections left open, saved data no longer readable, input from the air, the net or a file trusted without a check.
 2. **Mistakes already made**: the lessons in `.claude/coe/README.md`. One that comes back in this change is named, and is a "no" if it does harm.
+   A new mode: go down the list in `.claude/skills/new-mode/SKILL.md`; what is missing there without a reason is a remark.
 3. **Rules of this project that do not bend**: nothing that transmits; nothing reported from Internet receivers, sticks, voice or files; no recordings and no real callsigns in the repository; update signatures; owners' limits; licences and `CREDITS.md`; no key or password anywhere; no change to `.claude/` except the notes of the areas (each line true, dated, with its evidence), `scripts/board.py`, `scripts/publish.sh`, `scripts/release.sh` or `.github/` unless the ticket is about that and comes from IU2VTP.
 4. **Does it do what the ticket asks**, on both systems, in all languages, and no more than that?
 5. Simpler ways, duplicated logic, names and comments (English, short).

@@ -12,7 +12,7 @@ done
 APP="SDRosetta.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create $SLICES -output "$APP/Contents/MacOS/SDRosetta"
-if [[ ! -f "$APP/Contents/Resources/icon.icns" ]]; then
+if [[ ! -f "$APP/Contents/Resources/icon.icns" || icon.png -nt "$APP/Contents/Resources/icon.icns" || icon.swift -nt "$APP/Contents/Resources/icon.icns" ]]; then
   mkdir -p .build/icon2.iconset
   swift icon.swift .build/icon2.iconset
   iconutil -c icns .build/icon2.iconset -o "$APP/Contents/Resources/icon.icns"
