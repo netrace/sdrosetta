@@ -79,6 +79,14 @@ def ahead(n):
     """What `main` has got since the branch began that may change the result of a trial."""
     return [f for f in git("diff", "--name-only", "--no-renames", git("merge-base", "main", branch(n)), "main").splitlines() if not re.match(QUIET, f)]
 
+def lines(c): return run("git", "patch-id", "--verbatim", input=git("diff", "--binary", "--full-index", "--no-ext-diff", "main..." + c) + "\n").split(" ")[0]
+def holds(k, last, tip):
+    """Is there a "yes" that counts for `tip`? For the test only one on that very commit. For the review also one on an earlier commit of the branch, if the lines changed by the ticket
+    are the same and only `main` has come in since: the test then tries the two together (asked for by IU2VTP, 31/12/2026)."""
+    v, c = last.get(k, ("", ""))
+    if v != "yes" or c == tip: return v == "yes"
+    return k == "review" and git("merge-base", c, tip, ok=False) == c and lines(c) != "" and lines(c) == lines(tip)
+
 DEVELOPERS = ["dsp", "vhf", "core", "mac", "windows"]
 def noes(t): return sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in t["comments"])
 def unasked(t):
@@ -95,7 +103,7 @@ def step(n):
     if no := [k for k, v in last.items() if v == ("no", tip)]: return f"read the '{no[0]}: no' on the ticket and repair"
     if git("status", "--porcelain", "--untracked-files=no", cwd=place(n)): return "finish and commit what is in its worktree"
     if ahead(n): return "merge main into the branch and try it again"
-    todo = [k for k in needs(n) if last.get(k) != ("yes", tip)]
+    todo = [k for k in needs(n) if not holds(k, last, tip)]
     return f"`ask {n} {todo[0]}`" if todo else f"`merge {n}`"
 
 def coes(blocking=False):
@@ -153,7 +161,7 @@ def ask(n, k):
     if noes(ticket(n)) >= 2: sys.exit("this ticket already had two 'no': it is not asked again, see developer.md, step 8")
     if unasked(ticket(n)): sys.exit("the ticket states a known limit: a new agent in the role `pm` must accept or refuse it on the ticket first")
     if k not in want: sys.exit(f"this change needs only: {', '.join(want)}")
-    if k == "test" and "review" in want and last.get("review") != ("yes", tip): sys.exit("the review comes first, with a yes on this very commit")
+    if k == "test" and "review" in want and not holds("review", last, tip): sys.exit("the review comes first, with a yes on this very commit or on the same lines")
     move(n, "review" if k == "review" else "testing")
     role = "reviewer" if k == "review" else "tester"
     return f"""Start a NEW agent, wait for it, and give it these words only. Do not add what you think of the change: it must judge by itself.
@@ -165,7 +173,7 @@ What the developer states on the ticket is to be checked, not believed. Change n
 def merge(n):
     b, tip = branch(n), git("rev-parse", branch(n)); t = ticket(n); last = verdicts(t)
     for k in needs(n):
-        if last.get(k) != ("yes", tip): sys.exit(f"no '{k}: yes' on {tip[:9]} (found: {last.get(k)}): not merged")
+        if not holds(k, last, tip): sys.exit(f"no '{k}: yes' on {tip[:9]} (found: {last.get(k)}): not merged")
     if git("branch", "--show-current") != "main" or git("status", "--porcelain", "--untracked-files=no"): sys.exit("the main folder is not on a clean main: not merged")
     if ahead(n): sys.exit("main has gone ahead: merge main into the branch, then ask for the verdicts again")
     git("merge-tree", "--write-tree", "main", b)      # stops here if the two do not fit together
