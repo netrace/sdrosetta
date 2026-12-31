@@ -73,8 +73,8 @@ def verdicts(t):
     for c in t["comments"]:
         if c["author"]["login"] == ME and (m := re.match(r"\*\*verdict (review|test)\*\*\n\n(yes|no) ([0-9a-f]{40})", c["body"])): out[m[1]] = (m[2], m[3])
     return out
-# pages, notes, roles and pictures: they change nothing of what the judges tried (asked for by IU2VTP, 31/12/2026)
-QUIET = r"(docs/|\.claude/)|.*\.(md|png|ico|jpg)$"
+# pages, notes, roles, pictures and this file, which only orders the work of the team: they change nothing of what the judges tried (asked for by IU2VTP, 31/12/2026)
+QUIET = r"(docs/|\.claude/)|.*\.(md|png|ico|jpg)$|scripts/board\.py$"
 def ahead(n):
     """What `main` has got since the branch began that may change the result of a trial."""
     return [f for f in git("diff", "--name-only", "--no-renames", git("merge-base", "main", branch(n)), "main").splitlines() if not re.match(QUIET, f)]
