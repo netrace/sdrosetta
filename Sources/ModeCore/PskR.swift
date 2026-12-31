@@ -121,7 +121,7 @@ final class PskRReader: LiveText {
         while q - (len + 1) * T - T >= base, Double(miss * len) / R < 4 {
             q -= len * T; let b = block(q)
             if b.q > 0.3 { q += b.shift; miss = 0 } else { miss += 1 }
-            back.append(b.q > 0.22 ? b.soft : [Float](repeating: 0, count: len))
+            back.append(known(b))
         }
         beat = [Float](repeating: 0, count: 5); f = s.f
         // parity is counted from the point where it was found
@@ -143,9 +143,11 @@ final class PskRReader: LiveText {
         var move = 0; if top != 2, beat[top] > 1.01 * beat[2] { move = top > 2 ? 1 : -1; beat = [Float](repeating: 0, count: 5) }
         return (u.map { ($0 * r).re * g }, q, move * step)
     }
+    /// What a block tells: nothing on noise; almost nothing where noise alone gets now and then, so that `ConvStream` does not take it for a signal.
+    private func known(_ b: (soft: [Float], q: Float, shift: Int)) -> [Float] { b.q > 0.3 ? b.soft : b.soft.map { b.q > 0.22 ? 0.04 * $0 : 0 } }
     private func advance() {
         while at + (len + 2) * T < base + buf.count {
-            let b = block(at); soft += b.q > 0.22 ? b.soft : [Float](repeating: 0, count: len)
+            let b = block(at); soft += known(b)
             weak = b.q > 0.25 ? 0 : weak + 1; at += len * T + (b.q > 0.3 ? b.shift : 0)
         }
         let k = at - 2 * T - base; if k > 80_000 { buf.removeFirst(k); base += k }
@@ -161,16 +163,17 @@ final class PskRReader: LiveText {
             take(conv.push(c))
         }
         if over, fed { take(conv.push([], end: true)) }
-        guard text.count != had || over, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text), to: nil, grid: nil)
-        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over
+        guard text.count != had || over || letters.closing.ended != ended, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        ended = letters.closing.ended
+        var r = Reading(id: id, mode: mode, start: Double(first) / FS, freq: f, snr: nil, text: text, from: Streamed.sender(text, ended: ended), to: nil, grid: nil)
+        r.checked = fits / Float(max(1, count)) > 0.93; r.done = over; r.ended = ended
         return r
     }
-    private func take(_ v: (bits: [UInt8], fit: Float)) {
+    private func take(_ v: (bits: [UInt8], fit: Float, blank: [Bool])) {
         guard !v.bits.isEmpty else { return }
         guard v.fit > 0.885 else { letters.reset(); if !text.isEmpty, !text.hasSuffix(" … ") { text += " … " }; return }
-        let all = tail + v.bits; tail = Array(all.suffix(20)); fits += v.fit; count += 1
-        if text.count < 80, let k = PskR.opening(all) { letters.reset(); text = letters.push(Array(all[k...])).text } else { text += letters.push(v.bits).text }
+        let all = tail + v.bits, blank = shade + v.blank; tail = Array(all.suffix(20)); shade = Array(blank.suffix(20)); fits += v.fit; count += 1
+        if text.count < 80, let k = PskR.opening(all) { letters.reset(); text = letters.push(Array(all[k...]), blank: Array(blank[k...])).text } else { text += letters.push(v.bits, blank: v.blank).text }
     }
-    private var tail: [UInt8] = [], fed = false
+    private var tail: [UInt8] = [], shade: [Bool] = [], fed = false, ended = false
 }

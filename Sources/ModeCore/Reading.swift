@@ -14,6 +14,8 @@ public struct Reading: Sendable, Equatable, Identifiable {
     public var detail = ""                 // category of the call, …
     public var checked = true              // the error check matched
     public var done = true                 // false: the message continues
+    public var ended = false               // over, and the station had finished its last word
+    public var twice = false               // a callsign counts only if it is there at least twice
     public var forced = false              // read in a band and with a mode chosen by the user
 }
 

@@ -52,6 +52,32 @@ enum Stanag {
         }
         return (bits, Float(ok) / Float(max(1, all)))
     }
+    /// How sure each bit of `viterbi` is: by how much the best path with that bit beats the best one with the opposite bit. About twenty times the strength of the received bits
+    /// when all is well, next to nothing where the signal was missing and the code made the bit up.
+    static func margins(_ s: [Float]) -> [Float] {
+        let n = s.count / 2, w = n * 64; guard n > 0 else { return [] }
+        let sign = (0..<128).map { r -> (Float, Float) in ((r & 0x6d).nonzeroBitCount & 1 == 1 ? 1 : -1, (r & 0x4f).nonzeroBitCount & 1 == 1 ? 1 : -1) }
+        // both polynomials have the oldest and the newest bit: the four branches between a pair of states and the next pair differ only in sign
+        let sa = (0..<32).map { sign[2 * $0].0 }, sb = (0..<32).map { sign[2 * $0].1 }
+        var ahead = [Float](repeating: 0, count: w), m = [Float](repeating: 0, count: 64), q = m, out = [Float](repeating: 0, count: n)
+        s.withUnsafeBufferPointer { s in ahead.withUnsafeMutableBufferPointer { f in sa.withUnsafeBufferPointer { sa in sb.withUnsafeBufferPointer { sb in
+            for i in 0..<n {
+                let x = s[2 * i], y = s[2 * i + 1]; var t = -Float.infinity
+                for j in 0..<32 { let d = sa[j] * x + sb[j] * y, a = m[j], b = m[j + 32]; q[2 * j] = max(a + d, b - d); q[2 * j + 1] = max(a - d, b + d); t = max(t, q[2 * j], q[2 * j + 1]) }
+                for k in 0..<64 { m[k] = q[k] - t; f[i * 64 + k] = m[k] }
+            }
+            for k in 0..<64 { m[k] = 0 }
+            for i in stride(from: n - 1, through: 0, by: -1) {
+                var zero = -Float.infinity, one = zero, t = zero
+                for j in 0..<32 { zero = max(zero, f[i * 64 + 2 * j] + m[2 * j]); one = max(one, f[i * 64 + 2 * j + 1] + m[2 * j + 1]) }
+                out[i] = abs(one - zero)
+                let x = s[2 * i], y = s[2 * i + 1]
+                for j in 0..<32 { let d = sa[j] * x + sb[j] * y, a = m[2 * j], b = m[2 * j + 1]; q[j] = max(a + d, b - d); q[j + 32] = max(a - d, b + d); t = max(t, q[j], q[j + 32]) }
+                for k in 0..<64 { m[k] = q[k] - t }
+            }
+        } } } }
+        return out
+    }
     /// 32-row interleaver: row i delays by i·step rounds, and the bits enter it in the order 0, 9, 18…
     static func unweave(_ s: [Float], step: Int) -> [Float] {
         let rounds = s.count / 32 - 31 * step; guard rounds > 0 else { return [] }
