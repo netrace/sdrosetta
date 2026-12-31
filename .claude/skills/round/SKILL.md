@@ -6,10 +6,10 @@ argument-hint: users [mario|armando|germano] | build | ideas | report
 
 # A round of the team
 
-Argument: `$ARGUMENTS`. In `users`, `ideas` and `report` you are the `sdm` (`.claude/agents/sdm.md`) and start the roles; in `build` you are whoever the board needs.
+Argument: `$ARGUMENTS`. In `users`, `ideas` and `report` you are the `sdm` (`.claude/agents/sdm.md`) and start the roles; in `build` you begin as the `sdm`, who decides which developers work and how many, then see that each ticket gets home.
 The board is **public**: the issues of `netrace/sdrosetta` with the label `team` (the pinned issue "The team's board" is the kanban), used only through `python3 -I scripts/board.py` (run it alone for the commands).
 
-**The roles** are in `.claude/agents/NAME.md`: `mario`, `armando`, `germano` (users); `inventor`, `scout` (ideas); `sdm`, `pm`, `tpm` (called only when a ticket is too big for one round); `dsp`, `vhf`, `core`, `mac`, `windows` (developers); `reviewer`, `tester`. Start them with the Agent tool, by name if they are listed; if not, a `general-purpose` agent told to read that file first and be that role. **One at a time**: the Mac has 16 GB. Never the same agent for writing and for judging. Give each one the ticket and the folder; a judge gets only the words printed by `board.py ask`.
+**The roles** are in `.claude/agents/NAME.md`: `mario`, `armando`, `germano` (users); `inventor`, `scout` (ideas); `sdm`, `pm`, `tpm` (called only when a ticket is too big for one round); `dsp`, `vhf`, `core`, `mac`, `windows` (developers); `reviewer`, `tester`. Start them with the Agent tool, by name if they are listed; if not, a `general-purpose` agent told to read that file first and be that role. **One at a time**, but for the developers of a `build` round, as the `sdm` decides: 16 GB of memory, so writing goes on side by side, builds and long trials do not. Never the same agent for writing and for judging. Give each one the ticket and the folder; a judge gets only the words printed by `board.py ask`.
 
 ## Always
 - Begin: `cd` to the main folder of the code (`/Users/netrace/RadioLLM/CWDecoder`), `board.py lock WHAT`. If it is refused, another round is at work: end here. **Whatever happens, end with `board.py unlock`.**
@@ -31,10 +31,10 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 3. Start the user. Then read the tickets it opened: remove nothing, but if one states something the pictures do not show, say so in a comment signed `team`.
 
 ## `build`
-Nobody leads it: **the board gives out the work, and who takes it carries it to the end.**
+**The `sdm` decides who works and how many** (`.claude/agents/sdm.md`; asked for by IU2VTP, 31/12/2026); then the board gives out the work, and who takes a ticket carries it to the end.
 1. `git status` must be clean and on `main`; if not, end: someone is working there.
 2. The last Windows run (`gh run list -R netrace/sdrosetta --workflow windows.yml -L 1`): if it failed because of a ticket already merged, that comes first, as a P1 bug (`new team bug windows P1 …`). `board.py coes`: one that blocks versions is finished first; the others are closed when their mechanism is in `main`.
-3. `python3 -I scripts/board.py next`, and do what it says, **yourself, in the role it names**: read that role, and for a ticket `.claude/skills/round/developer.md`. The only other agents are those who judge your work and those you ask for help.
+3. `python3 -I scripts/board.py next`, and see that what it says is done, in the role it names, with that role and, for a ticket, `.claude/skills/round/developer.md`: by yourself if the `sdm` chose one developer, by a new agent for each ticket if more. Who starts the judges and merges is always you, one ticket at a time; who wrote a ticket never judges it.
 4. When it is done, `next` again. End at "NOTHING", after two tickets, or when three hours have passed: what is half done stays on its branch and `next` finds it again.
 5. When `next` says RELEASE, `.claude/skills/round/release.md`: it counts as the last piece of work of the round.
 
