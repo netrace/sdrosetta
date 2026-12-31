@@ -128,6 +128,15 @@ final class ToneReader: LiveText {
             if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i) }       // a row of zeros is idle
         }
     }
+    /// The same, knowing which bits are not sure (`hole`: some already before these): -1 for a letter with one of them, with `many` if they are more than a code can hold, so more than one letter; a row of zeros that is not sure is no idle.
+    static func letters(_ b: [UInt8], _ blank: [Bool], _ reg: inout Int, _ hole: inout Bool, _ out: (_ code: Int, _ at: Int, _ many: Bool) -> Void) {
+        for (i, x) in b.enumerated() {
+            reg = min(1 << 40, reg << 1) | Int(x); hole = hole || blank[i]
+            guard reg & 7 == 1 else { continue }
+            let v = reg >> 1, size = Int.bitWidth - v.leadingZeroBitCount, sure = !hole; reg = 1; hole = false
+            if !sure { out(-1, i, size > Varicode.longest) } else if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i, false) }
+        }
+    }
 
     /// Which reading gives a text: shifted tones, inverted band, staggered bit pairs, with or without correction.
     private func choose() -> Bool {
@@ -195,8 +204,7 @@ final class ToneReader: LiveText {
                 let span = (bps - 1) * depth, v = conv.push(c, end: end); guard !v.bits.isEmpty else { return }
                 fits += v.fit; count += 1
                 let sure: Float = v.fit > 0.97 ? 1.5 : v.fit < 0.86 ? -1 : 0
-                var from = 0; Self.letters(v.bits, &reg) { got, i in let c = hole || v.blank[from...i].contains(true) ? -1 : got; hole = false; from = i + 1; if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
-                if from < v.blank.count, v.blank[from...].contains(true) { hole = true }
+                Self.letters(v.bits, v.blank, &reg, &hole) { c, i, many in if picture == nil { if many { self.words.add(-1) }; self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
                 made += v.bits.count
             }
             if let p = picture { floorAt = p; lost = p; locked = false }

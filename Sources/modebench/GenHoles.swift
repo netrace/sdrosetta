@@ -60,6 +60,7 @@ private func textHoles(_ talk: Bool) -> Int {
 
 /// What the readers' own writers put in the text for one, two and many unread letters, in one piece and cut in two at every bit: one letter is "·", more are at least "··" and never a single one.
 /// The unread bits arrive as sent, or as the error correction makes them up: all zeros, all ones, at random. Those may join two letters into one code, and the one after the hole: from three on they must still be seen.
+/// After " … " `Wording` may start the text a letter later: nothing is taken for whole there.
 private func writerHoles(_ talk: Bool) -> Int {
     var bad = 0, n = 0
     func bits(_ t: some StringProtocol) -> [UInt8] { t.utf8.flatMap { String(Varicode.mfsk[Int($0)], radix: 2).utf8.map { $0 - 48 } } }
@@ -67,12 +68,12 @@ private func writerHoles(_ talk: Bool) -> Int {
     func judge(_ who: String, _ got: String, _ head: String, _ rest: String, _ gone: Int, _ sent: Bool, _ calls: Set<String>) {
         n += 1; let a = head.trimmingCharacters(in: .whitespaces); var why: String?
         if !names(got).isSubset(of: calls) { why = "lists \(names(got).sorted())" }
-        else if !got.hasPrefix(a) || !got.hasSuffix(sent ? rest : String(rest.dropFirst())) { why = "letters lost beside the hole" }
+        else if !got.hasPrefix(a) || !got.hasSuffix(sent ? rest : String(rest.dropFirst(got.contains("…") ? 2 : 1))) { why = "letters lost beside the hole" }
         else { let k = got.filter { $0 == "·" }.count, far = got.contains("…"); if sent ? gone == 1 ? k != 1 || far : k < 2 && !far : gone > 2 && k < 2 && !far { why = "\(k) marks for \(gone) letters" } }
         if let why { bad += 1; if talk || bad < 13 { print("  \(who): \(why) in “\(got)”") } }
     }
     for O in [near, short] {
-        let c = Array("TU DE \(O) K \(C) DE \(O) K "), at = 6
+        let start = "THE QUICK BROWN FOX TU DE ", c = Array(start + "\(O) K \(C) DE \(O) K "), at = start.count
         for from in at - 1...at + O.count + 2 { for gone in 1...(O.count + 3) where from + gone <= at + O.count + 3 {
             let head = String(c[..<from]), lost = String(c[from..<from + gone]), rest = String(c[(from + gone)...])
             // the first bit of the hole is still sure: it closes the letter before
@@ -82,10 +83,11 @@ private func writerHoles(_ talk: Bool) -> Int {
                 for cut in x.count - 1...x.count + y.count + 1 {
                     var m = MfskText(); _ = m.push(bits("\0")); let t = m.push(Array(all[..<cut]), blank: Array(blank[..<cut])).text + m.push(Array(all[cut...]) + [1], blank: Array(blank[cut...]) + [false]).text
                     judge("MfskText, \(who), cut at \(cut - x.count)", t, head, rest, gone, kind == "as sent", [O])
+                    // MFSK and THOR: the same bits by their own way
+                    var w = Wording(.mfsk), reg = 1, hole = false; let z = bits("\0"); for (b, u) in [(z[...], z.map { _ in false }[...]), (all[..<cut], blank[..<cut]), (all[cut...] + [1], blank[cut...] + [false])] { ToneReader.letters(Array(b), Array(u), &reg, &hole) { c, _, many in if many { w.add(-1) }; w.add(c, bonus: c < 0 ? 0 : 1.5) } }
+                    judge("Wording, \(who), cut at \(cut - x.count)", w.text, head, rest, gone, kind == "as sent", [O])
                 }
             }
-            var w = Wording(.mfsk); for ch in head.utf8 { w.add(Int(ch), bonus: 1.5) }; for _ in 0..<gone { w.add(-1) }; for ch in rest.utf8 { w.add(Int(ch), bonus: 1.5) }
-            judge("Wording, \(gone) unread", w.text, head, rest, gone, true, [O])
         } }
     }
     print("writers: \(n) cases, \(bad) wrong"); return bad

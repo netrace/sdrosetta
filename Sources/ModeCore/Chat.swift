@@ -90,20 +90,23 @@ struct ConvStream {
         return (out, v.fit, blank)
     }
 }
-/// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros. "·": a letter that is not sure; "··": two or more.
+/// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros. "·": a letter that is not sure; "··": two or more, however many, also across two calls.
+/// Unsure bits may hide the end of a code: a stretch longer than any code is more than one letter.
 struct MfskText {
-    private var reg = 1, hole = false, dots = 0
+    private var reg = 1, hole = false, dots = 0, size = 1       // `dots`: marks written since the last letter; `size`: bits of the code so far
     private(set) var closing = Closing()
     mutating func push(_ bits: [UInt8], blank: [Bool] = []) -> (text: String, good: Int, bad: Int) {
         var t = "", good = 0, bad = 0
         for (i, b) in bits.enumerated() {
-            reg = (reg << 1 | Int(b)) & 0xFFFFFF; if !blank.isEmpty, blank[i] { hole = true }
+            reg = (reg << 1 | Int(b)) & 0xFFFFFF; size += 1; if !blank.isEmpty, blank[i] { hole = true }
             if reg & 7 == 1 {
-                let c = hole ? nil : Varicode.fromMfsk[reg >> 1]; reg = 1; hole = false
-                closing.push(c); if let c { dots = 0; good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1; if !blank.isEmpty, !t.hasSuffix("·") { t += "·" } }
+                let c = hole ? nil : Varicode.fromMfsk[reg >> 1], many = size - 1 > Varicode.longest; reg = 1; size = 1; hole = false
+                closing.push(c)
+                if let c { good += 1; let s = c < 256 ? Streamed.clean(c) : ""; if !s.isEmpty { dots = 0; t += s } }
+                else { bad += 1; if !blank.isEmpty { let n = min(2, dots + (many ? 2 : 1)); t += String(repeating: "·", count: n - dots); dots = n } }
             }
         }
         return (t, good, bad)
     }
-    mutating func reset() { reg = 1; closing.push(nil) }
+    mutating func reset() { reg = 1; size = 1; dots = 0; closing.push(nil) }
 }
