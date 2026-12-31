@@ -3,16 +3,17 @@ import Foundation
 
 /// `--holes [--only MODE] [--base N] [-v]`: a known callsign in a known text, damaged at every place, not at chosen ones. Two questions each time: is a cut callsign ever listed, even for a moment?
 /// Is the whole one listed when, and only when, something received shows that it is whole? The callsign stays valid without its last one or two letters. Exit code 1 if one answer is wrong.
-/// `--base`: other noise, and the signal is lost at other instants. `--weak`: weak and fading signals instead, how many right and wrong callsigns the list would take.
+/// `--loss`: only the signal lost in the middle of the text; `--idle`: all but that. `--base`: other noise, and the signal is lost at other instants. `--weak`: weak and fading signals instead, how many right and wrong callsigns the list would take.
 func holesBench() {
     let only = opt("--only"), talk = args.contains("-v"); var wrong = 0
     func want(_ m: String) -> Bool { only == nil || m.contains(only!) }
     let modes = ["MFSK16", "MFSK32", "THOR 16", "DominoEX 16", "MT63-1000S", "MT63-1000L", "PSK125R", "PSK250R", "Olivia 8/250", "Olivia 16/500", "Contestia 8/500"].filter(want)
     if args.contains("--weak") { weakList(modes, talk); return }
-    if want("text") { wrong += textHoles(talk) }
-    if want("PACTOR-1") { wrong += pactorHoles(talk) }
-    if want("PACTOR-3") { wrong += pactor3Holes(talk) }
-    if !modes.isEmpty { wrong += idleHoles(modes, talk) }
+    if !args.contains("--idle") { wrong += lossHoles(modes, talk) }; let loss = args.contains("--loss")
+    if !loss, want("text") { wrong += textHoles(talk) }
+    if !loss, want("PACTOR-1") { wrong += pactorHoles(talk) }
+    if !loss, want("PACTOR-3") { wrong += pactor3Holes(talk) }
+    if !loss, !modes.isEmpty { wrong += idleHoles(modes, talk) }
     print(wrong == 0 ? "holes: all as they must be" : "holes: \(wrong) WRONG"); if wrong > 0 { exit(1) }
 }
 private let C = "OH1TST", other = opt("--base").flatMap(Int.init) ?? 0
@@ -44,7 +45,7 @@ private func textHoles(_ talk: Bool) -> Int {
         for (mark, sizes) in [("·", [0, 1]), ("··", [2]), (" … ", [0, 1, 2, 3, 4, 5, 6, 9])] { for size in sizes { for at in 0...(c.count - size) {
             let got = String(c[..<at]) + mark + String(c[(at + size)...]), g = Array(got), m = Array(mark); n += 1
             // it grows a character at a time, with the mark in one piece as the readers write it
-            var seen = Set<String>(); for k in 1...g.count where k <= at || k >= at + m.count { let now = names(String(g[..<k])); seen.formUnion(now); if now != names(String(g[..<k]) + "") { say("not steady") } }
+            var seen = Set<String>(); for k in 1...g.count where k <= at || k >= at + m.count { seen.formUnion(names(String(g[..<k]))) }
             let yes = must(got), last = names(got); if yes { listed += 1 }
             if !seen.isSubset(of: [C]) { say("CUT in “\(got)”: \(seen.sorted())") }
             if yes != last.contains(C) { say("“\(got)” \(yes ? "LOST" : "listed, and must not be")") }
@@ -124,6 +125,11 @@ private func pactorHoles(_ talk: Bool) -> Int {
         all.append(Trial(name: "idle, then nothing", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "", ""], huff: huff), after: 70, 3), yes: false, apart: false))
         all.append(Trial(name: "new line", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C + "\r", "", ""], huff: huff), after: 8, 3), yes: true, apart: false))
     }
+    // the signal lost at every instant: a packet is read whole or not at all, and the letters of a lost one leave no mark (ticket #6)
+    for huff in [false, true] {
+        let x = pactorPieces(["CQ CQ CQ", " CQ DE ", "OH1T", "ST " + C, " PSE K", "THE QUIC", "K BROWN "], huff: huff)
+        for (i, at) in stride(from: 8000 + 600 * (other % 5), to: x.count - 20000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(huff ? "Huffman" : "ASCII"), \(d) s lost at \(at)", x: noisy(y, after: 8, 3), yes: nil, apart: true)) }
+    }
     return judge("PACTOR-1", all, talk) { x in
         let d = ArqReaders(); var seen = Set<String>(), text = ""
         for i in stride(from: 0, to: x.count, by: 4000) { let e = min(x.count, i + 4000); for g in d.push(Array(x[i..<e]), now: Double(e) / fs).reads where g.to == nil || !g.text.isEmpty { text = g.text; if let c = g.from { seen.insert(c); seen.formUnion(names(g.text, g.ended)) } } }
@@ -142,11 +148,18 @@ private func pactor3Holes(_ talk: Bool) -> Int {
         if k < 6 { add("a packet with letters lost", [nil, " PSE ", "K"], nil, apart: true) }
         else { add("idle, then nothing", ["", ""], false); add("new line", ["\r", ""], true); add("the other station takes over", ["RR ", "K"], true, turns: [4]) }
     }
+    let x = GenPactor3.make("", level: 0, long: false, pieces: ["CQ", " DE ", "OH1T", "ST ", C, " PSE ", "K THE", " FOX "].flatMap(five)).x
+    for (i, at) in stride(from: 4000 + 600 * (other % 5), to: x.count - 12000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(d) s lost at \(at)", x: noisy(y, after: 8, 5), yes: nil, apart: true)) }
     return judge("PACTOR-3", all, talk) { x in
         let d = Pactor3Reader(); var seen = Set<String>(), text = ""
         for i in stride(from: 0, to: x.count, by: 20000) { let e = min(x.count, i + 20000); for g in d.push(Array(x[i..<e]), now: Double(e) / fs).reads { text = g.text; if let c = g.from { seen.insert(c); seen.formUnion(names(g.text, g.ended)) } } }
         return (seen, text)
     }
+}
+/// Name and width with which the recogniser would hand the mode over.
+private func shape(_ m: String) -> (heard: String, width: Double) {
+    let heard = m.hasPrefix("THOR") || m.hasPrefix("Domino") ? "DominoEX / THOR " + m.split(separator: " ")[1] : m, size = Double(m.split(separator: " ").last!.split(separator: "/").last!) ?? 0
+    return (heard, m.hasPrefix("MT63") ? 1000 : m.hasPrefix("PSK") ? 200 : ToneReader.plan(heard).map { Double($0.tones) * $0.spacing } ?? size)
 }
 private func wave(_ m: String, _ t: String) -> [Float] {
     var r = RNG(s: 7)
@@ -169,7 +182,7 @@ private func idleHoles(_ modes: [String], _ talk: Bool) -> Int {
             for lost in secs < 90 ? [3.0, 12] : [12] { var x = full; for i in max(0, cut - Int(fs * min(secs, 2)))..<min(x.count, cut + Int(lost * fs)) { x[i] = 0 }; all.append(Trial(name: name + ", \(Int(lost)) s lost", x: noisy(x, after: 15, 5), yes: nil, apart: false)) }
             all.append(Trial(name: name + ", then nothing", x: noisy(Array(full[..<cut]), after: 45, 5), yes: nil, apart: false))
         } }
-        let heard = m.hasPrefix("THOR") || m.hasPrefix("Domino") ? "DominoEX / THOR " + m.split(separator: " ")[1] : m, name = m.split(separator: " ").last!, size = Double(name.split(separator: "/").last!) ?? 0, width = m.hasPrefix("MT63") ? 1000 : m.hasPrefix("PSK") ? 200 : ToneReader.plan(heard).map { Double($0.tones) * $0.spacing } ?? size
+        let (heard, width) = shape(m)
         bad += judge(m, all, talk) { followed(heard, width, $0) }
         // by the whole recognition, which writes texts of its own for Olivia and Contestia
         if ["Olivia", "Contestia", "MFSK16"].contains(where: { m.hasPrefix($0) }) { whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes, apart: false) } }
@@ -192,4 +205,28 @@ private func weakList(_ modes: [String], _ talk: Bool) {
     }
     for m in modes { print("\(m): of \(6 * n) signals \(right[m] ?? 0) with the callsign listed, \(missed[m] ?? 0) with it in the text only, \(bad[m] ?? 0) wrong callsigns") }
     print("all: \(right.values.reduce(0, +)) right, \(missed.values.reduce(0, +)) in the text only, \(bad.values.reduce(0, +)) wrong")
+}
+
+/// The signal lost while a callsign is being sent, with no idle before: every mode, from before "DE" to after the last callsign, for 0.3 to 7 s. Only who says "DE" may be listed, and whole.
+/// A: one station. B: another one answers it, and is then called: `C` is sent whole, but never after "DE". B1: the same with each callsign sent once.
+/// Each instant is tried with two of the seven lengths, others with another `--base`; `--fine`: with all of them. `--burst 1`: in place of the signal, a crash of static as loud.
+private func lossHoles(_ modes: [String], _ talk: Bool) -> Int {
+    let O = "OH2XYZ", lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
+    for m in modes {
+        let (heard, width) = shape(m), after = " THE QUICK BROWN FOX JUMPS "; var all = 0, right = 0, wrong = 0
+        for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C), ("B", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) \(O) K \(C) \(C) DE \(O)", O), ("B1", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) K \(C) DE \(O)", O)] {
+            let full = wave(m, head + mid + after), from = max(0, wave(m, head).count - 16000), to = wave(m, head + mid).count, step = max(800, (to - from) / 40), first = from + step * (other % 5) / 5
+            var jobs: [(Int, Double)] = []
+            for (i, at) in stride(from: first, to: to, by: step).enumerated() { for d in fine ? Array(lengths.indices) : [(i + other) % 7, (i + other + 3) % 7] { jobs.append((at, lengths[d])) } }
+            DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+                let (at, d) = jobs[i]; var x = full; var r = RNG(s: UInt64(i)); for k in at..<min(x.count, at + Int(d * fs)) { x[k] = Float(r.g()) * burst }
+                let y = noisy(x, after: 8, 5), g = followed(heard, width, y), extra = g.calls.subtracting([who]); l.lock(); defer { l.unlock() }
+                all += 1; if g.calls.contains(who) { right += 1 }; if !extra.isEmpty { wrong += 1 }
+                if talk || !extra.isEmpty { print("  \(m), \(kind), \(d) s lost at \(at): \(extra.isEmpty ? "" : "CUT ")\(g.calls.sorted()) “\(g.text.replacingOccurrences(of: "\n", with: "¶"))”") }
+                if !extra.isEmpty, let o = opt("--dump") { try! WavFile.save(y, rate: fs, to: URL(fileURLWithPath: o + "/\((m + " " + kind).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: " ", with: "_"))-\(at)-\(d)-\(other).wav")) }
+            }
+        }
+        bad += wrong; print("\(m), signal lost in the text: \(all) signals, \(right) with the callsign listed, \(wrong) wrong")
+    }
+    return bad
 }

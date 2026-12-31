@@ -72,26 +72,27 @@ struct Closing {
 
 /// Convolutional code (K=7) read in pieces: a bit of the past is decoded again and the bits far from the end are kept.
 struct ConvStream {
-    private var s: [Float] = [], begun = false, level: Float = 0
-    init() {}
-    /// New certain bits and quality of the stretch; with `end` all of them come out. `blank`: there was hardly any signal under that bit, the code made it up.
+    /// Below this, in units of the strength of the received bits, a bit is not sure (`Stanag.margins`). At 0.5 a loud crash of static still changed a letter now and then; from 1 up right letters go in fading signals.
+    private static let least: Float = 0.75
+    private var s: [Float] = [], begun = false, level: Float = 0, marks: Bool
+    /// `marks`: say also which bits are not sure.
+    init(marks: Bool = true) { self.marks = marks }
+    /// New certain bits and quality of the stretch; with `end` all of them come out. `blank`: that bit is not sure, as where the signal was lost and just before: the code made it up.
     mutating func push(_ x: [Float], end: Bool = false) -> (bits: [UInt8], fit: Float, blank: [Bool]) {
         s += x; let head = begun ? 80 : 0, tail = end ? 0 : 50
         guard s.count / 2 > max(head + tail + 40, end ? 0 : tail + 80) else { return ([], 1, []) }
         let n = s.count / 2, v = Stanag.viterbi(Array(s[..<(2 * n)])); guard !v.bits.isEmpty else { return ([], 1, []) }
         let out = Array(v.bits[head..<(n - tail)])
-        // a bit depends on the pairs around it: where nearly all of them are next to nothing it is not known, nor are the last ones before there, which the code has not yet settled
+        guard marks else { s.removeFirst(2 * max(0, n - tail - 80)); begun = true; return (out, v.fit, []) }
         let now = s.reduce(0) { $0 + abs($1) } / Float(s.count); level = level == 0 ? now : max(0.9 * level + 0.1 * now, now)
-        var low = [0]; low.reserveCapacity(s.count + 1); for v in s { low.append(low.last! + (abs(v) < 0.1 * level ? 1 : 0)) }
-        func lost(_ k: Int) -> Bool { let a = 2 * max(0, k - 4), b = min(s.count, 2 * (k + 8)); return b > a && 5 * (low[b] - low[a]) >= 4 * (b - a) }
-        let blank = (head..<(n - tail)).map { lost($0) || lost($0 + 6) || lost($0 + 12) }
+        let sure = Stanag.margins(Array(s[..<(2 * n)])), blank = (head..<(n - tail)).map { sure[$0] < Self.least * level }
         s.removeFirst(2 * max(0, n - tail - 80)); begun = true
         return (out, v.fit, blank)
     }
 }
-/// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros.
+/// Bits → letters with the MFSK alphabet: a code ends when a one arrives after two zeros. "·": a letter that is not sure; "··": two or more.
 struct MfskText {
-    private var reg = 1, hole = false
+    private var reg = 1, hole = false, dots = 0
     private(set) var closing = Closing()
     mutating func push(_ bits: [UInt8], blank: [Bool] = []) -> (text: String, good: Int, bad: Int) {
         var t = "", good = 0, bad = 0
@@ -99,7 +100,7 @@ struct MfskText {
             reg = (reg << 1 | Int(b)) & 0xFFFFFF; if !blank.isEmpty, blank[i] { hole = true }
             if reg & 7 == 1 {
                 let c = hole ? nil : Varicode.fromMfsk[reg >> 1]; reg = 1; hole = false
-                closing.push(c); if let c { good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1; if !blank.isEmpty, !t.hasSuffix("·") { t += "·" } }
+                closing.push(c); if let c { dots = 0; good += 1; if c < 256 { t += Streamed.clean(c) } } else { bad += 1; if !blank.isEmpty, !t.hasSuffix("·") { t += "·" } }
             }
         }
         return (t, good, bad)

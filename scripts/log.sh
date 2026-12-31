@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Do the texts and the callsign list say the same? About three minutes: first `modebench --holes`, a callsign damaged at every place (holes, idle, pauses, lost packets), then two recordings and three generated signals (Olivia and CW; Olivia with holes; PACTOR-1, PACTOR-3 and STANAG 4285) played as if from the radio, one recording as a plain file.
+# Do the texts and the callsign list say the same? About four minutes: first `modebench --holes`, a callsign damaged at every place (holes, idle, pauses, lost packets, the signal lost at any instant), then two recordings and three generated signals (Olivia and CW; Olivia with holes; PACTOR-1, PACTOR-3 and STANAG 4285) played as if from the radio, one recording as a plain file.
 # Built with the options of mb.sh, or the two would rebuild everything in turn.
 cd "${0:A:h}/.."
 F=(cw-7029-due-stazioni:7029 roma-psk31:14070 roma-psk31:)

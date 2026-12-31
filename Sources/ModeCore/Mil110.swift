@@ -205,7 +205,7 @@ final class MilMessage {
     let id: Int, plan: Mil110.Plan, start: Double, hz: Double
     private(set) var over = false, text = "", kind = "", good = 0, blocks = 0
     private let src: HalfSymbols?, order: [Int], fresh: Bool
-    private var eq: StanagDemod?, tones: MilWalsh?, spin: Double, phase = 0.0, skip: Int, soft: [Float] = [], conv = ConvStream(), bits: [UInt8] = [], bad = 0, ended = false
+    private var eq: StanagDemod?, tones: MilWalsh?, spin: Double, phase = 0.0, skip: Int, soft: [Float] = [], conv = ConvStream(marks: false), bits: [UInt8] = [], bad = 0, ended = false
 
     /// `r` begins with preamble segment `s`.
     init(id: Int, r: [C], s: Mil110.Start, base: Double, at: Double) {

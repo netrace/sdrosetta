@@ -70,7 +70,7 @@ struct Wording {
         return o
     }
     private func write(_ g: ArraySlice<Glyph>, _ ok: ArraySlice<Bool>, _ t: inout String) {
-        for i in g.indices { if ok[i] { if g[i].c >= 0, g[i].c < 256 { t += Streamed.clean(g[i].c) } else if g[i].c < 0, !t.isEmpty, !t.hasSuffix("·"), !t.hasSuffix("… ") { t += "·" } } else if i > g.startIndex ? ok[i - 1] : inText { if !t.isEmpty, !t.hasSuffix("… ") { t += " … " } } }
+        for i in g.indices { if ok[i] { if g[i].c >= 0, g[i].c < 256 { t += Streamed.clean(g[i].c) } else if g[i].c < 0, !t.isEmpty, !t.hasSuffix("··"), !t.hasSuffix("… ") { t += "·" } } else if i > g.startIndex ? ok[i - 1] : inText { if !t.isEmpty, !t.hasSuffix("… ") { t += " … " } } }
     }
     private mutating func freeze(all: Bool = false) {
         guard !tail.isEmpty else { return }
