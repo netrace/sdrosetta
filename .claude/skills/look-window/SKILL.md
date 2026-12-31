@@ -6,7 +6,7 @@ description: Photographs every page, settings tab and panel of the SDRosetta Mac
 # Look at the Mac's window
 
 1. `ONLY=arm64 ./build.sh`, in the folder of the change.
-2. `scripts/look.sh FOLDER` (FOLDER in your scratchpad), in the background: two or three minutes. It uses test copies with their own settings: never the user's app. Four ways: `it-light`, `en-dark`, `en-narrow` (820 points, the narrowest), `it-old` (`--old`, the stand-ins for macOS 12 and 13, narrow). Only one: `scripts/look.sh FOLDER en-narrow`.
+2. `scripts/look.sh FOLDER` (FOLDER in your scratchpad), in the background: two or three minutes. It uses test copies with their own settings: never the user's app. Four ways: `it-light`, `en-dark`, `en-narrow` (820 points, the narrowest), `it-old` (`--old`, the stand-ins for macOS 12 and 13, narrow). Only one: `scripts/look.sh FOLDER en-narrow`. A whole round has 19 pictures a way; with the Mac busy some are lost (#13) and it ends with an error: run it again when nothing else is running.
    With a signal inside: `scripts/look.sh FOLDER en-dark -- --file F.wav --fake-radio 14074 --signal FT8 --when 40` (it listens in real time: `LIMIT=330` for long files). A file to use: `.build/release/modebench --scene FILE.wav` makes one.
 3. Look at the pictures with Read: the pages touched in all four ways, the others at least in `en-narrow`, where things get cut. File names: `page-…`, `signal`, `mixed`, `band`, `set-…` (settings), `panel-…` (receivers), `known`.
 
