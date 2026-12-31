@@ -10,7 +10,7 @@ func holesBench() {
     let modes = ["MFSK16", "MFSK32", "THOR 16", "DominoEX 16", "MT63-1000S", "MT63-1000L", "PSK125R", "PSK250R", "Olivia 8/250", "Olivia 16/500", "Contestia 8/500"].filter(want)
     if args.contains("--weak") { weakList(modes, talk); return }
     if !args.contains("--idle") { wrong += lossHoles(modes, talk) }; let loss = args.contains("--loss")
-    if !loss, want("text") { wrong += textHoles(talk); wrong += writerHoles(talk) }
+    if !loss, want("text") { wrong += textHoles(talk); wrong += slashHoles(talk); wrong += writerHoles(talk) }
     if !loss, want("PACTOR-1") { wrong += pactorHoles(talk) }
     if !loss, want("PACTOR-3") { wrong += pactor3Holes(talk) }
     if !loss, !modes.isEmpty { wrong += idleHoles(modes, talk) }
@@ -22,13 +22,14 @@ private func names(_ t: String, _ ended: Bool = false, _ twice: Bool = false) ->
 
 // MARK: the text alone
 /// Must the callsign be listed? Written apart from the code it judges: the forms in which "DE" and a whole callsign, followed by something, may be read.
-private let forms: [String] = {
+private let forms = shapes(C)
+private func shapes(_ C: String) -> [String] {
     var o = ["DE \(C) ", "DE· \(C) ", "DE·\(C) \(C) "]; let c = Array(C)
     for i in c.indices { o.append("DE " + String(c[..<i]) + "·" + String(c[(i + 1)...]) + " \(C) ") }
     for i in 0...c.count { o.append("DE " + String(c[..<i]) + "·" + String(c[i...]) + " \(C) ") }
     return o
-}()
-private func must(_ t: String) -> Bool {
+}
+private func must(_ t: String, _ forms: [String] = forms) -> Bool {
     forms.contains { f in var from = t.startIndex
         while let r = t.range(of: f, range: from..<t.endIndex) { if r.lowerBound == t.startIndex || !(t[t.index(before: r.lowerBound)].isLetter || t[t.index(before: r.lowerBound)].isNumber), !t[r.upperBound...].hasPrefix("…") { return true }; from = t.index(after: r.lowerBound) }
         return false }
@@ -56,6 +57,25 @@ private func textHoles(_ talk: Bool) -> Int {
     // the end was heard: the last word is whole; not if a hole touches it
     for (t, yes) in [("CQ DE \(C)", true), ("CQ DE \(C) … ", true), ("CQ DE \(C)·", true), ("CQ DE ·\(C)", false), ("CQ DE … \(C)", false)] { n += 1; if names(t, true) != (yes ? [C] : []) { say("“\(t)” at the end: must \(yes ? "" : "not ")be listed") } }
     print("text: \(n) cases, \(listed) to be listed, \(bad) wrong"); return bad
+}
+
+/// The same for callsigns with a suffix or the prefix of another country: listed as they were sent, never without a piece; and what has a "/" and is no callsign is not listed.
+private func slashHoles(_ talk: Bool) -> Int {
+    var bad = 0, n = 0, listed = 0
+    func say(_ s: String) { bad += 1; if talk || bad < 13 { print("  slash: " + s) } }
+    for s in ["\(C)/P", "\(C)/M", "\(C)/MM", "\(C)/AM", "\(C)/QRP", "\(C)/3", "EA8/\(C)", "F/\(C)", "9A/\(C)", "VP2E/\(C)", "3B8/\(C)", "\(C)/EA8", "EA8/\(C)/P"] { n += 1; let g = names("CQ DE \(s) K"); if g != [s] { say("“\(s)” gives \(g.sorted())") } }
+    for s in ["\(C)/", "/\(C)", "\(C)//P", "599/\(C)", "\(C)/\(near)", "\(C)/599", "EA8/", "EA8/P", "\(C)/QTH/P/M", "A/B/C", "/"] { n += 1; let g = names("CQ DE \(s) K"); if !g.isEmpty { say("“\(s)” gives \(g.sorted()), must give none") } }
+    for call in ["\(C)/P", "\(C)/MM", "\(C)/3", "EA8/\(C)", "F/\(C)", "EA8/\(C)/P"] { let f = shapes(call); for s in ["CQ DE \(call) \(call) PSE K", "CQ DE \(call) PSE K", "\(near) DE \(call) \(call) K "] {
+        let c = Array(s)
+        for (mark, sizes) in [("", [0]), ("·", [0, 1]), ("··", [2]), (" … ", [0, 1, 2, 3, 4, 5, 6, 9])] { for size in sizes { for at in 0...(c.count - size) {
+            let got = String(c[..<at]) + mark + String(c[(at + size)...]), g = Array(got), m = mark.count; n += 1
+            var seen = Set<String>(); for k in 1...g.count where k <= at || k >= at + m { seen.formUnion(names(String(g[..<k]))) }
+            let yes = must(got, f), last = names(got); if yes { listed += 1 }
+            if !seen.isSubset(of: [call]) { say("CUT in “\(got)”: \(seen.sorted())") }
+            if yes != last.contains(call) { say("“\(got)” \(yes ? "LOST" : "listed, and must not be")") }
+        } } }
+    } }
+    print("callsigns with a slash: \(n) cases, \(listed) to be listed, \(bad) wrong"); return bad
 }
 
 /// What the readers' own writers put in the text for one, two and many unread letters, in one piece and cut in two at every bit: one letter is "·", more are at least "··" and never a single one.
