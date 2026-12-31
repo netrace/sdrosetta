@@ -1,6 +1,6 @@
 # SDRosetta (called Mode Finder up to 1.5)
 
-A macOS app that listens to the radio (sound card, RTL-SDR stick, or KiwiSDR, OpenWebRX and WebSDR over the Internet), works out the mode by itself and shows its content.
+An app for macOS and Windows that listens to the radio (sound card, RTL-SDR stick, or KiwiSDR, OpenWebRX and WebSDR over the Internet), works out the mode by itself and shows its content.
 The user is an Italian radio amateur: always answer in Italian. Code comments and all documentation (this file, README, credits, release notes) are in English; file names and bench options too; only the engine's texts stay in Italian.
 Goal: **every mode that is recognised must also be decoded**, and the callsigns heard go into a list useful for logging.
 

@@ -2,8 +2,8 @@
 
 **The Rosetta Stone of radio signals.**
 
-A macOS app that listens to the radio, works out the transmission mode by itself and shows what is being sent.
-The signal comes from the sound card, from an RTL-SDR stick, or from a receiver over the Internet: [KiwiSDR](http://kiwisdr.com), [OpenWebRX](https://www.openwebrx.de) (often VHF and UHF too) or [WebSDR](http://websdr.org). The interface is in Italian and English.
+An app for macOS and Windows that listens to the radio, works out the transmission mode by itself and shows what is being sent.
+The signal comes from the sound card, from an RTL-SDR stick, or from a receiver over the Internet: [KiwiSDR](http://kiwisdr.com), [OpenWebRX](https://www.openwebrx.de) (often VHF and UHF too) or [WebSDR](http://websdr.org) (on the Mac only, for now). The interface is in Italian and English.
 
 ![The FT8 page: signals framed on the waterfall, messages in the middle, callsigns on the right](docs/messages.png)
 
@@ -30,7 +30,7 @@ The signal comes from the sound card, from an RTL-SDR stick, or from a receiver 
 ## Examples
 
 ### Listen to your own radio
-1. Connect the radio to the Mac with its USB cable or an audio interface, and set it to USB, for example on 7074 kHz.
+1. Connect the radio to the computer with its USB cable or an audio interface, and set it to USB, for example on 7074 kHz.
 2. In SDRosetta choose the audio input at the top left (here `USB Audio CODEC`) and press **Listen**.
 3. Type `7074` in **Radio frequency**, above the waterfall: messages and log entries then carry the right frequency.
 4. After one or two 15-second FT8 slots the messages appear:
@@ -53,7 +53,7 @@ UTC time    dB    Hz  Message
 
 3. For the pictures of a weather satellite see below.
 
-The stick support was tested with a simulated stick on the network and with recordings made by real ones, not yet with a stick plugged into the Mac: if yours does not work, please open an issue.
+The stick support was tested with a simulated stick on the network and with recordings made by real ones, not yet with a stick plugged into a computer: if yours does not work, please open an issue.
 
 ### Receive a weather satellite
 1. You need an RTL-SDR stick and an outdoor antenna for 137 MHz: a V dipole or a QFH, with a clear view of the sky.
@@ -96,7 +96,7 @@ Choose **Analyse Audio File…** from the menu and pick an audio file. Callsigns
 | Sensors, remote controls, tyre pressure | more than 200 models around 315, 433, 868 and 915 MHz, through rtl_433. Best with a stick; through OpenWebRX only the narrow ones |
 | Time and beacons | WWV and WWVH date and time (needs audio down to 100 Hz, or tuning 1 kHz lower), the IBP beacon chain, letter beacons, CHU (closed in June 2026: recordings only) |
 | Longwave | DCF77, MSF, TDF, WWVB, JJY, RBU and BPC time codes; EFR grid telecontrol (129.1, 135.6 and 139 kHz); NDB beacons; DGPS corrections; 85 Hz RTTY (DDH47) |
-| Voice | SSB transcription, with the callsigns heard; FreeDV 1600, 700D and 700E digital voice: listening, transcription and transmitted callsign. Transcription requires macOS 26 and a Mac that supports it, such as those with Apple silicon |
+| Voice | SSB transcription, with the callsigns heard; FreeDV 1600, 700D and 700E digital voice: listening, transcription and transmitted callsign. Transcription on the Mac requires macOS 26 and a Mac that supports it, such as those with Apple silicon; on Windows it uses Whisper, downloaded when you ask for it |
 
 Other modes are only identified:
 
@@ -153,13 +153,15 @@ Found a bug, or missing something? [Open an issue](https://github.com/netrace/sd
 
 ## Building
 
-You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required.
+**Mac.** You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required.
 
 ```bash
 ./build.sh
 ```
 
 The result is `SDRosetta.app` in this folder.
+
+**Windows.** The decoding engine is the same code; the window is in `windows/SDRosetta` (C#, WinUI 3). Both are built, tried and packed into the installer by [.github/workflows/windows.yml](.github/workflows/windows.yml), which holds every step.
 
 ## Testing the recogniser
 
