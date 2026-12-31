@@ -1,6 +1,6 @@
 # COE 004: a change stated on the ticket was not in the code
 
-Date: 2026-12-31 · Status: open · Blocks versions: no (nothing of it was merged) · Part of the team: `core` · Tickets: #5, #10
+Date: 2026-12-31 · Status: closed (31/12/2026) · Blocks versions: no (nothing of it was merged) · Part of the team: `core` · Tickets: #5, #10
 
 **What happened.** The first review of #5 asked that several unread letters be marked as such. The developer wrote on the ticket that it was done. It was done for MFSK and THOR, not for PSK-R: there the code still writes one mark for any number of letters. With it, a station that was only being called can enter the callsign list. Second "no" for #5.
 
@@ -24,8 +24,8 @@ Date: 2026-12-31 · Status: open · Blocks versions: no (nothing of it was merge
 **What changes.**
 | Mechanism | Ticket or commit | Seen to stop this error |
 |---|---|---|
-| `modebench --holes` asks the readers' own writers for one, two and many unread letters, in one push and across two | #10, not done | not yet: it must be seen to fail on b0013c6 |
-| The sweep of lost signals also has a short other callsign | #10, not done | in part: with one, the review found the fault, but not at every set of instants |
+| `modebench --holes` asks the readers' own writers for one, two and many unread letters, in one push and across two | #10, in `main` | yes: it fails with the writer of b0013c6, tried by the developer and by the review |
+| The sweep of lost signals also has a short other callsign | #10, in `main` | in part: with one, the review found the fault, but not at every set of instants |
 
 A script cannot tell whether a sentence on a ticket is true: for that there is only the rule below.
 
