@@ -213,9 +213,10 @@ private func weakList(_ modes: [String], _ talk: Bool) {
 private func lossHoles(_ modes: [String], _ talk: Bool) -> Int {
     let O = "OH2XYZ", lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
     for m in modes {
+        // what a program sends before and after the text (interleaver run out, idle) is counted in the length: start as much earlier
         let (heard, width) = shape(m), after = " THE QUICK BROWN FOX JUMPS "; var all = 0, right = 0, wrong = 0
         for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C), ("B", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) \(O) K \(C) \(C) DE \(O)", O), ("B1", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) K \(C) DE \(O)", O)] {
-            let full = wave(m, head + mid + after), from = max(0, wave(m, head).count - 16000), to = wave(m, head + mid).count, step = max(800, (to - from) / 40), first = from + step * (other % 5) / 5
+            let full = wave(m, head + mid + after), from = max(0, wave(m, head).count - wave(m, "").count - 16000), to = wave(m, head + mid).count, step = max(800, (to - from) / 40), first = from + step * (other % 5) / 5
             var jobs: [(Int, Double)] = []
             for (i, at) in stride(from: first, to: to, by: step).enumerated() { for d in fine ? Array(lengths.indices) : [(i + other) % 7, (i + other + 3) % 7] { jobs.append((at, lengths[d])) } }
             DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
