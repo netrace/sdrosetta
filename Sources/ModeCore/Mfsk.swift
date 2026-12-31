@@ -148,15 +148,20 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
     }
 
     /// An Olivia or Contestia character: place of the strongest Walsh coefficient and share of energy it collects.
-    static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float) {
+    static func char(_ fb: Int, _ cont: Bool, _ bit: (Int) -> Float) -> (code: Int, q: Float, clear: Bool) {
         let L = cont ? 32 : 64, shift = cont ? 5 : 13, key: UInt64 = cont ? 0xEDB88320 : 0xE257E6D0291574EC
         var v = [Float](repeating: 0, count: L)
         for t in 0..<L { let s = bit(t); v[t] = (key >> UInt64((fb * shift + t) & (L - 1))) & 1 == 1 ? -s : s }
-        var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
+        let raw = v; var w = 1; while w < L { var i = 0; while i < L { for j in i..<i + w { let a = v[j], b = v[j + w]; v[j] = a + b; v[j + w] = a - b }; i += 2 * w }; w *= 2 }
         var m: Float = 0, k = 0, e: Float = 1e-20
         for i in 0..<L { e += v[i] * v[i]; if abs(v[i]) > m { m = abs(v[i]); k = i } }
         // in Olivia's transform each one bit of the index inverts the sign (confirmed on a real signal: "SP6SG de M1VPN SK")
-        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e)
+        // if half of the block was lost two sequences match almost equally well, and the one chosen owes it all to the other half: the letter is not known
+        var next: Float = 0; for i in 0..<L where i != k { next = max(next, abs(v[i])) }
+        var part: (Float, Float, Float, Float) = (0, 0, 0, 0); let q = L / 4
+        for t in 0..<L { let x = (k & t).nonzeroBitCount & 1 == 1 ? -raw[t] : raw[t]; if t < q { part.0 += x } else if t < 2 * q { part.1 += x } else if t < 3 * q { part.2 += x } else { part.3 += x } }
+        let up: Float = v[k] < 0 ? -1 : 1, least = min(up * (part.0 + part.1), up * (part.2 + part.3), up * (part.1 + part.2), up * (part.0 + part.3))
+        return ((v[k] < 0) != (k.nonzeroBitCount & 1 == 1) ? k + L : k, m * m / e, next * next < 0.8 * m * m && least > 0.35 * m / 2)
     }
     static func letter(_ c: Int, _ cont: Bool) -> String {
         if cont { return c == 59 ? " " : c == 60 ? "\n" : c == 0 || c == 61 ? "" : String(UnicodeScalar(UInt8(min(126, c + 32)))) }
@@ -188,12 +193,13 @@ rows.append([Float](unsafeUninitializedCapacity: cols) { o, n in for c in 0..<co
                     while at + L <= sym.count {
                         for fb in 0..<bps {
                             let c = char(fb, cont) { soft[at + $0][(fb + $0) % bps] }
-                            tot += Double(c.q); cnt += 1; text += c.q > (cont ? 0.25 : 0.18) ? letter(c.code, cont) : ""
+                            tot += Double(c.q); cnt += 1; text += c.q > (cont ? 0.25 : 0.18) && c.clear ? letter(c.code, cont) : "·"
                         }
                         at += L
                     }
                     guard cnt >= minChars else { continue }
                     let q = tot / Double(cnt)
+                    while text.hasSuffix("·") { text.removeLast() }; while text.hasPrefix("·") { text.removeFirst() }      // half blocks before and after the signal
                     if q > (cont ? 0.44 : 0.32) + 0.6 / Double(cnt), q > (top?.metric ?? 0) { top = (cont, q, text) }
                 }
             }

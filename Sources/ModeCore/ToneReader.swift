@@ -128,6 +128,15 @@ final class ToneReader: LiveText {
             if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i) }       // a row of zeros is idle
         }
     }
+    /// The same, knowing which bits are not sure (`hole`: some already before these): -1 for a letter with one of them, with `many` if they are more than a code can hold, so more than one letter; a row of zeros that is not sure is no idle.
+    static func letters(_ b: [UInt8], _ blank: [Bool], _ reg: inout Int, _ hole: inout Bool, _ out: (_ code: Int, _ at: Int, _ many: Bool) -> Void) {
+        for (i, x) in b.enumerated() {
+            reg = min(1 << 40, reg << 1) | Int(x); hole = hole || blank[i]
+            guard reg & 7 == 1 else { continue }
+            let v = reg >> 1, size = Int.bitWidth - v.leadingZeroBitCount, sure = !hole; reg = 1; hole = false
+            if !sure { out(-1, i, size > Varicode.longest) } else if v > 0, v.trailingZeroBitCount < 12 { out(Varicode.fromMfsk[v] ?? -1, i, false) }
+        }
+    }
 
     /// Which reading gives a text: shifted tones, inverted band, staggered bit pairs, with or without correction.
     private func choose() -> Bool {
@@ -157,7 +166,7 @@ final class ToneReader: LiveText {
         if best.3 == 1 { skip = 1 }
         return true
     }
-    private var skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
+    private var ended = false, hole = false, skip = 0, fresh: Wording, early = true, closed: [Int] = [], heardRow = 0
     /// DominoEX: from which tone the band begins. Until the outermost tones have been heard it can change.
     private func edge() -> Int {
         let miss = (0...2 * Self.g).map { s in rows[0..<solid].reduce(Float(0)) { $0 + $1.max()! - $1[s..<s + 18].max()! } }, now = path?.shift ?? Self.g, b = miss.indices.min { miss[$0] < miss[$1] }!
@@ -178,10 +187,11 @@ final class ToneReader: LiveText {
         if locked ? now - heard > 40 * FS : now - max(lost, floorAt) > 6 * FS { over = true }
         if over { words.pause() }
         sent = words.text
-        guard sent != before || over, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let fit = fits / Float(max(1, count))
-        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, twice: !fec || fit < 0.93), to: nil, grid: nil)
-        r.checked = fec && fit > 0.9; r.done = over
+        let shut = words.ended
+        guard sent != before || over || shut != ended, !sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let fit = fits / Float(max(1, count)); ended = shut
+        var r = Reading(id: id, mode: mode, start: (first ?? at) / FS, freq: f0 + Double(n - 1) * spacing / 2, snr: Int((10 * log10(max(0.01, power) / Float(T / FS) / 2500)).rounded()), text: sent, from: Streamed.sender(sent, ended: ended, twice: !fec || fit < 0.93), to: nil, grid: nil)
+        r.checked = fec && fit > 0.9; r.done = over; r.ended = ended; r.twice = !fec || fit < 0.93
         return r
     }
     private func read(end: Bool) {
@@ -194,7 +204,7 @@ final class ToneReader: LiveText {
                 let span = (bps - 1) * depth, v = conv.push(c, end: end); guard !v.bits.isEmpty else { return }
                 fits += v.fit; count += 1
                 let sure: Float = v.fit > 0.97 ? 1.5 : v.fit < 0.86 ? -1 : 0
-                Self.letters(v.bits, &reg) { c, i in if picture == nil { self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
+                Self.letters(v.bits, v.blank, &reg, &hole) { c, i, many in if picture == nil { if many { self.words.add(-1) }; self.words.add(c, bonus: c < 0 ? 0 : sure); let u = (self.made + i) * 2 / self.bps; picture = self.closing(c, u + span + 10) ?? self.image(c, u) } }
                 made += v.bits.count
             }
             if let p = picture { floorAt = p; lost = p; locked = false }

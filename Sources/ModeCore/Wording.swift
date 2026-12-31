@@ -8,6 +8,7 @@ struct Wording {
     enum Alphabet { case mfsk, domino }
     struct Glyph { var c: Int, d: Float }                        // c: code; 256 and above secondary alphabet; -1 non-existent code
     private var tail: [Glyph] = [], fixed = "", inText = false, last = -2, same = 0
+    private var closing = Closing()                               // up to where `tail` begins
     private let chance: [Float]
     static let turn: Float = 8                                   // price for going from garbage to text and vice versa
 
@@ -54,7 +55,8 @@ struct Wording {
     /// `bonus`: how much the signal itself assures that the letter is good.
     mutating func add(_ c: Int, bonus: Float = 0) { tail.append(Glyph(c: c, d: score(c, after: last, same: same) + bonus)); same = c == last ? same + 1 : 1; if c >= 0 { last = c }; if tail.count > 500 { freeze() } }
     /// A new transmission: what follows must prove from scratch that it is text.
-    mutating func pause() { freeze(all: true); inText = false; last = -2 }
+    /// If the one before had not said that it was finished, something may be missing in between.
+    mutating func pause() { freeze(all: true); inText = false; last = -2; if !closing.ended, !fixed.isEmpty, !fixed.hasSuffix("… ") { fixed += " … " } }
     private func paths() -> [Bool] {
         var a: Float = inText ? 0 : -Self.turn, b: Float = inText ? -Self.turn : 0, back: [(Bool, Bool)] = []          // a text, b garbage
         for (i, g) in tail.enumerated() {
@@ -68,18 +70,22 @@ struct Wording {
         return o
     }
     private func write(_ g: ArraySlice<Glyph>, _ ok: ArraySlice<Bool>, _ t: inout String) {
-        for i in g.indices { if ok[i] { if g[i].c >= 0, g[i].c < 256 { t += Streamed.clean(g[i].c) } } else if i > g.startIndex ? ok[i - 1] : inText { if !t.isEmpty, !t.hasSuffix("… ") { t += " … " } } }
+        for i in g.indices { if ok[i] { if g[i].c >= 0, g[i].c < 256 { t += Streamed.clean(g[i].c) } else if g[i].c < 0, !t.isEmpty, !t.hasSuffix("··"), !t.hasSuffix("… ") { t += "·" } } else if i > g.startIndex ? ok[i - 1] : inText { if !t.isEmpty, !t.hasSuffix("… ") { t += " … " } } }
     }
     private mutating func freeze(all: Bool = false) {
         guard !tail.isEmpty else { return }
-        let ok = paths(), n = all ? tail.count : tail.count - 200; write(tail[..<n], ok[..<n], &fixed); inText = ok[n - 1]; tail.removeFirst(n)
+        let ok = paths()
+        let n = all ? tail.count : tail.count - 200; write(tail[..<n], ok[..<n], &fixed); close(tail[..<n], ok[..<n], &closing); inText = ok[n - 1]; tail.removeFirst(n)
     }
     /// Good text so far.
     var text: String {
         var t = fixed; write(tail[...], paths()[...], &t)
-        while t.hasSuffix(" … ") { t.removeLast(3) }
+        while t.hasSuffix(" … ") || t.hasSuffix("·") { t.removeLast(t.hasSuffix("·") ? 1 : 3) }
         return t
     }
+    private func close(_ g: ArraySlice<Glyph>, _ ok: ArraySlice<Bool>, _ c: inout Closing) { for i in g.indices { c.push(ok[i] && g[i].c >= 0 ? g[i].c : nil) } }
+    /// The station closed its last word, with a sign that the text does not show.
+    var ended: Bool { var c = closing; close(tail[...], paths()[...], &c); return c.ended }
     /// Is the last thing heard text?
     var good: Bool { tail.isEmpty ? inText : paths().last! }
     /// Score of the best stretch of text.
