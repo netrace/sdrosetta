@@ -1,6 +1,6 @@
 # COE 003: the same ticket got a second "no" on the callsign list
 
-Date: 2026-12-30 · Status: open · Part of the team: `core` · Tickets: #4, #5, #6, #10
+Date: 2026-12-30 · Status: open · Blocks versions: no (nothing of it was merged) · Part of the team: `core` · Tickets: #4, #5, #6, #10
 
 **What happened.** Ticket #4 was to keep cut callsigns out of the list without losing whole ones. The first version lost some whole ones; the repair let some cut ones back in, and left out a case that the first review had named.
 

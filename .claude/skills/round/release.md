@@ -2,7 +2,7 @@
 
 Asked for by IU2VTP on 30 December 2026: versions go out by themselves, the project is an experiment. Installed copies on Mac and Windows update themselves, so **a mistake reaches real people the same day**: `scripts/ship.sh` checks everything and is the only way. A check that stops it is never loosened, skipped or worked round to get a version out: the version waits.
 
-1. `python3 -I scripts/board.py next` says RELEASE when three tickets, or one P1, are in `main` since the last version, or when something has waited a week. At most one version a day, none with an open COE.
+1. `python3 -I scripts/board.py next` says RELEASE when three tickets, or one P1, are in `main` since the last version, or when something has waited a week. At most one version a day, none with an open COE that blocks versions: one whose mistake is in what would be published, or in the way of publishing (`.claude/coe/README.md`).
 2. Notes in a file outside the repository, for people who use the app and have never seen a ticket: `## What is new` (each ticket: what changes for them, which system, its number `#N`), `## Not tried` (from the tickets and `docs/WINDOWS.md`, never from memory; real radio, stick and Windows computer if they were not used). No promise, no callsigns.
 3. A **new** agent reads them against the tickets and the changes since the last version, with this question only: is there anything false, exaggerated or left out? Correct what it finds.
 4. `scripts/ship.sh NOTES.md` in the background (up to an hour and a half): it raises the version, pushes, waits for Windows, runs every test, tries the update of an installed copy, signs, publishes, downloads again and compares. Only `PUBLISHED X.Y` as its last line means published.

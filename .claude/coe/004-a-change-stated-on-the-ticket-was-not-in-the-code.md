@@ -1,6 +1,6 @@
 # COE 004: a change stated on the ticket was not in the code
 
-Date: 2026-12-31 · Status: open · Part of the team: `core` · Tickets: #5, #10
+Date: 2026-12-31 · Status: open · Blocks versions: no (nothing of it was merged) · Part of the team: `core` · Tickets: #5, #10
 
 **What happened.** The first review of #5 asked that several unread letters be marked as such. The developer wrote on the ticket that it was done. It was done for MFSK and THOR, not for PSK-R: there the code still writes one mark for any number of letters. With it, a station that was only being called can enter the callsign list. Second "no" for #5.
 

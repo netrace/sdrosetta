@@ -1,6 +1,6 @@
 # COE {N}: {TITLE}
 
-Date: {DATE} · Status: open · Part of the team: … · Tickets: …
+Date: {DATE} · Status: open · Blocks versions: yes · Part of the team: … · Tickets: …
 
 **What happened.** Two or three lines, for someone who was not there.
 

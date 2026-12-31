@@ -94,11 +94,13 @@ def step(n):
     todo = [k for k in needs(n) if last.get(k) != ("yes", tip)]
     return f"`ask {n} {todo[0]}`" if todo else f"`merge {n}`"
 
-def coes():
+def coes(blocking=False):
+    """The open ones; `blocking`: only those that stop a version. One that does not say so stops it."""
     out = []
     for f in sorted(glob.glob(os.path.join(CODE, ".claude", "coe", "[0-9]*.md"))):
         s = clean(open(f, encoding="utf-8").read()); k = os.path.basename(f)[:3]; there = f"**{k}**" in open(os.path.join(CODE, ".claude", "coe", "README.md"), encoding="utf-8").read()
-        if "Status: closed" not in s: out.append("open: " + s.splitlines()[0][2:])
+        free = re.search(r"^Date:.*Blocks versions: no \(\w", s, re.M)
+        if "Status: closed" not in s: blocking and free or out.append(("open: " if free else "open, blocks versions: ") + s.splitlines()[0][2:])
         elif re.search(r"\| *\n*\|---\|---\|---\|\s*\n(?!\|)", s) or not there: out.append("closed without a mechanism or a lesson: " + s.splitlines()[0][2:])
     return out
 def stopped():
@@ -113,14 +115,14 @@ def unreleased():
     return sorted({int(x) for x in re.findall(r"\(#(\d+)\)$", git("log", "--merges", "--format=%s", at[-1] + "..main"), re.M)}), days, v
 def due():
     l, days, v = unreleased()
-    if not l or days < 20 / 24 or coes(): return None
+    if not l or days < 20 / 24 or coes(True): return None
     if len(l) >= 3 or days >= 7 or any("P1" in tags(ticket(str(n))) for n in l): return f"RELEASE: {', '.join(f'#{n}' for n in l)} merged since {v}\nnow: as in .claude/skills/round/release.md"
 def may_release(f):
     s = clean(open(f, encoding="utf-8").read()); l, days, v = unreleased(); no = []
     if x := stopped(): no.append(f"stopped by IU2VTP: {x}")
     if not l: no.append(f"nothing merged since {v}")
     if days < 20 / 24: no.append(f"{v} is only {days * 24:.0f} hours old")
-    no += coes()
+    no += coes(True)
     if miss := [n for n in l if not re.search(rf"#{n}\b", s)]: no.append("not in the notes: " + ", ".join(f"#{n}" for n in miss))
     for h in "## What is new", "## Not tried":
         if h not in s: no.append(f"the notes lack “{h}”")

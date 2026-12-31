@@ -17,7 +17,7 @@ Not for a mistake that review or test stopped at the first try: that is what the
 2. Ask why until you reach something that can be changed: usually five times. Two questions always: why did it happen, and why did **nobody notice before**?
 3. At least one **mechanism**: a test, a check in a script, a gate, one place instead of three copies. If only a rule is possible, say why. Show that it would have stopped *this* mistake: run it on the wrong version.
 4. What needs code becomes a ticket (`new team bug AREA P1|P2 …`), with its number in the COE. What changes roles or rules goes to IU2VTP (column `owner`).
-5. One line below, in **Lessons**. Every role reads that list before starting. Status `closed` only when the mechanism is in `main` and has been seen to work.
+5. One line below, in **Lessons**. Every role reads that list before starting. **Does it block versions?** The first lines say `Blocks versions: no (reason)` only if nothing of the mistake is in `main` and it does not concern checking, signing or publishing; otherwise `yes`. Without that line it blocks. Status `closed` only when the mechanism is in `main` and has been seen to work.
 6. If the same error comes back, the old COE is reopened: its mechanism was not enough.
 
 They are public and in English: no callsigns, no folders, no names. A hole in the security of the app is not described here before it is repaired and published: tell IU2VTP.

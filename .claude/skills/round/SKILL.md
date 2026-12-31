@@ -33,7 +33,7 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 ## `build`
 Nobody leads it: **the board gives out the work, and who takes it carries it to the end.**
 1. `git status` must be clean and on `main`; if not, end: someone is working there.
-2. The last Windows run (`gh run list -R netrace/sdrosetta --workflow windows.yml -L 1`): if it failed because of a ticket already merged, that comes first, as a P1 bug (`new team bug windows P1 …`). `board.py coes`: an open one is finished first.
+2. The last Windows run (`gh run list -R netrace/sdrosetta --workflow windows.yml -L 1`): if it failed because of a ticket already merged, that comes first, as a P1 bug (`new team bug windows P1 …`). `board.py coes`: one that blocks versions is finished first; the others are closed when their mechanism is in `main`.
 3. `python3 -I scripts/board.py next`, and do what it says, **yourself, in the role it names**: read that role, and for a ticket `.claude/skills/round/developer.md`. The only other agents are those who judge your work and those you ask for help.
 4. When it is done, `next` again. End at "NOTHING", after two tickets, or when three hours have passed: what is half done stays on its branch and `next` finds it again.
 5. When `next` says RELEASE, `.claude/skills/round/release.md`: it counts as the last piece of work of the round.
