@@ -29,7 +29,7 @@ From the ticket's worktree, after `./mb.sh` there (the main folder must be built
 3. **Does it make things up?** Always, when a threshold or an acceptance rule was touched: `scripts/against.sh --traps --seeds 2`, and the noise bench of the family (`--noise 600`, `--airnoise 600`, `--iqnoise 600`, `--arqnoise --hours 1`). One more false reading weighs more than one more dB.
 4. **Callsigns** of a text mode: `--holes --only NAME`, then again with two other `--base N`. Text alone: `--holes --only text`, one second.
 5. **Real signals**: `scripts/against.sh --content FILE.wav --just MODE` (seconds), then `scripts/against.sh FILE.wav` (the whole recogniser). Names in `recordings/`; they never leave this Mac.
-6. **All of it**, once, when the work is finished and nothing else is running: `scripts/all.sh`, in the background.
+6. **All of it** (`scripts/all.sh`) is run once a ticket, by the `tester` (IU2VTP, 31/12/2026). Whoever develops tries what was touched and what shares its code, and says on the ticket that the full run is still to be done.
 
 Aim at about a minute a trial: fewer strengths around the weak end (`--low`, `--high`, `--step`), more `--tries`. Two short ones side by side, never a long one next to `all.sh`.
 

@@ -22,6 +22,7 @@ if [[ -z $TRY ]]; then
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" || stop "commit"
   fi
+  grep -qF "SDRosetta-$V.dmg" $N && grep -qF "SDRosetta-$V-Windows.exe" $N && grep -qF "...v$V" $N || stop "the notes are not of version $V"      # the raised version is used next time
   scripts/publish.sh > /dev/null 2>&1 || stop "scripts/publish.sh"
 fi
 echo "version $V: checks begin $(date +%H:%M)"; T=$(mktemp -d)
