@@ -154,6 +154,9 @@ def next_job():
         return f"TAKE {line(l[0])}\nnow: `start {l[0]['number']}`, as in .claude/agents/{next((a for a in AREAS if a in tags(l[0])), 'core')}.md"
     return "NOTHING to do: end here"
 
+def follows(n):
+    """Will a version come out once this ticket is in? Then `scripts/ship.sh` makes the full run, on what is really published (asked for by IU2VTP, 31/12/2026)."""
+    l = unreleased()[0]; return len(set(l) | {int(n)}) >= 3 or any("P1" in tags(ticket(str(x))) for x in set(l) | {int(n)})
 def ask(n, k):
     if git("status", "--porcelain", "--untracked-files=no", cwd=place(n)): sys.exit("there are changes not committed: commit them first")
     if ahead(n): sys.exit("main has gone ahead: merge main into the branch and try it again first")
@@ -164,11 +167,12 @@ def ask(n, k):
     if k == "test" and "review" in want and not holds("review", last, tip): sys.exit("the review comes first, with a yes on this very commit or on the same lines")
     move(n, "review" if k == "review" else "testing")
     role = "reviewer" if k == "review" else "tester"
+    full = "" if k == "review" else "\nA version comes out after this ticket and scripts/ship.sh makes the full run then: do not run scripts/all.sh, try what the change touches." if follows(n) else "\nNo version follows this ticket at once: scripts/all.sh, once, is yours."
     return f"""Start a NEW agent, wait for it, and give it these words only. Do not add what you think of the change: it must judge by itself.
 
 You are the `{role}` of the SDRosetta team. Main folder: {CODE}. Read there .claude/agents/{role}.md and .claude/coe/README.md, then the ticket with its comments: `python3 -I scripts/board.py show {n}`.
 The change to judge: worktree {place(n)}, commit {tip}, `git diff main...{branch(n)}`.{'' if 'review' in want else ' Nobody else reads this change: read it all yourself, as in .claude/agents/reviewer.md.'}
-What the developer states on the ticket is to be checked, not believed. Change nothing. Give the verdict yourself: `python3 -I scripts/board.py verdict {n} {k} yes|no FILE`, run from the main folder. Then answer in five lines at most: the verdict, and what you did not try."""
+What the developer states on the ticket is to be checked, not believed. Change nothing.{full} Give the verdict yourself: `python3 -I scripts/board.py verdict {n} {k} yes|no FILE`, run from the main folder. Then answer in five lines at most: the verdict, and what you did not try."""
 
 def merge(n):
     b, tip = branch(n), git("rev-parse", branch(n)); t = ticket(n); last = verdicts(t)

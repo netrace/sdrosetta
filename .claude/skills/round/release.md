@@ -11,7 +11,7 @@ Asked for by IU2VTP on 30 December 2026: versions go out by themselves, the proj
    - `## Not tried`: from the tickets and `docs/WINDOWS.md`, never from memory. No promise, no callsigns of real people.
 3. A **new** agent reads them against the tickets and the changes since the last version, with this question only: is there anything false, exaggerated or left out, or that someone who only uses the app would not understand? Correct what it finds.
 4. `scripts/ship.sh NOTES.md` in the background (up to an hour and a half): it raises the version, pushes, waits for Windows, runs every test, tries the update of an installed copy, signs, publishes, downloads again and compares. Only `PUBLISHED X.Y` as its last line means published.
-5. `NOT PUBLISHED`: read why. A defect in the product is a ticket P1; the version already raised is used again next time.
+5. `NOT PUBLISHED`: read why. The full run is made here for all the tickets of the version: if it fails, find which ticket did it (`scripts/against.sh` on the commit before each merge), `git revert -m 1` that merge or repair it, and a COE. A defect in the product is a ticket P1; the version already raised is used again next time.
 6. After a version: the first `users` round uses the published copy, downloaded, not the one built here.
 7. **A bad version** (it does not open, loses data, reports what it must not, updates badly): `scripts/ship.sh --withdraw X.Y` at once, then a P1 ticket and a COE. Copies already updated stay as they are until the next version: the repair is urgent.
 
