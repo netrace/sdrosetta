@@ -73,7 +73,11 @@ def verdicts(t):
     for c in t["comments"]:
         if c["author"]["login"] == ME and (m := re.match(r"\*\*verdict (review|test)\*\*\n\n(yes|no) ([0-9a-f]{40})", c["body"])): out[m[1]] = (m[2], m[3])
     return out
-def ahead(n): return git("merge-base", "main", branch(n)) != git("rev-parse", "main")
+# pages, notes, roles and pictures: they change nothing of what the judges tried (asked for by IU2VTP, 31/12/2026)
+QUIET = r"(docs/|\.claude/)|.*\.(md|png|ico|jpg)$"
+def ahead(n):
+    """What `main` has got since the branch began that may change the result of a trial."""
+    return [f for f in git("diff", "--name-only", "--no-renames", git("merge-base", "main", branch(n)), "main").splitlines() if not re.match(QUIET, f)]
 
 DEVELOPERS = ["dsp", "vhf", "core", "mac", "windows"]
 def noes(t): return sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in t["comments"])
@@ -163,6 +167,7 @@ def merge(n):
         if last.get(k) != ("yes", tip): sys.exit(f"no '{k}: yes' on {tip[:9]} (found: {last.get(k)}): not merged")
     if git("branch", "--show-current") != "main" or git("status", "--porcelain", "--untracked-files=no"): sys.exit("the main folder is not on a clean main: not merged")
     if ahead(n): sys.exit("main has gone ahead: merge main into the branch, then ask for the verdicts again")
+    git("merge-tree", "--write-tree", "main", b)      # stops here if the two do not fit together
     git("merge", "--no-ff", "-m", f"{t['title']} (#{n})\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>", b); print("merged", git("rev-parse", "--short", "HEAD"))
 
 def drop(n):
