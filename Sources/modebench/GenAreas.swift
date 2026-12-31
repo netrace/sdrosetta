@@ -70,9 +70,11 @@ private func scenes() -> [Scene] {
         ("Olivia 8/250", 1325, { r in olivia(1200, 8, 250, D - 1, contestia: false, &r) }), ("MFSK16", 1325, { r in tones((0..<Int((D - 1) * 15.625)).map { _ in r.i(16) }, 0.064, 15.625, 1083) }),
         ("FT8", 1250, { r in var y = [Float](repeating: 0, count: Int(D * fs)); for t in [0.5, 15.5] { let s = slot(SyncMode.all[0], 1200, &r); for i in s.indices where i + Int(t * fs) < y.count { y[i + Int(t * fs)] += s[i] } }; return y }),
         ("FT8, five", 1500, { r in var y = [Float](repeating: 0, count: Int(D * fs)); for t in [0.5, 15.5] { for f in [1000.0, 1090, 1200, 1320, 1450] { let s = slot(SyncMode.all[0], f, &r); for i in s.indices where i + Int(t * fs) < y.count { y[i + Int(t * fs)] += s[i] } } }; return y })]
-    for (k, top, make) in kinds where only == nil || k.contains(only!) { for (way, snr, fade) in [("strong", 25.0, false), ("medium", 10, false), ("strong, fading", 25, true), ("medium, fading", 12, true), ("strong, pauses", 25, false)] {
+    var count: UInt64 = 0      // the noise of a scene is the same with `--only` too
+    for (k, top, make) in kinds { for (way, snr, fade) in [("strong", 25.0, false), ("medium", 10, false), ("strong, fading", 25, true), ("medium, fading", 12, true), ("strong, pauses", 25, false)] {
         for gap in args.contains("--fine") ? [nil, 15, 30, 60, 100, 150] : [nil, 15, 60] as [Double?] {
-            let seed = UInt64(out.count) + 1 + 1000 * base, u = gap.map { (top + $0, top + $0 + 120) }
+            count += 1; guard only == nil || k.contains(only!) else { continue }
+            let seed = count + 1000 * base, u = gap.map { (top + $0, top + $0 + 120) }
             out.append(Scene(known: k, name: "\(k), \(way)" + (gap.map { ", unknown at \(Int($0)) Hz" } ?? ""), unknown: u) {
                 var r = RNG(s: seed), y = make(&r); y += [Float](repeating: 0, count: max(0, n - y.count)); y = Array(y.prefix(n)); let a = level(y); for i in y.indices { y[i] /= a }
                 if way.hasSuffix("pauses") { for i in y.indices where Int(Double(i) / fs) % 14 >= 9 { y[i] = 0 } }
