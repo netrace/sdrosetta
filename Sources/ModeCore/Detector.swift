@@ -434,9 +434,9 @@ public final class ModeDetector {
     /// An area without a name never lies over a signal that has one, nor over another such area: what was shown before the name was found is withdrawn.
     private func tidy() {
         let known = named([]); func over(_ h: Hit, _ lo: Double, _ hi: Double) -> Bool { let w = min(h.hi, hi) - max(h.lo, lo); return w > 20 || w > 0.3 * min(h.hi - h.lo, hi - lo) }
-        signals.removeAll { s in Self.vague(s.hit) && known.contains { over(s.hit, $0.lo, $0.hi) } }
+        signals.removeAll { s in Self.vague(s.hit) && time - s.last < 12 && known.contains { over(s.hit, $0.lo, $0.hi) } }
         let areas = signals.filter { Self.vague($0.hit) && Self.isActive($0, at: time) }
-        signals.removeAll { s in Self.vague(s.hit) && areas.contains { $0.id != s.id && over(s.hit, $0.hit.lo, $0.hit.hi) && ($0.last, $0.id) > (s.last, s.id) } }
+        signals.removeAll { s in Self.vague(s.hit) && time - s.last < 12 && areas.contains { $0.id != s.id && over(s.hit, $0.hit.lo, $0.hit.hi) && ($0.last, $0.id) > (s.last, s.id) } }
     }
 
     /// What emerges from the noise and nobody recognised: it is described and nothing more. The signals with a name are first taken out of the spectrum, with a little beside them.
@@ -444,7 +444,7 @@ public final class ModeDetector {
         var out: [Hit] = [], a = -1, gap = 0
         let lo = p.bin(250), hi = p.bin(3250)
         var taken = [Bool](repeating: false, count: p.p.count)
-        for (f0, f1) in named(hits) { let m = max(12, 0.1 * (f1 - f0)); for k in max(0, p.bin(f0 - m))...max(0, min(taken.count - 1, p.bin(f1 + m))) { taken[k] = true } }
+        for (f0, f1) in named(hits) { let m = max(12, 0.1 * (f1 - f0)); for k in taken.indices where Double(k) * p.hz > f0 - m && Double(k) * p.hz < f1 + m { taken[k] = true } }
         /// Beside a signal with a name (as near as two pieces of one area may be) its own edges remain: narrow pieces, or skirts that fall going away from it. Another signal does not.
         func skirt(_ from: Int, _ to: Int) -> Bool {
             let left = (max(0, from - 12)..<from).contains { taken[$0] }, right = (to..<min(taken.count, to + 12)).contains { taken[$0] }; guard left || right else { return false }
