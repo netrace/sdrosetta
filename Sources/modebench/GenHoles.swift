@@ -63,8 +63,9 @@ private func textHoles(_ talk: Bool) -> Int {
 private func slashHoles(_ talk: Bool) -> Int {
     var bad = 0, n = 0, listed = 0
     func say(_ s: String) { bad += 1; if talk || bad < 13 { print("  slash: " + s) } }
-    for s in ["\(C)/P", "\(C)/M", "\(C)/MM", "\(C)/AM", "\(C)/QRP", "\(C)/3", "EA8/\(C)", "F/\(C)", "9A/\(C)", "VP2E/\(C)", "3B8/\(C)", "\(C)/EA8", "EA8/\(C)/P"] { n += 1; let g = names("CQ DE \(s) K"); if g != [s] { say("“\(s)” gives \(g.sorted())") } }
-    for s in ["\(C)/", "/\(C)", "\(C)//P", "599/\(C)", "\(C)/\(near)", "\(C)/599", "EA8/", "EA8/P", "\(C)/QTH/P/M", "A/B/C", "/"] { n += 1; let g = names("CQ DE \(s) K"); if !g.isEmpty { say("“\(s)” gives \(g.sorted()), must give none") } }
+    for s in ["\(C)/P", "\(C)/M", "\(C)/MM", "\(C)/AM", "\(C)/QRP", "\(C)/3", "EA8/\(C)", "F/\(C)", "9A/\(C)", "VP2E/\(C)", "3B8/\(C)", "VK9N/\(C)", "\(C)/VP2E", "\(C)/EA8", "EA8/\(C)/P"] { n += 1; let g = names("CQ DE \(s) K"); if g != [s] { say("“\(s)” gives \(g.sorted())") } }
+    for s in ["\(C)/", "/\(C)", "\(C)//P", "599/\(C)", "\(C)/\(near)", "\(short)/\(C)", "\(C)/\(short)", "VP2E/P", "\(C)/599", "EA8/", "EA8/P", "\(C)/QTH/P/M", "A/B/C", "/"] { n += 1; let g = names("CQ DE \(s) K"); if !g.isEmpty { say("“\(s)” gives \(g.sorted()), must give none") } }
+    for (t, yes) in [("\(C)_· … K", false), ("\(C)_ … K", false), ("\(C).", false), ("\(C)/P.", false), ("\(C)/P. K", true), ("\(C)/P\n", true)] { n += 1; let g = names("CQ DE " + t); if g.isEmpty == yes { say("“\(t)” gives \(g.sorted())") } }
     for call in ["\(C)/P", "\(C)/MM", "\(C)/3", "EA8/\(C)", "F/\(C)", "EA8/\(C)/P"] { let f = shapes(call); for s in ["CQ DE \(call) \(call) PSE K", "CQ DE \(call) PSE K", "\(near) DE \(call) \(call) K "] {
         let c = Array(s)
         for (mark, sizes) in [("", [0]), ("·", [0, 1]), ("··", [2]), (" … ", [0, 1, 2, 3, 4, 5, 6, 9])] { for size in sizes { for at in 0...(c.count - size) {
@@ -264,14 +265,14 @@ private func weakList(_ modes: [String], _ talk: Bool) {
 }
 
 /// The signal lost while a callsign is being sent, with no idle before: every mode, from before "DE" to after the last callsign, for 0.3 to 7 s. Only who says "DE" may be listed, and whole.
-/// A: one station. B: another one answers it, and is then called: `C` is sent whole, but never after "DE". B1: the same with each callsign sent once. S, S1: as B and B1, with a short callsign.
+/// A: one station. B: another one answers it, and is then called: `C` is sent whole, but never after "DE". B1: the same with each callsign sent once. S, S1: as B and B1, with a short callsign. P: as A, with a prefix and a suffix.
 /// Each instant is tried with two of the seven lengths, others with another `--base`; `--fine`: with all of them. `--burst 1`: in place of the signal, a crash of static as loud.
 private func lossHoles(_ modes: [String], _ talk: Bool) -> Int {
-    let lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
+    let far = "EA8/\(C)/P", lengths = [0.3, 0.7, 1.2, 2, 3, 4.5, 7], fine = args.contains("--fine"), l = NSLock(), burst = opt("--burst").flatMap(Float.init) ?? 0; var bad = 0
     for m in modes {
         // what a program sends before and after the text (interleaver run out, idle) is counted in the length: start as much earlier
         let (heard, width) = shape(m), after = " THE QUICK BROWN FOX JUMPS "; var all = 0, right = 0, wrong = 0
-        for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C)] + [("B", near), ("S", short)].flatMap { k, O in
+        for (kind, head, mid, who) in [("A", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(C) \(C) PSE K", C), ("P", "CQ CQ CQ THE QUICK BROWN FOX ", "DE \(far) \(far) PSE K", far)] + [("B", near), ("S", short)].flatMap { k, O in
             [(k, "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) \(O) K \(C) \(C) DE \(O)", O), (k + "1", "THE QUICK BROWN FOX JUMPS TU ", "DE \(O) K \(C) DE \(O)", O)] } {
             let full = wave(m, head + mid + after), from = max(0, wave(m, head).count - wave(m, "").count - 16000), to = wave(m, head + mid).count, step = max(800, (to - from) / 40), first = from + step * (other % 5) / 5
             var jobs: [(Int, Double)] = []

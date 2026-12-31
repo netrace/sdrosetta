@@ -24,6 +24,19 @@ public enum SpokenCalls {
         let t = s.uppercased(), p = t.split(whereSeparator: { $0 == "/" || $0 == "-" }).map(String.init)
         return p.contains(where: valid) ? t : nil
     }
+    /// A plain callsign, or one as sent away from home: the prefix of another country before it, a suffix after it, or both. Not two callsigns, nor a report, nor a "/" with nothing beside it.
+    static func sent(_ s: String) -> Bool {
+        let p = s.split(separator: "/", omittingEmptySubsequences: false).map(String.init); guard p.count > 1 else { return valid(s) }
+        func own(_ s: String) -> Bool { valid(s) && !fits(s, islands) }
+        guard p.count < 4, p.filter(own).count == 1, let i = p.firstIndex(where: own), i < 2, p.count - i < 3 else { return false }
+        return (i == 0 || fits(p[0], abroad)) && (i == p.count - 1 || fits(p[i + 1], suffix) || fits(p[i + 1], abroad))
+    }
+    private static func fits(_ s: String, _ r: NSRegularExpression) -> Bool { r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
+    private static let suffix = try! NSRegularExpression(pattern: "^([0-9]|[A-Z]|MM|AM|PM|LH|LGT|QRPP?)$")
+    /// Prefixes of islands that end with a letter, and so look like a short callsign.
+    private static let islands = try! NSRegularExpression(pattern: "^(VP2[EMV]|VP6D|VK9[CLMNWX]|CE0[XYZ]|PY0[FST]|HK0[AM]|KH[57]K)$")
+    /// F, EA, EA8, 9A, 3B8, and the islands.
+    private static let abroad = try! NSRegularExpression(pattern: "^([BFGIKMNRW]|[A-PR-Z][A-Z]|[2-9][A-Z]|[A-Z][2-9])[0-9]?$|^(VP2[EMV]|VP6D|VK9[CLMNWX]|CE0[XYZ]|PY0[FST]|HK0[AM]|KH[57]K)$")
     static func valid(_ s: String) -> Bool { whole.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
 
     /// Callsigns in the order they are spoken, repetitions included.
