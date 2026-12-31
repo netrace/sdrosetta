@@ -54,4 +54,4 @@ random.seed(3)
 # from the fifth second two windows of the recogniser end inside a CW callsign
 save(sys.argv[1], (3, olivia("XCQ DE OH1TST OH1TST PSE K  OH1TST DE IK0TST K  ", 1500)), (5, cw("CQ CQ DE IK0TST IK0TST PSE K  THE QUICK BROWN  IK0TST DE OH1TST OH1TST K ", 700, 25)))
 # a hole before DE takes nothing from the callsign after it; between DE and the callsign others may have been named: OH3TST must not be listed
-save(sys.argv[2], (3, gap("CQ CQ CQ OM DE OH2TST PSE K K DE CQ OH3TST PSE K", 1500, 3, 11)))
+save(sys.argv[2], (3, gap("CQ CQ CQ OM DE OH2TST/P PSE K DE CQ OH3TST PSE K", 1500, 3, 11)))

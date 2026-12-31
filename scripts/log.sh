@@ -9,7 +9,7 @@ for b in corebench modebench; do nice swift build -j 4 -c release --product $b -
 .build/release/modebench --list-signals $G/packets.wav || { echo "callsign list: no generated signal"; exit 1 }
 .build/release/modebench --holes > $G/said; H=$?; grep -E "wrong|WRONG|CUT|LOST|must not" $G/said | grep -v " 0 wrong"      # on its own: the others listen in real time
 P=(); .build/release/corebench $G/olivia.wav --fake-radio 14070 --language en --check --expect OH1TST,IK0TST --read Olivia,CW & P+=($!)
-.build/release/corebench $G/holes.wav --fake-radio 14070 --language en --check --expect OH2TST --read Olivia & P+=($!)
+.build/release/corebench $G/holes.wav --fake-radio 14070 --language en --check --expect OH2TST/P --read Olivia & P+=($!)
 .build/release/corebench $G/packets.wav --fake-radio 14070 --language en --check --expect OH1TST,OH3TST --read PACTOR-1,PACTOR-3,STANAG & P+=($!)
 for f in $F; do k=${f#*:}; .build/release/corebench recordings/${f%:*}.wav ${k:+--fake-radio} $k --language en --check & P+=($!); done
 [[ $H == 0 ]] && echo "holes in callsigns: as they must be" || echo "holes in callsigns: WRONG"

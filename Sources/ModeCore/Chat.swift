@@ -29,10 +29,12 @@ public enum Streamed {
         func dot(_ k: Int) -> Bool { c.indices.contains(k) && c[k] == "·" }
         /// " … ", or " […]" in place of a file, touches the word: the space before it was added by the reader. A received one makes two.
         func torn(_ k: Int, _ step: Int) -> Bool { let n = c.indices.contains(k + step) && c[k + step] == "[" ? k + 2 * step : k + step; return c.indices.contains(k) && c[k] == " " && c.indices.contains(n) && c[n] == "…" }
+        /// A sign other than a space, read right beside a hole or as the last thing so far, may be a "/" read wrong: it closes nothing until something is read after it.
+        func loose(_ k: Int) -> Bool { c.indices.contains(k) && !c[k].isWhitespace && !ended && (k + 1 == c.count || dot(k + 1) || torn(k + 1, 1)) }
         while i < c.count {
             guard sign(c[i]) || dot(i) else { if c[i] == "…" { far = true }; i += 1; continue }
             var j = i; while j < c.count, sign(c[j]) || dot(j) { j += 1 }
-            var a = i; let shut = !torn(j, 1) && (j < c.count || ended || twice), clear = !torn(i - 1, -1)
+            var a = i; let shut = !torn(j, 1) && !loose(j) && (j < c.count || ended || twice), clear = !torn(i - 1, -1)
             // "DE·CALL": the unread character is probably the space
             if j - i > 2, c[i] == "D", c[i + 1] == "E", dot(i + 2) { w.append(("DE", true, far)); far = false; a = i + 2 }
             let s = String(c[a..<j]); w.append((s, clear && shut && !s.contains("·"), far)); i = j; far = false
@@ -46,7 +48,7 @@ public enum Streamed {
                 let s = w[n].text; n += 1
                 guard n < w.count, !w[n].far, w[n].whole, s == "·" || same(s, w[n].text) else { continue }
             }
-            guard w[n].whole, SpokenCalls.valid(w[n].text) else { continue }
+            guard w[n].whole, SpokenCalls.sent(w[n].text) else { continue }
             let s = w[n].text, times = w.filter { $0.whole && $0.text == s }.count; out.removeAll { $0.call == s }
             if !twice || times > 1 { out.append((s, times)) }
         }
