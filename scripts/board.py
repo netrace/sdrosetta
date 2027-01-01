@@ -264,11 +264,12 @@ def due():
     l, days, v = unreleased()
     if not l or days < 20 / 24 or coes(True): return None
     if len(l) >= 3 or days >= 7 or any("P1" in tags(ticket(str(n))) for n in l): return f"RELEASE: {', '.join(f'#{n}' for n in l)} merged since {v}\nnow: as in .claude/skills/round/release.md"
+SOON = {"4.1"}      # the version after these need not wait 20 hours: said each time by IU2VTP, for that one only. 4.2 after 4.1: "urgent", 01/01/2027
 def may_release(f):
     s = clean(open(f, encoding="utf-8").read()); l, days, v = unreleased(); no = []
     if x := stopped(): no.append(f"stopped by IU2VTP: {x}")
     if not l: no.append(f"nothing merged since {v}")
-    if days < 20 / 24: no.append(f"{v} is only {days * 24:.0f} hours old")
+    if days < 20 / 24 and v not in SOON: no.append(f"{v} is only {days * 24:.0f} hours old")
     no += coes(True)
     if miss := [n for n in l if not re.search(rf"#{n}\b", s)]: no.append("not in the notes: " + ", ".join(f"#{n}" for n in miss))
     for h in "## What is new", "## Not tried", "## Installing", ".dmg`", "-Windows.exe`", "/compare/v":
