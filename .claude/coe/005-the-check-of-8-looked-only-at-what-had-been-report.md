@@ -1,6 +1,6 @@
 # COE 005: the check of #8 looked only at what had been reported
 
-Date: 2026-12-31 · Status: open · Blocks versions: no (nothing of it was merged) · Part of the team: `dsp` · Tickets: #8, #21
+Date: 2026-12-31 · Status: open · Blocks versions: no (what was wrong was never merged, and #21 came in with a yes from review and test) · Part of the team: `dsp` · Tickets: #8, #21, #29
 
 **What happened.** Ticket #8 was to stop areas called "Unknown signal" from covering signals already recognised. That worked, but each of the two versions judged made something else worse: in the first, signals still on the air went out and came back; in the second, the edges of NAVTEX and RTTY were shown as unknown signals. Two "no", and the ticket stopped.
 
@@ -25,7 +25,8 @@ Date: 2026-12-31 · Status: open · Blocks versions: no (nothing of it was merge
 **What changes.**
 | Mechanism | Ticket or commit | Seen to stop this error |
 |---|---|---|
-| `modebench --areas --steady`, run by `scripts/all.sh`: a signal that is on the air must stay active | on the branch of #8, comes with #21 | yes: it fails on 9e8bf90 |
-| `modebench --areas` takes every mode that the bench can generate, alone, and an area beside it is a fault with its exit code | #21, not done | not yet: it must be seen to fail on 9d31d2f |
+| `modebench --areas --steady`, run by `scripts/all.sh`: a signal that is on the air must stay active | in `main` with #21 | yes: it fails on 9e8bf90 |
+| `modebench --areas --alone`, run by `scripts/all.sh`: every mode that the bench can generate, alone; an area beside it is a fault with its exit code | in `main` with #21 | yes: at 15 dB it fails on 9d31d2f, naming RTTY 75, NAVTEX and PSK250 among others |
+| A fault found by these checks stops `scripts/ship.sh`: today the full run only prints "WRONG", seen by the tester of #21 | #29, not done | not yet: this COE stays open until then |
 
 **Lesson.** A check asks two things: is the fault gone, and is everything that depended on the removed part still there. It takes every mode the bench can make, and a figure that can be bad makes it fail.
