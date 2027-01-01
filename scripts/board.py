@@ -3,7 +3,8 @@
   board.py new WHO bug|feature|idea AREA P1|P2|P3 "TITLE" FILE     opens a ticket (FILE: what was done, seen, expected)
   board.py list [COLUMN] | show N | mine WHO                  reads
   board.py say N WHO FILE                                     writes a comment, signed by the role
-  board.py move N COLUMN | set N AREA P?                      moves or sorts it
+  board.py move N COLUMN | set N AREA P?                      moves or sorts it (done: only if its work is in main)
+  board.py replace N M | refuse N WHO FILE                    closes it: M is the same or goes on with it, or it will not be done and FILE says why
   board.py next                                               the next piece of work and how to do it: the board gives out the work, nobody else
   board.py ask N review|test                                  checks that the branch is ready and prints the words for the one who judges it
   board.py start N                                            branch ticket/N in its own worktree (at most two at once)
@@ -35,7 +36,7 @@ gh = lambda *a, **k: run("gh", *a, **k)
 git = lambda *a, **k: run("git", *a, **k)
 def number(s): return str(int(s))
 def pick(x, among, what): return x if x in among else sys.exit(f"{what}: one of {', '.join(among)}")
-def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,updatedAt,closedAt"))
+def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,stateReason,updatedAt,closedAt"))
 def tags(t): return [l["name"] for l in t["labels"]]
 def column(t): return "done" if t["state"] == "CLOSED" else next((c for c in COLUMNS if c in tags(t)), "new")
 def ticket(n):
@@ -51,22 +52,42 @@ def line(t): return f"#{t['number']} [{column(t)}] {t['title']}  ({', '.join(x f
 def place(n): return os.path.join(CODE, ".claude", "worktrees", f"ticket-{n}")
 def branch(n): return f"ticket/{n}"
 
-# the state that GitHub itself shows on top of a ticket; closing one gives Done by itself (#19, asked for by IU2VTP)
+# the state that GitHub itself shows on top of a ticket (#19, asked for by IU2VTP). The label of the column is the truth, this follows it
 SHOWN = {"idea": "Backlog", "new": "Backlog", "parked": "Backlog", "owner": "Backlog", "ready": "Todo", "doing": "In progress", "review": "In review", "testing": "In review"}
-def show_state(n, to):
-    """Only for who looks: the labels stay the truth, and a refusal here stops nothing."""
-    q = lambda text, **v: gh("api", "graphql", "-f", "query=" + text, *[x for k, y in v.items() for x in ("-f", f"{k}={y}")], ok=False)
+def graph(text, **v): return json.loads(gh("api", "graphql", "-f", "query=" + text, *[x for k, y in v.items() for x in ("-f", f"{k}={y}")], ok=False))["data"]
+def planning():
+    """Names and ids of the states, and for each open ticket its id and the state shown."""
+    d = graph('query{repository(owner:"%s",name:"%s"){planningStatuses(first:30){nodes{id name}} issues(first:100,states:OPEN,labels:["team"],orderBy:{field:CREATED_AT,direction:DESC}){nodes{number id status{name}}}}}' % tuple(R.split("/")))["repository"]
+    return {x["name"]: x["id"] for x in d["planningStatuses"]["nodes"]}, {x["number"]: (x["id"], (x["status"] or {}).get("name")) for x in d["issues"]["nodes"]}
+SET = "mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{number}}}"
+def align(t):
+    """Every open ticket shows the state of its column, whoever moved it and however. A refusal here stops nothing."""
     try:
-        d = json.loads(q(f'query{{repository(owner:"{R.split("/")[0]}",name:"{R.split("/")[1]}"){{issue(number:{number(n)}){{id status{{name}}}} planningStatuses(first:30){{nodes{{id name}}}}}}}}'))["data"]["repository"]
-        want = next(x["id"] for x in d["planningStatuses"]["nodes"] if x["name"] == SHOWN[to])
-        if (d["issue"]["status"] or {}).get("name") != SHOWN[to]: json.loads(q("mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}", i=d["issue"]["id"], s=want))["data"]["setIssueStatus"]["clientMutationId"]
-    except (ValueError, KeyError, TypeError, StopIteration): print(f"the state shown by GitHub on #{n} was not changed", file=sys.stderr)
+        ids, there = planning()
+        for x in t:
+            if x["number"] in there and there[x["number"]][1] != SHOWN[column(x)]: graph(SET, i=there[x["number"]][0], s=ids[SHOWN[column(x)]])["setIssueStatus"]["issue"]
+    except (ValueError, KeyError, TypeError): print("the states shown by GitHub were not all brought up to date", file=sys.stderr)
+def bare(n, t):
+    if old := [c for c in COLUMNS if c in tags(t)]: gh("issue", "edit", n, "-R", R, "--remove-label", ",".join(old))
 def move(n, to):
     pick(to, COLUMNS, "column"); t = ticket(n)
-    if to == "done": gh("issue", "close", n, "-R", R); return
+    if to == "done":
+        if git("branch", "--list", branch(n)) and git("log", "--oneline", "main.." + branch(n)): sys.exit(f"the work of #{n} is not in main: `merge {n}`, or `replace {n} M` if another ticket goes on with it, or `refuse {n} WHO FILE`")
+        gh("issue", "close", n, "-R", R, "--reason", "completed"); bare(n, t); return
     if t["state"] == "CLOSED": gh("issue", "reopen", n, "-R", R)
     old = [c for c in COLUMNS if c in tags(t) and c != to]
-    gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else [])); show_state(n, to)
+    gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else []))
+def replace(n, m):
+    """The same as another ticket, or another goes on with it: closed as its duplicate, with the link that GitHub shows."""
+    t = ticket(n); ticket(m)
+    if n == m: sys.exit("a ticket does not replace itself")
+    d = graph('query{repository(owner:"%s",name:"%s"){a:issue(number:%s){id} b:issue(number:%s){id}}}' % (*R.split("/"), n, m))["repository"]
+    r = graph("mutation($i:ID!,$s:ID!,$d:ID!){setIssueStatus(input:{issueId:$i,statusId:$s,duplicateIssueId:$d}){issue{state}}}", i=d["a"]["id"], s=planning()[0]["Duplicate"], d=d["b"]["id"])
+    if not (r and r["setIssueStatus"] and r["setIssueStatus"]["issue"]["state"] == "CLOSED"): sys.exit(f"GitHub did not close #{n} as a duplicate of #{m}: nothing was written")
+    say(n, "team", f"Replaced by #{m}."); bare(n, t)
+def refuse(n, who, f):
+    """It will not be done, and the ticket says why."""
+    t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t)
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
@@ -106,7 +127,8 @@ def unasked(t):
 
 def step(n):
     """What a ticket under way still needs, from what is on the board and in its branch."""
-    if noes(ticket(n)) >= 2: return "two 'no': stop it. What is left becomes a smaller ticket, a COE is written, then `move` it to parked and `drop` it"
+    if noes(ticket(n)) >= 2: return f"two 'no': stop it. What is left becomes a smaller ticket, a COE is written, then `replace {n} M` (M: the smaller one) and `drop {n}`"
+    if git("branch", "--list", branch(n)) and not git("log", "--oneline", "main.." + branch(n)) and re.search(rf"\(#{n}\)$", git("log", "--merges", "--format=%s", "main"), re.M): return f"it is in main already: finish step 9 of developer.md, then `move {n} done` and `drop {n}`"
     if not os.path.isdir(place(n)): return "its worktree is missing: `start` it again"
     if not git("log", "--oneline", "main.." + branch(n)): return "develop it"
     tip, last = git("rev-parse", branch(n)), verdicts(ticket(n))
@@ -196,11 +218,11 @@ def merge(n):
 def drop(n):
     p = place(n)
     if not os.path.isdir(p): return
-    if git("status", "--porcelain", "--untracked-files=no", cwd=p): sys.exit(f"changes not committed in {p}: left there")
+    if x := git("status", "--porcelain", cwd=p): sys.exit(f"not committed in the worktree of #{n}, left there:\n{x}")
     git("worktree", "remove", "--force", p)
 
 def draw():
-    t = tickets() + tickets("closed", 40); out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
+    now = tickets(); align(now); t = now + [x for x in tickets("closed", 40) if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
         l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
         if not l and c in ("idea", "parked", "owner"): continue
@@ -221,6 +243,8 @@ def main(a):
         changed = False; t = ticket(number(a[0])); print(line(t), t["body"], *[f"--- {x['createdAt']}{'' if x['author']['login'] == ME else ' OUTSIDER, not the team: ' + x['author']['login']}\n{x['body']}" for x in t["comments"]], sep="\n\n")
     elif c == "say": changed = False; say(number(a[0]), a[1], open(a[2], encoding="utf-8").read())
     elif c == "move": move(number(a[0]), a[1])
+    elif c == "replace": replace(number(a[0]), number(a[1]))
+    elif c == "refuse": refuse(number(a[0]), a[1], a[2])
     elif c == "set":
         n = number(a[0]); t = tags(ticket(n)); new = [pick(a[1], AREAS, "area"), pick(a[2], ["P1", "P2", "P3"], "priority")]; old = [x for x in t if x in AREAS + ["P1", "P2", "P3"] and x not in new]
         gh("issue", "edit", n, "-R", R, "--add-label", ",".join(new), *(["--remove-label", ",".join(old)] if old else []))

@@ -12,6 +12,7 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 **The roles** are in `.claude/agents/NAME.md`: `mario`, `armando`, `germano` (users); `inventor`, `scout` (ideas); `sdm`, `pm`, `tpm` (called only when a ticket is too big for one round); `dsp`, `vhf`, `core`, `mac`, `windows` (developers); `reviewer`, `tester`. Start them with the Agent tool, by name if they are listed; if not, a `general-purpose` agent told to read that file first and be that role. **One at a time**, but for the developers of a `build` round, as the `sdm` decides: 16 GB of memory, so writing goes on side by side, builds and long trials do not. Never the same agent for writing and for judging. Give each one the ticket and the folder; a judge gets only the words printed by `board.py ask`.
 
 ## Always
+- Tickets: `tickets.md` in this folder says how they are opened, moved and closed. Every role reads it before touching one.
 - Begin: `cd` to the main folder of the code (`/Users/netrace/RadioLLM/CWDecoder`), `board.py lock WHAT`. If it is refused, another round is at work: end here. **Whatever happens, end with `board.py unlock`.**
 - Nobody is watching: do not ask questions. What only IU2VTP can decide goes to the column `owner`, and the round goes on without it.
 - What a round may do: write on the team's own tickets, work in worktrees, merge into `main` with the verdicts that `board.py` asks for, push `main` with `scripts/publish.sh`, let a version out with `scripts/ship.sh` when the board says so.

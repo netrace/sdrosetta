@@ -13,7 +13,7 @@ When a part of the team makes a mistake, it is studied once and made hard to rep
 Not for a mistake that review or test stopped at the first try: that is what they are for.
 
 ## How
-1. First stop the damage (revert, correct the text). Then, in the same round, `python3 -I scripts/board.py coe "TITLE"` makes the file here; the `sdm` fills it in with the role involved, from evidence: commits, tickets, outputs.
+1. First stop the damage (revert, correct the text). Then, in the same round, `python3 -I scripts/board.py coe "TITLE"` makes the file here; whoever carried the ticket fills it in, from evidence: commits, tickets, outputs.
 2. Ask why until you reach something that can be changed: usually five times. Two questions always: why did it happen, and why did **nobody notice before**?
 3. At least one **mechanism**: a test, a check in a script, a gate, one place instead of three copies. If only a rule is possible, say why. Show that it would have stopped *this* mistake: run it on the wrong version.
 4. What needs code becomes a ticket (`new team bug AREA P1|P2 …`), with its number in the COE. What changes roles or rules goes to IU2VTP (column `owner`).

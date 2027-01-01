@@ -1,0 +1,26 @@
+# How a ticket is treated
+
+For every role. **Tickets are touched only through `python3 -I scripts/board.py`**, never by hand with `gh` or on the site: it moves the label, brings the state that GitHub shows on top of the ticket up to date, and redraws the kanban. People follow the work from those pages, so a ticket must say the truth at every moment, not at the end of the round.
+
+| What happens | Command | Column | GitHub shows |
+|---|---|---|---|
+| Something is found | `new …` | new | Backlog |
+| `pm`: worth doing, with its conditions | `say`, `move N ready` | ready | Todo |
+| Someone takes it | `start N` | doing | In progress |
+| The work is handed to who judges | `ask N review`, `ask N test` | review, testing | In review |
+| A "no" | done by `verdict` | doing | In progress |
+| In `main` | `merge N`, then `move N done` | closed | Done |
+| It was already done, by someone directly on `main` | `say` in which commit, `move N done` | closed | Done |
+| The same as M, or M goes on with it | `replace N M` | closed | Duplicate, with the link to M |
+| It will not be done | `refuse N WHO FILE` | closed | Not planned |
+| Nobody goes on now, but it may come back | `say` why, `move N parked` | parked | Backlog |
+| Only IU2VTP can decide | `say` one question, `move N owner` | owner | Backlog |
+
+- **Take it before working on it**, and one developer has one ticket. **Half done at the end of a round**: commit on its branch, `say` exactly what the next one must do, and leave it where it is: `next` gives it out first. `parked` is for what nobody will go on with soon, because `next` never looks there.
+- **"Done" means in `main`**, or done and seen where there is no code. The script refuses it while the branch holds work that is not there. After a second "no", in this order: the smaller ticket, `replace N M`, the COE, `drop N`.
+- **`drop N` when a ticket is closed, parked or waiting**: only two worktrees fit. The branch stays, and `start N` brings it back.
+- **`owner`**: at the start of a round look whether IU2VTP has answered (a comment there that begins with no role in bold, or their words in the session), then `move` it on.
+- **Before opening one**, look for its twin with `list`. One fault, one ticket. The title says what the user sees, not the function.
+- **Every change of hands leaves a comment** that a stranger understands: what was done, what was seen, what is missing. Not two comments where one is enough.
+- When a version is out, whoever published it writes "It is in version X.Y." on its tickets.
+- In public: no word about the computer used, its folders or its people. The callsign IU2VTP is allowed.
