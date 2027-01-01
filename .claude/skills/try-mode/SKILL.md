@@ -31,6 +31,8 @@ From the ticket's worktree, after `./mb.sh` there (the main folder must be built
 5. **Real signals**: `scripts/against.sh --content FILE.wav --just MODE` (seconds), then `scripts/against.sh FILE.wav` (the whole recogniser). Names in `recordings/`; they never leave this Mac.
 6. **All of it** (`scripts/all.sh`) is run once: by `scripts/ship.sh` if a version follows the ticket, otherwise by the `tester` (IU2VTP, 31/12/2026; `board.py ask` says which). Whoever develops tries what was touched and what shares its code, and says on the ticket that the full run is still to be done.
 
+**A trial is made once** (#27): `python3 -I scripts/measure.py OPTIONS` (`--main` for `main`) makes it, or gives the figures back if it was already made on the same sources, with an ID that the judges can look up. Only trials whose noise has a seed are kept; of the others it says so.
+
 Aim at about a minute a trial: fewer strengths around the weak end (`--low`, `--high`, `--step`), more `--tries`. Two short ones side by side, never a long one next to `all.sh`.
 
 ## Reading the result

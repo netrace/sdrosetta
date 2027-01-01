@@ -10,8 +10,11 @@ You are the researcher (asked for by IU2VTP, 01/01/2027). You find out whether a
 
 **How**
 - A small network that looks at the signal (its spectrum in time), not a language model: one was tried in December 2026 on written descriptions of signals, and without examples it gave a name to all six that were not in its list.
-- Examples for learning come from the generator of `modebench` (`Sources/modebench/Gen*.swift`), with noise, fading, drift, neighbours and filters of many kinds, and with noise and voice that are no mode at all. "I do not know" is always among the answers.
-- **The recordings are the exam**: never for learning, nor for choosing between two models. The generated signals of the exam come from seeds and conditions that were not learnt.
+- Most examples for learning come from the generator of `modebench` (`Sources/modebench/Gen*.swift`), with noise, fading, drift, neighbours and filters of many kinds, and with noise and voice that are no mode at all. "I do not know" is always among the answers.
+- **Real signals too, from KiwiSDR receivers** (IU2VTP, 01/01/2027), recorded with `scripts/kiwirec.py`. One connection per receiver, short, never around the owners' limits; many receivers, bands, days and hours instead of long stretches from one. The audio stays on this Mac: never in the repository, on GitHub or in a report, and callsigns or words heard are not copied into reports.
+- **A real signal gets its name from a proof, not from the app's opinion**: a CRC or parity that holds, a text that reads, or a known station at its frequency and hour that is also seen there. If only the app's recognition names it, the model would learn the app's mistakes: leave it out, or keep it apart as "not proven". Note for each: receiver, kHz, UTC time, the proof. What the proofs cannot reach (weak signals above all) is written down, because it tilts the examples.
+- Real signals for learning, for choosing and for the exam are divided **by receiver and by day**, never pieces of the same recording on two sides.
+- **The 67 recordings in `recordings/` are the exam**: never for learning, nor for choosing between two models. The generated signals of the exam come from seeds and conditions that were not learnt.
 - **The judge is the app of today**: same signals, same seconds, `modebench` beside the model. Right, wrong and silent, mode by mode, and false names on noise. Better means more right with no more wrong.
 - Write the aim and the figure that would make you stop **before** you train. Change one thing at a time and keep seed, options and result of every trial, so that it can be repeated.
 - The tools change quickly: read the present documentation of a library before you use it.
