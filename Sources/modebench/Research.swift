@@ -2,7 +2,7 @@ import Foundation
 @testable import ModeCore
 
 /// Signals in quantity for the trial of a neural network (#32), one from each seed, and what today's recogniser says of them:
-/// `--export FOLDER --start SEED --count N --voices FOLDER [--seconds 15] [--minutes M] [--judge] [--hard]`.
+/// `--export FOLDER --start SEED --count N --talkers FOLDER [--seconds 15] [--minutes M] [--judge] [--hard]`.
 /// Writes `START.ulaw`, all the signals one after the other at 8 kHz, 8 bits (sign and logarithm, µ = 255), and `START.csv`, one line each.
 /// `--hard` is for the exam: down to -18 dB, and one in three with a fading faster (3 Hz) and longer (5 ms) than any that is learnt.
 /// The voices are wav files made beforehand by a speech program: the bench has no voice of its own.
@@ -119,9 +119,9 @@ enum Research {
         let start = Int(opt("--start") ?? "0")!, count = Int(opt("--count") ?? "28")!, sec = Double(opt("--seconds") ?? "15")!, end = opt("--minutes").flatMap(Double.init).map { Date().addingTimeInterval($0 * 60) }
         let judge = args.contains("--judge"), n = Int(sec * fs), t0 = Date()
         let hard = args.contains("--hard")
-        let folder = opt("--voices") ?? "", files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
+        let folder = opt("--talkers") ?? "", files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
         voices = files.compactMap { load(folder + "/" + $0) }.map { to8k($0.0, $0.1) }.filter { $0.count > Int(5 * fs) }
-        if voices.isEmpty { print("no voices: --voices FOLDER"); exit(1) }
+        if voices.isEmpty { print("no voices: --talkers FOLDER"); exit(1) }
         try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let u = URL(fileURLWithPath: dir); var sound = Data(), table = "seed,label,detail,db,spread,delay_ms,shift,drift,low,high,impulses,carrier,neighbour,neighbour_db,app_15s,app_all\n", made = 0
         for seed in start..<start + count {
