@@ -27,6 +27,7 @@ COLUMNS = ["idea", "new", "ready", "doing", "review", "testing", "done", "parked
 NAMES = {"idea": "Ideas", "new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "done": "Done", "parked": "Parked", "owner": "Waiting for IU2VTP"}
 AREAS = ["dsp", "vhf", "core", "mac", "windows", "bench", "docs"]
 HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Armando", "Germano")}
+HELLO["IU2VTP"] = "Asked for by IU2VTP, and written down by the AI that speaks with them."
 LOCK = os.path.join(CODE, ".build", "team.lock")
 
 def run(*a, cwd=CODE, ok=True, **k):
