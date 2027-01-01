@@ -41,7 +41,7 @@ enum GenPactor3 {
                 let sg = (power * 4000 / 3000 / pow(10, snr / 10)).squareRoot(), d = Pactor3Reader(); var t = ""
                 let y = x.map { $0 + Float(sg * (-2 * log(Double.random(in: 1e-12..<1))).squareRoot() * cos(2 * .pi * Double.random(in: 0..<1))) }
                 for i in stride(from: 0, to: y.count, by: 20000) { let c = Array(y[i..<min(y.count, i + 20000)]); if let q = d.push(c, now: Double(i + c.count) / 8000).reads.last { t = q.text } }
-                row += String(format: "  %3.0f dB %3d%%", snr, Gen110C.alike(t, sent) * 100 / sent.count)
+                row += String(format: "  %3.0f dB %3d%%", snr, Gen110C.alike(t.replacingOccurrences(of: " … ", with: ""), sent) * 100 / sent.count)      // " … ": letters lost, no letter read
             }
             lock.lock(); rows[k] = row; lock.unlock()
         }
