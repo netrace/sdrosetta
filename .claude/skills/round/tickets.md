@@ -7,6 +7,7 @@ For every role. **Tickets are touched only through `python3 -I scripts/board.py`
 | Something is found | `new …` | new | Backlog |
 | `pm`: worth doing, with its conditions | `say`, `move N ready` | ready | Todo |
 | Someone takes it | `start N` | doing | In progress |
+| The developer expects a "yes" | `say`, with "Ready for the judges" and why | doing | In progress |
 | The work is handed to who judges | `ask N review`, `ask N test` | review, testing | In review |
 | A "no" | done by `verdict` | doing | In progress |
 | In `main` | `merge N`, then `move N done` | closed | Done |

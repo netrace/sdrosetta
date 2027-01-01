@@ -197,6 +197,11 @@ def unasked(t):
     l = [x["body"] for x in t["comments"] if x["author"]["login"] == ME]; k = [i for i, b in enumerate(l) if re.match(rf"\*\*({'|'.join(DEVELOPERS)})\*\*", b) and re.search(r"known limit", b, re.I)]
     return bool(k) and not any(b.startswith("**pm**") for b in l[k[-1] + 1:])
 
+def unready(t):
+    """Nobody calls a judge for work that they do not expect to pass: the developer must have said so, and why, after the last "no" (asked for by IU2VTP, 01/01/2027)."""
+    l = [x["body"] for x in t["comments"] if x["author"]["login"] == ME]; last = max([i for i, b in enumerate(l) if re.match(r"\*\*verdict \w+\*\*\n\nno ", b)] or [-1])
+    return not any(re.match(rf"\*\*({'|'.join(DEVELOPERS)})\*\*", b) and re.search(r"ready for the judges", b, re.I) for b in l[last + 1:])
+
 def step(n):
     """What a ticket under way still needs, from what is on the board and in its branch."""
     if noes(ticket(n)) >= 2: return f"two 'no': stop it. What is left becomes a smaller ticket, a COE is written, then `replace {n} M` (M: the smaller one) and `drop {n}`"
@@ -208,6 +213,7 @@ def step(n):
     if git("status", "--porcelain", "--untracked-files=no", cwd=place(n)): return "finish and commit what is in its worktree"
     if ahead(n): return "merge main into the branch and try it again"
     todo = [k for k in needs(n) if not holds(k, last, tip)]
+    if todo and unready(ticket(n)): return "try to refuse it yourself; when you expect a 'yes', `say` on it \"Ready for the judges\" with the reasons (developer.md, step 7), then `ask`"
     return f"`ask {n} {todo[0]}`" if todo else f"`merge {n}`"
 
 def coes(blocking=False):
@@ -265,6 +271,7 @@ def ask(n, k):
     want, tip, last = needs(n), git("rev-parse", branch(n)), verdicts(ticket(n))
     if noes(ticket(n)) >= 2: sys.exit("this ticket already had two 'no': it is not asked again, see developer.md, step 8")
     if unasked(ticket(n)): sys.exit("the ticket states a known limit: a new agent in the role `pm` must accept or refuse it on the ticket first")
+    if unready(ticket(n)): sys.exit("the developer has not said on the ticket \"Ready for the judges\", with the reasons, since the last 'no': see developer.md, step 7. If you expect a 'no', do not ask: repair, ask who knows, or stop it")
     if k not in want: sys.exit(f"this change needs only: {', '.join(want)}")
     if k == "test" and "review" in want and not holds("review", last, tip): sys.exit("the review comes first, with a yes on this very commit or on the same lines")
     move(n, "review" if k == "review" else "testing")
