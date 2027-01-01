@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get -qq update; sudo apt-get -qq install -y flite espeak-ng > /dev/null; flite --version | head -3; espeak-ng --version; research/voices.sh out/voices
       - name: One of each kind, before the many
-        run: chmod +x out/modebench; out/modebench --export /tmp/t --count 15 --talkers out/voices/learn --hard; cut -d, -f1-8 /tmp/t/0.csv
+        run: out/modebench --export /tmp/t --count 15 --talkers out/voices/learn --hard; cut -d, -f1-8 /tmp/t/0.csv
       - uses: actions/upload-artifact@v4
         with: { name: bench-linux, path: out, retention-days: 5, if-no-files-found: error }
   make:
