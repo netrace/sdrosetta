@@ -109,18 +109,33 @@ def enter(n, v):
     """Puts a ticket in the milestone of version `v`, made if it is not there; none: takes it out."""
     if v and v not in milestones(): gh("api", f"repos/{R}/milestones", "-f", "title=" + v)
     gh("issue", "edit", n, "-R", R, *(["--milestone", v] if v else ["--remove-milestone"]))
-def merged(): return {int(x) for x in re.findall(r"\(#(\d+)\)$", git("log", "--merges", "--format=%s", "main"), re.M)}
+def version(n, out=False):
+    """The same for a ticket that is being moved: a refusal by GitHub is said and stops nothing, or a command would be left half done."""
+    try: enter(n, None if out else coming())
+    except SystemExit as e: print(f"the version of #{n} was not written: {e}", file=sys.stderr)
+def raised(v):
+    """The commit that gave the program this number."""
+    at = git("log", "--format=%H", f"-S<string>{v}<", "main", "--", "build.sh").splitlines()
+    return at[-1] if at else sys.exit(f"the commit of version {v} was not found")
+def merged(v): return {int(x) for x in re.findall(r"\(#(\d+)\)$", git("log", "--merges", "--format=%s", raised(v) + "..main"), re.M)}
+def digits(v): return [int(x) for x in v.split(".")]
 def shipped(v):
     """Version `v` is out: what is not in it goes on to the next one, what is in it says so, and the milestone is closed. Can be run again."""
     if not gh("release", "view", "v" + v, "-R", R, "--json", "tagName", ok=False): sys.exit(f"version {v} is not published")
-    there = milestones()
-    if v not in there: sys.exit(f"there is no milestone {v}")
-    for x in json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--milestone", v, "--state", "all", "-L", "300", "--json", "number,state,stateReason,comments")):
+    of = lambda m: json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--milestone", m, "--state", "all", "-L", "300", "--json", "number,state,stateReason,comments"))
+    shut = lambda k: gh("api", "-X", "PATCH", f"repos/{R}/milestones/{k}", "-f", "state=closed")
+    if v not in milestones(): gh("api", f"repos/{R}/milestones", "-f", "title=" + v)
+    # a version withdrawn, or a number that never came out: what was in it comes out now
+    for m in json.loads(gh("api", f"repos/{R}/milestones?state=open&per_page=100")):
+        if re.fullmatch(r"\d+\.\d+", m["title"]) and digits(m["title"]) < digits(v): [enter(str(x["number"]), v) for x in of(m["title"])]; shut(m["number"])
+    before = max((x["tagName"][1:] for x in json.loads(gh("release", "list", "-R", R, "-L", "100", "--exclude-drafts", "--json", "tagName")) if re.fullmatch(r"v\d+\.\d+", x["tagName"]) and digits(x["tagName"][1:]) < digits(v)), key=digits)
+    new = merged(before)
+    for x in of(v):
         n = str(x["number"])
-        if x["state"] == "OPEN" and x["number"] not in merged(): enter(n, coming())
+        if x["state"] == "OPEN" and x["number"] not in new: enter(n, coming())
         elif x["state"] == "CLOSED" and x["stateReason"] not in ("COMPLETED", "", None): enter(n, None)
         elif not any(c["author"]["login"] == ME and re.search(rf"in version {re.escape(v)}(?!\.?\d)", c["body"]) for c in x["comments"]): say(n, "team", f"It is in version {v}.")
-    gh("api", "-X", "PATCH", f"repos/{R}/milestones/{there[v]}", "-f", "state=closed"); print(f"milestone {v} closed")
+    shut(milestones()[v]); print(f"milestone {v} closed")
 def bare(n, t):
     if old := [c for c in COLUMNS if c in tags(t)]: gh("issue", "edit", n, "-R", R, "--remove-label", ",".join(old))
 def move(n, to):
@@ -128,13 +143,13 @@ def move(n, to):
     if to == "done":
         if git("branch", "--list", branch(n)) and git("log", "--oneline", "main.." + branch(n)): sys.exit(f"the work of #{n} is not in main: `merge {n}`, or `replace {n} M` if another ticket goes on with it, or `refuse {n} WHO FILE`")
         gh("issue", "close", n, "-R", R, "--reason", "completed"); bare(n, t)
-        if not t["milestone"]: enter(n, coming())
+        if not t["milestone"]: version(n)
         return
     if t["state"] == "CLOSED": gh("issue", "reopen", n, "-R", R)
     old = [c for c in COLUMNS if c in tags(t) and c != to]
     gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else []))
-    if to == "doing": enter(n, coming())
-    elif to in ("idea", "parked", "owner") and t["milestone"]: enter(n, None)
+    if to == "doing": version(n)
+    elif to in ("idea", "parked", "owner") and t["milestone"]: version(n, out=True)
 def replace(n, m):
     """The same as another ticket, or another goes on with it: closed as its duplicate, with the link that GitHub shows."""
     t = ticket(n); ticket(m)
@@ -142,10 +157,10 @@ def replace(n, m):
     d = graph('query{repository(owner:"%s",name:"%s"){a:issue(number:%s){id} b:issue(number:%s){id}}}' % (*R.split("/"), n, m))["repository"]
     r = graph("mutation($i:ID!,$s:ID!,$d:ID!){setIssueStatus(input:{issueId:$i,statusId:$s,duplicateIssueId:$d}){issue{state}}}", i=d["a"]["id"], s=planning()[0]["Duplicate"], d=d["b"]["id"])
     if not (r and r["setIssueStatus"] and r["setIssueStatus"]["issue"]["state"] == "CLOSED"): sys.exit(f"GitHub did not close #{n} as a duplicate of #{m}: nothing was written")
-    say(n, "team", f"Replaced by #{m}."); bare(n, t); t["milestone"] and enter(n, None)
+    say(n, "team", f"Replaced by #{m}."); bare(n, t); t["milestone"] and version(n, out=True)
 def refuse(n, who, f):
     """It will not be done, and the ticket says why."""
-    t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t); t["milestone"] and enter(n, None)
+    t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t); t["milestone"] and version(n, out=True)
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
@@ -211,9 +226,7 @@ def unreleased():
     """Tickets merged since the last published version, days since then."""
     r = json.loads(gh("api", f"repos/{R}/releases/latest")); v = r["tag_name"][1:]
     days = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))).total_seconds() / 86400
-    at = git("log", "--format=%H", f"-S<string>{v}<", "--", "build.sh").splitlines()
-    if not at: sys.exit(f"the commit of version {v} was not found")
-    return sorted({int(x) for x in re.findall(r"\(#(\d+)\)$", git("log", "--merges", "--format=%s", at[-1] + "..main"), re.M)}), days, v
+    return sorted(merged(v)), days, v
 def due():
     l, days, v = unreleased()
     if not l or days < 20 / 24 or coes(True): return None

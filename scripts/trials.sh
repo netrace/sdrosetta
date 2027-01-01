@@ -11,9 +11,10 @@ case $1 in
   holes) $B --holes > $T/all || no "callsigns damaged at some place"; grep -vE ' 0 wrong' $T/all | tail -40;;
   rest) python3 -I scripts/words.py || no "words"
     for o in codes voices frequencies callsigns ftsens; do $B --$o > $T/$o || no "--$o stopped"; echo "--$o:"; tail -3 $T/$o; done
-    grep -qE 'false' $T/codes && no "--codes"
+    grep -qE 'false|DIVERS|illeggibile' $T/codes && no "--codes"; grep -qx 'testo G0XYZ K1ABC FN42' $T/codes || no "--codes: JT65"
+    awk '/^Reed-Solomon/ {n = $2} END {exit n < 197}' $T/codes || no "--codes: Reed-Solomon"
     # without the library of the voices nearly every line says 0: at 30 dB all the pieces must be right
-    awk '{split($0, a, " 30 dB "); split(a[2], b, "[/ ]"); if (b[1] + 0 == 0 || b[1] != b[2]) exit 1; n++} END {if (n < 6) exit 1}' $T/voices || no "--voices"
+    [[ $(sed 's/.* 30 dB \([^ ]*\) .*/\1/' $T/voices | tr '\n' ' ') == '32/32 32/32 18/18 20/20 45/45 96/96 ' ]] || no "--voices"
     grep -q 'all right$' $T/frequencies || no "--frequencies"
     grep -q '^ok' $T/callsigns || no "--callsigns"; grep -v '^ok' $T/callsigns && no "--callsigns"; grep -qx 'sbagliati 0' $T/ftsens || no "--ftsens"
     # right at the strength where they always are
