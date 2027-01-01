@@ -480,14 +480,16 @@ public final class ModeDetector {
         func mirrored(_ from: Int, _ to: Int) -> Bool {
             func mean(_ a: Int, _ b: Int) -> Float { var s: Float = 0; for k in a..<b { s += max(0, p.p[k] - p.floor[k]) }; return s / Float(b - a) }
             let own = mean(from, to)
+            /// The place of a signal is known within some hertz: the best of a few shifts.
+            func best(_ a: Int, _ b: Int) -> Float { (-3...3).map { d in a + d > 0 && b + d < p.p.count ? mean(a + d, b + d) : 0 }.max()! }
             return bands.contains { f0, f1 in
                 let a = p.bin(f0), b = max(a + 1, p.bin(f1)), m = Int(max(40, f1 - f0) / p.hz); guard from < b + m, to > a - m, own < 0.1 * mean(a, b) else { return false }
                 let lo = a + b - to, hi = a + b - from; guard lo > 0, hi < p.p.count else { return false }
-                // the radio's filter hides the other side: nothing proves that it is another signal, unless it is further away
-                if !p.pass[lo] || !p.pass[hi] || Double(lo) * p.hz < 300 { let near = Int(max(40, 0.15 * (f1 - f0)) / p.hz); return from < b + near && to > a - near }
+                // the radio's filter hides the other side: nothing proves that it is another signal, unless it is further away and too wide for a lobe
+                if !p.pass[lo] || !p.pass[hi] || Double(lo) * p.hz < 300 { let near = Double(to - from) * p.hz < 45 ? m : Int(max(40, 0.15 * (f1 - f0)) / p.hz); return from < b + near && to > a - near }
                 // the far half by itself too: near the signal there is always something on the other side
                 let mid = (from + to) / 2, far = from + to > a + b ? (mid, to) : (from, max(from + 1, mid))
-                return mean(lo, hi) > 0.15 * own && mean(a + b - far.1, a + b - far.0) > 0.15 * mean(far.0, far.1)
+                return best(lo, hi) > 0.15 * own && best(a + b - far.1, a + b - far.0) > 0.15 * mean(far.0, far.1)
             }
         }
         func describe(_ a: Int, _ b: Int) {
