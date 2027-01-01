@@ -66,12 +66,21 @@ final class PactorReader {
         default: return nil
         }
     }
-    static func show(_ c: [Int]) -> String { String(c.indices.filter { !(c[$0] == 10 && $0 > 0 && c[$0 - 1] == 13) }.map { c[$0] }.compactMap { c -> Character? in c == 0 || c == 7 ? nil : c == 10 || c == 13 ? "\n" : c >= 32 && c < 127 ? Character(UnicodeScalar(UInt8(c))) : accents[c] ?? "·" }) }
+    /// In the codes of a conversation, where one or more packets were lost: " … " in the text.
+    static let lost = -1
+    static func show(_ c: [Int]) -> String {
+        var t = ""
+        for i in c.indices where !(c[i] == 10 && i > 0 && c[i - 1] == 13) {
+            let v = c[i]; if v == lost { t += " … " } else if v != 0, v != 7 { t.append(v == 10 || v == 13 ? "\n" : v >= 32 && v < 127 ? Character(UnicodeScalar(UInt8(v))) : accents[v] ?? "·") }
+        }
+        return t
+    }
 
     // MARK: search
     private var from = 80, packets: [Packet] = [], sessions: [Session] = [], ids = 7_500_000, calls: [(String, Double)] = []
     private struct Session {
         let id: Int, start: Double; var tone: Double, last: Double, count = -1, codes: [Int] = [], prev: [Int] = [], from: String? = nil, to: String? = nil, baud = 100, odd = false, fresh = true, ended = false, lost = false      // `ended`: the end of the link was heard, and nothing was lost after the last letter
+        var step = -1, cycle = 768                  // step of the last packet heard; steps from one packet to the next (1000 ARQ, 1120 long path, 768 broadcast), the shortest until seen
     }
 
     /// `now` = time of the end of the audio given to the bank.
@@ -132,7 +141,7 @@ final class PactorReader {
         for i in sessions.indices where sessions[i].fresh {
             if sessions[i].from == nil { sessions[i].from = Streamed.sender(Self.show(sessions[i].codes), ended: sessions[i].ended) }
             sessions[i].fresh = false; let s = sessions[i]; guard !s.codes.isEmpty else { continue }
-            let plain = s.codes.filter { $0 >= 32 && $0 < 127 || $0 == 10 || $0 == 13 || Self.accents[$0] != nil }.count, clear = plain * 10 >= s.codes.count * 9
+            let plain = s.codes.filter { $0 >= 32 && $0 < 127 || $0 == 10 || $0 == 13 || $0 == Self.lost || Self.accents[$0] != nil }.count, clear = plain * 10 >= s.codes.count * 9
             var r = Reading(id: s.id, mode: Self.mode, start: s.start, freq: s.tone, snr: nil, text: clear ? Self.show(s.codes) : "", from: s.from, to: s.to, grid: nil)
             r.detail = "\(s.baud) baud, " + (s.odd ? "compressione sconosciuta" : clear ? "CRC corretto" : "dati compressi o binari, CRC corretto"); r.done = false; r.ended = s.ended; if clear { reads.append(r) }
             hits.append({ var h = hit(s.tone); h.detail = r.detail; return h }())
@@ -151,7 +160,12 @@ final class PactorReader {
         let i: Int
         if let k = sessions.firstIndex(where: { abs($0.tone - f) <= 40 }) { i = k } else { ids += 1; sessions.append(Session(id: ids, start: t, tone: f, last: t)); i = sessions.count - 1 }
         if t - sessions[i].last > 2 { sessions[i].lost = true }; sessions[i].last = max(t, sessions[i].last); sessions[i].baud = p.baud; sessions[i].fresh = true
+        // packets lost since the last one heard (ticket #6): the counter tells one to three, the time tells four, or a multiple of four
+        let n = Int(p.status & 3), d = p.step - sessions[i].step, heard = sessions[i].step >= 0 && d > 0, a = (n - sessions[i].count) & 3
+        if heard { sessions[i].step = p.step; if let c = [1000, 1120, 768].first(where: { abs(d - $0) <= 8 }) { sessions[i].cycle = c } } else if sessions[i].step < 0 { sessions[i].step = p.step }
+        let missed = heard ? max(0, Int((Double(d) / Double(sessions[i].cycle)).rounded()) - 1) : 0, counted = heard && sessions[i].count >= 0
         if p.status & 0x80 != 0 {
+            if counted, a >= 2 { sessions[i].lost = true }
             if !sessions[i].lost { sessions[i].ended = true }
             // end of the link: callsign backwards, at 200 baud with each bit doubled
             var b = p.data; if p.baud == 200 { b = stride(from: 0, to: b.count - 1, by: 2).map { k in (0..<8).reduce(UInt8(0)) { v, j in v | ((UInt16(p.data[k + 1]) << 8 | UInt16(p.data[k])) >> UInt16(2 * j) & 1 == 1 ? 1 << UInt8(j) : 0) } } }
@@ -161,11 +175,17 @@ final class PactorReader {
         }
         guard let c = Self.unpack(p.data, p.status) else { sessions[i].odd = true; return true }
         sessions[i].odd = false
-        let n = Int(p.status & 3)
-        if n == sessions[i].count, !p.breakIn || sessions[i].prev == c {
+        let old = sessions[i].prev, again = n == sessions[i].count && (p.breakIn ? old == c : c.starts(with: old) || old.starts(with: c))
+        // the same counter with other letters is a new packet only if three were lost before it, four cycles; sooner, it is a repetition that matched the CRC by chance (seen in fading)
+        if counted, !p.breakIn, a == 0, !again, missed < 3 { return true }
+        // a repetition comes back a cycle later, or more if the ones between were not heard: after four cycles it may also be a new packet, with three lost before it.
+        // Whoever breaks in has a counter of its own, and starts right after the last packet of the other station.
+        let gone = p.breakIn ? !again && heard && d > 1400 : counted && (again ? missed >= 3 : a != 1 || missed >= 4)
+        if gone { sessions[i].lost = true; if let l = sessions[i].codes.last, l != Self.lost { sessions[i].codes.append(Self.lost) } }
+        if again {
             // repetition; it may carry more if the speed has changed
-            let old = sessions[i].prev; if c.count > old.count, Array(c.prefix(old.count)) == old { sessions[i].codes += c[old.count...]; sessions[i].prev = c }
-            if sessions[i].prev == c { sessions[i].lost = false }
+            if c.count > old.count { sessions[i].codes += c[old.count...]; sessions[i].prev = c }
+            if !gone, sessions[i].prev == c { sessions[i].lost = false }
             return true
         }
         if !c.isEmpty { sessions[i].ended = false; sessions[i].lost = false }

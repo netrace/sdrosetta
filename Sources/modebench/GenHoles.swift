@@ -11,8 +11,8 @@ func holesBench() {
     if args.contains("--weak") { weakList(modes, talk); return }
     if !args.contains("--idle") { wrong += lossHoles(modes, talk) }; let loss = args.contains("--loss")
     if !loss, want("text") { wrong += textHoles(talk); wrong += slashHoles(talk); wrong += writerHoles(talk) }
-    if !loss, want("PACTOR-1") { wrong += pactorHoles(talk) }
-    if !loss, want("PACTOR-3") { wrong += pactor3Holes(talk) }
+    if !loss, want("PACTOR-1") { wrong += pactorHoles(talk); wrong += pactorMarks(talk, three: false) }
+    if !loss, want("PACTOR-3") { wrong += pactor3Holes(talk); wrong += pactorMarks(talk, three: true) }
     if !loss, !modes.isEmpty { wrong += idleHoles(modes, talk) }
     print(wrong == 0 ? "holes: all as they must be" : "holes: \(wrong) WRONG"); if wrong > 0 { exit(1) }
 }
@@ -142,25 +142,27 @@ private func noisy(_ x: [Float], after: Double, _ seed: UInt64) -> [Float] {
     let p = x.filter { $0 != 0 }, g = 0.2 / max(1e-9, (p.reduce(0) { $0 + $1 * $1 } / Float(max(1, p.count))).squareRoot()); for i in y.indices { y[i] = g * y[i] + 0.01 * Float(r.g()) }
     return y
 }
-private struct Trial { let name: String, x: [Float], yes: Bool?, apart: Bool }
-/// `yes`: must it be listed at the end (nil: either); `apart`: a cut caused by a lost PACTOR packet without a mark, ticket #6.
+private struct Trial { let name: String, x: [Float], yes: Bool? }
+/// `yes`: must it be listed at the end (nil: either). A cut callsign is always wrong: lost PACTOR packets leave a mark since ticket #6.
 private func judge(_ title: String, _ all: [Trial], _ talk: Bool, _ hear: @escaping ([Float]) -> (calls: Set<String>, text: String)) -> Int {
-    var bad = 0, apart = 0; let l = NSLock()
+    var bad = 0; let l = NSLock()
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
         let t = all[i], g = hear(t.x), cut = !g.calls.isSubset(of: [C]), lost = t.yes == true && !g.calls.contains(C), extra = t.yes == false && g.calls.contains(C)
         l.lock(); defer { l.unlock() }
-        if talk || cut || lost || extra { print("  \(title) \(t.name): \(cut ? t.apart ? "cut, ticket #6 " : "CUT " : "")\(lost ? "LOST " : "")\(extra ? "listed, and must not be " : "")\(g.calls.sorted()) “\(g.text.replacingOccurrences(of: "\n", with: "¶"))”") }
-        if cut, t.apart { apart += 1 } else if cut || lost || extra { bad += 1 }
+        if talk || cut || lost || extra { print("  \(title) \(t.name): \(cut ? "CUT " : "")\(lost ? "LOST " : "")\(extra ? "listed, and must not be " : "")\(g.calls.sorted()) “\(g.text.replacingOccurrences(of: "\n", with: "¶"))”") }
+        if cut || lost || extra { bad += 1 }
     }
-    print("\(title): \(all.count) signals, \(bad) wrong\(apart > 0 ? ", \(apart) cut by lost packets with no mark (ticket #6)" : "")"); return bad
+    print("\(title): \(all.count) signals, \(bad) wrong"); return bad
 }
 /// One packet for each piece; nil, a lost one. "\u{4}" as a piece: the end of the link.
-func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false, fc: Double = 1500) -> [Float] {
+/// `numbers`: the packet counter of each piece (a repetition asked for by the other station has the same as the one before); otherwise one more each time.
+func pactorPieces(_ p: [String?], huff: Bool, fec: Bool = false, fc: Double = 1500, numbers: [Int]? = nil) -> [Float] {
     var b: [(Bool?, Double)] = [], inv = false
     for (i, s) in p.enumerated() { for _ in 0..<(fec ? 2 : 1) {
         if let s {
-            var d = pactorPacket(Array(s.utf8)[...], 8, i + 1, huff: huff).d
-            if s == "\u{4}" { d = Array(C.utf8.reversed()) + [15, 15, UInt8(0x80 | (i + 1) & 3)]; let c = Fsk.crc(d[...]); d += [UInt8(c & 255), UInt8(c >> 8)] }
+            let n = numbers?[i] ?? i + 1
+            var d = pactorPacket(Array(s.utf8)[...], 8, n, huff: huff).d
+            if s == "\u{4}" { d = Array(C.utf8.reversed()) + [15, 15, UInt8(0x80 | n & 3)]; let c = Fsk.crc(d[...]); d += [UInt8(c & 255), UInt8(c >> 8)] }
             b += pactorBits([0x55] + d, 10, inv)
         } else { b.append((nil, 960)) }
         if !fec { b.append((nil, 290)) }; inv.toggle()
@@ -171,21 +173,21 @@ private func pactorHoles(_ talk: Bool) -> Int {
     var all: [Trial] = []
     for huff in [false, true] { for k in 3...6 {
         let a = String(C.prefix(k)), z = String(C.dropFirst(k)) + " ", kind = huff ? "Huffman" : "ASCII"
-        func add(_ n: String, _ p: [String?], _ yes: Bool?, apart: Bool = false, fec: Bool = false) { all.append(Trial(name: "\(kind), \(n), \(k) letters", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE "] + p, huff: huff, fec: fec), after: 8, 3), yes: yes, apart: apart)) }
+        func add(_ n: String, _ p: [String?], _ yes: Bool?, fec: Bool = false) { all.append(Trial(name: "\(kind), \(n), \(k) letters", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE "] + p, huff: huff, fec: fec), after: 8, 3), yes: yes)) }
         let rest: [String?] = [z, C + " ", "PSE K"]
-        for idle in [0, 1, 4, 24] { for gone in idle > 1 ? [0, 6] : [0, 1, 2, 3, 4, 5, 6, 8, 10] { add("idle \(idle) packets then \(gone) lost", [a] + [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, idle == 0 && gone == 3 ? nil : true) } }      // the fourth packet after has the same number and is taken for a repetition: ticket #6
-        if k < 6 { add("then nothing", [a, "", ""], false); add("a packet with letters lost", [a, nil, " PSE K"], nil, apart: true) }
+        for idle in [0, 1, 4, 24] { for gone in idle > 1 ? [0, 6] : [0, 1, 2, 3, 4, 5, 6, 8, 10] { add("idle \(idle) packets then \(gone) lost", [a] + [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, gone == 0) } }      // a lost packet leaves " … " beside the letters before it (ticket #6)
+        if k < 6 { add("then nothing", [a, "", ""], false); add("a packet with letters lost", [a, nil, " PSE K"], nil) }
         add("broadcast", [a] + rest, true, fec: true)
         for gone in 1...3 where k < 6 { add("\(gone) lost, then the end of the link", [a] + [String?](repeating: nil, count: gone) + ["\u{4}", "\u{4}"], nil) }
     }
-        all.append(Trial(name: "the end of the link right after", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "\u{4}", "\u{4}"], huff: huff), after: 8, 3), yes: true, apart: false))
-        all.append(Trial(name: "idle, then nothing", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "", ""], huff: huff), after: 70, 3), yes: false, apart: false))
-        all.append(Trial(name: "new line", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C + "\r", "", ""], huff: huff), after: 8, 3), yes: true, apart: false))
+        all.append(Trial(name: "the end of the link right after", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "\u{4}", "\u{4}"], huff: huff), after: 8, 3), yes: true))
+        all.append(Trial(name: "idle, then nothing", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C, "", ""], huff: huff), after: 70, 3), yes: false))
+        all.append(Trial(name: "new line", x: noisy(pactorPieces(["CQ CQ CQ", " CQ DE ", C + "\r", "", ""], huff: huff), after: 8, 3), yes: true))
     }
-    // the signal lost at every instant: a packet is read whole or not at all, and the letters of a lost one leave no mark (ticket #6)
+    // the signal lost at every instant: a packet is read whole or not at all, and a lost one leaves " … " (ticket #6)
     for huff in [false, true] {
         let x = pactorPieces(["CQ CQ CQ", " CQ DE ", "OH1T", "ST " + C, " PSE K", "THE QUIC", "K BROWN "], huff: huff)
-        for (i, at) in stride(from: 8000 + 600 * (other % 5), to: x.count - 20000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(huff ? "Huffman" : "ASCII"), \(d) s lost at \(at)", x: noisy(y, after: 8, 3), yes: nil, apart: true)) }
+        for (i, at) in stride(from: 8000 + 600 * (other % 5), to: x.count - 20000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(huff ? "Huffman" : "ASCII"), \(d) s lost at \(at)", x: noisy(y, after: 8, 3), yes: nil)) }
     }
     return judge("PACTOR-1", all, talk) { x in
         let d = ArqReaders(); var seen = Set<String>(), text = ""
@@ -199,14 +201,14 @@ private func pactor3Holes(_ talk: Bool) -> Int {
     func five(_ s: String?) -> [String?] { guard let s, s.count > 5 else { return [s] }; return [String(s.prefix(5)), String(s.dropFirst(5))] }
     for k in 3...6 {
         let a = String(C.prefix(k)), z = String(C.dropFirst(k)) + " "
-        func add(_ n: String, _ p: [String?], _ yes: Bool?, apart: Bool = false, turns: Set<Int> = []) { all.append(Trial(name: "\(n), \(k) letters", x: noisy(GenPactor3.make("", level: 0, long: false, pieces: (["CQ", " DE ", a] + p).flatMap(five), turns: turns).x, after: 8, 5), yes: yes, apart: apart)) }
+        func add(_ n: String, _ p: [String?], _ yes: Bool?, turns: Set<Int> = []) { all.append(Trial(name: "\(n), \(k) letters", x: noisy(GenPactor3.make("", level: 0, long: false, pieces: (["CQ", " DE ", a] + p).flatMap(five), turns: turns).x, after: 8, 5), yes: yes)) }
         let rest: [String?] = [z, C, " PSE ", "K"]
-        for idle in [0, 1, 4, 24] { for gone in idle == 1 ? [0, 1, 2, 3, 4, 5, 6, 8, 10] : [0, 6] { add("idle \(idle) packets then \(gone) lost", [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, true) } }
-        if k < 6 { add("a packet with letters lost", [nil, " PSE ", "K"], nil, apart: true) }
+        for idle in [0, 1, 4, 24] { for gone in idle == 1 ? [0, 1, 2, 3, 4, 5, 6, 8, 10] : [0, 6] { add("idle \(idle) packets then \(gone) lost", [String?](repeating: "", count: idle) + [String?](repeating: nil, count: gone) + rest, gone == 0) } }
+        if k < 6 { add("a packet with letters lost", [nil, " PSE ", "K"], nil) }
         else { add("idle, then nothing", ["", ""], false); add("new line", ["\r", ""], true); add("the other station takes over", ["RR ", "K"], true, turns: [4]) }
     }
     let x = GenPactor3.make("", level: 0, long: false, pieces: ["CQ", " DE ", "OH1T", "ST ", C, " PSE ", "K THE", " FOX "].flatMap(five)).x
-    for (i, at) in stride(from: 4000 + 600 * (other % 5), to: x.count - 12000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(d) s lost at \(at)", x: noisy(y, after: 8, 5), yes: nil, apart: true)) }
+    for (i, at) in stride(from: 4000 + 600 * (other % 5), to: x.count - 12000, by: 3000).enumerated() { let d = [0.3, 0.7, 1.2, 2, 3, 4.5, 7][(i + other) % 7]; var y = x; for k in at..<min(y.count, at + Int(d * fs)) { y[k] = 0 }; all.append(Trial(name: "\(d) s lost at \(at)", x: noisy(y, after: 8, 5), yes: nil)) }
     return judge("PACTOR-3", all, talk) { x in
         let d = Pactor3Reader(); var seen = Set<String>(), text = ""
         for i in stride(from: 0, to: x.count, by: 20000) { let e = min(x.count, i + 20000); for g in d.push(Array(x[i..<e]), now: Double(e) / fs).reads { text = g.text; if let c = g.from { seen.insert(c); seen.formUnion(names(g.text, g.ended)) } } }
@@ -235,14 +237,14 @@ private func idleHoles(_ modes: [String], _ talk: Bool) -> Int {
         for secs in [1.0, 5, 30, 90] { for k in 3...6 where secs < 90 || k == 4 {
             let idle = String(repeating: "\0", count: max(1, Int((secs / one).rounded(.up)))), a = head + C.prefix(k) + idle, tail = String(C.dropFirst(k)) + " \(C) \(C) PSE K THE QUICK BROWN FOX "
             let full = wave(m, a + tail), cut = min(full.count, full.count - after - (wave(m, tail + tail).count - wave(m, tail).count) + Int(0.13 * Double(other) * fs)), name = "\(k) letters, idle \(Int(secs)) s"
-            all.append(Trial(name: name, x: noisy(full, after: 15, 5), yes: !m.hasPrefix("Domino"), apart: false))      // DominoEX has no error check: it never gives callsigns
-            for lost in secs < 90 ? [3.0, 12] : [12] { var x = full; for i in max(0, cut - Int(fs * min(secs, 2)))..<min(x.count, cut + Int(lost * fs)) { x[i] = 0 }; all.append(Trial(name: name + ", \(Int(lost)) s lost", x: noisy(x, after: 15, 5), yes: nil, apart: false)) }
-            all.append(Trial(name: name + ", then nothing", x: noisy(Array(full[..<cut]), after: 45, 5), yes: nil, apart: false))
+            all.append(Trial(name: name, x: noisy(full, after: 15, 5), yes: !m.hasPrefix("Domino")))      // DominoEX has no error check: it never gives callsigns
+            for lost in secs < 90 ? [3.0, 12] : [12] { var x = full; for i in max(0, cut - Int(fs * min(secs, 2)))..<min(x.count, cut + Int(lost * fs)) { x[i] = 0 }; all.append(Trial(name: name + ", \(Int(lost)) s lost", x: noisy(x, after: 15, 5), yes: nil)) }
+            all.append(Trial(name: name + ", then nothing", x: noisy(Array(full[..<cut]), after: 45, 5), yes: nil))
         } }
         let (heard, width) = shape(m)
         bad += judge(m, all, talk) { followed(heard, width, $0) }
         // by the whole recognition, which writes texts of its own for Olivia and Contestia
-        if ["Olivia", "Contestia", "MFSK16"].contains(where: { m.hasPrefix($0) }) { whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes, apart: false) } }
+        if ["Olivia", "Contestia", "MFSK16"].contains(where: { m.hasPrefix($0) }) { whole += all.filter { $0.name.hasPrefix("4 letters, idle 5 s") && !$0.name.contains(" 3 s") }.map { Trial(name: m + " " + $0.name, x: $0.x, yes: $0.yes) } }
     }
     bad += judge("recogniser", whole, talk) { listed($0) }
     return bad
@@ -288,4 +290,37 @@ private func lossHoles(_ modes: [String], _ talk: Bool) -> Int {
         bad += wrong; print("\(m), signal lost in the text: \(all) signals, \(right) with the callsign listed, \(wrong) wrong")
     }
     return bad
+}
+
+/// Ticket #6: one to five packets lost in a row, at every place of a text, must leave " … " exactly there, and nothing else must change; with every packet there, or one repeated because the other
+/// station asked for it again (same counter, same letters), the text is the one sent. The final text of the reader is compared with the one expected, letter by letter.
+private func pactorMarks(_ talk: Bool, three: Bool) -> Int {
+    let pieces = three ? ["CQ CQ", " DE O", "H1TST", " OH1T", "ST PS", "E K T", "HE QU", "ICK B", "ROWN ", "FOX J", "UMPS "] : ["CQ CQ DE", " OH1TST ", "OH1TST P", "SE K THE", " QUICK B", "ROWN FOX", " JUMPS O", "VER THE ", "LAZY DOG", " AND MOR", "E TEXT K"]
+    var all: [(name: String, x: [Float], want: String)] = []
+    let kinds: [(String, Bool, Bool, Bool)] = three ? [("level 1 short", false, false, false), ("level 1 long", false, false, true)] : [("ASCII", false, false, false), ("Huffman", true, false, false), ("broadcast", false, true, false)]
+    for (kind, huff, fec, long) in kinds {
+        let pieces = huff ? pieces.map { $0.lowercased() } : pieces      // eight capitals do not fit in a Huffman packet
+        func make(_ p: [String?], _ numbers: [Int]? = nil) -> [Float] {
+            three ? GenPactor3.make("", level: 0, long: long, pieces: p, numbers: numbers).x : pactorPieces(p, huff: huff, fec: fec, numbers: numbers)
+        }
+        all.append(("\(kind), every packet", noisy(make(pieces), after: 8, 7), pieces.joined()))
+        // repetitions: the same packet again, once or three times, at every place
+        for at in 1..<pieces.count { for times in [1, 3] where !long || times == 1 {
+            let p = Array(pieces[...at]) + [String](repeating: pieces[at], count: times) + Array(pieces[(at + 1)...]), n = Array(0...at) + [Int](repeating: at, count: times) + Array(at + 1..<pieces.count)
+            all.append(("\(kind), packet \(at) repeated \(times) times", noisy(make(p, n.map { three ? $0 : $0 + 1 }), after: 8, 7), pieces.joined()))
+        } }
+        for gone in 1...5 { for at in 1..<(pieces.count - gone) where !long || gone % 2 == 0 {
+            var p: [String?] = pieces; for k in at..<at + gone { p[k] = nil }
+            all.append(("\(kind), \(gone) lost from packet \(at)", noisy(make(p), after: 8, 7), pieces[..<at].joined() + " … " + pieces[(at + gone)...].joined()))
+        } }
+    }
+    var bad = 0; let l = NSLock(), title = three ? "PACTOR-3 marks" : "PACTOR-1 marks"
+    DispatchQueue.concurrentPerform(iterations: all.count) { i in
+        let t = all[i]; var text = ""
+        if three { let d = Pactor3Reader(); for k in stride(from: 0, to: t.x.count, by: 20000) { let e = min(t.x.count, k + 20000); for g in d.push(Array(t.x[k..<e]), now: Double(e) / fs).reads { text = g.text } } }
+        else { let d = ArqReaders(); for k in stride(from: 0, to: t.x.count, by: 4000) { let e = min(t.x.count, k + 4000); for g in d.push(Array(t.x[k..<e]), now: Double(e) / fs).reads where g.to == nil || !g.text.isEmpty { text = g.text } } }
+        l.lock(); defer { l.unlock() }
+        if text != t.want { bad += 1; if talk || bad < 13 { print("  \(title) \(t.name): “\(text)”, must be “\(t.want)”") } } else if talk { print("  \(title) \(t.name): right") }
+    }
+    print("\(title): \(all.count) signals, \(bad) wrong"); return bad
 }
