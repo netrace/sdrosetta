@@ -95,7 +95,8 @@ func modemSens(_ names: [String], _ dbs: [Double], _ n: Int, _ make: @escaping (
     DispatchQueue.concurrentPerform(iterations: jobs) { q in
         let k = q % n, d = q / n % dbs.count, ch = q / n / dbs.count % 3, m = q / n / dbs.count / 3; var r = RNG(s: UInt64(q * 7919 + 3))
         let s = make(m, &r), got = read(modemChannel(s.x, dbs[d], ch, &r)); var last: [Int: String] = [:]; for g in got { last[g.id] = g.text }
-        let t = last.sorted { $0.key < $1.key }.map(\.value).joined(), v = share(t, s.text), wrong = Double(t.count) - v * Double(s.text.count); _ = k
+        // " … " says where letters were lost: no wrong letter
+        let t = last.sorted { $0.key < $1.key }.map(\.value).joined().replacingOccurrences(of: " … ", with: ""), v = share(t, s.text), wrong = Double(t.count) - v * Double(s.text.count); _ = k
         l.lock(); res["\(m) \(ch) \(d)", default: [0, 0]][0] += v / Double(n); res["\(m) \(ch) \(d)"]![1] += wrong / Double(n); l.unlock()
     }
     print("quota del testo letta (caratteri sbagliati in media)")
