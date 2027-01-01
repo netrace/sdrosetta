@@ -64,7 +64,7 @@ def spent(j):
     except (FileNotFoundError, ValueError): return 0.0
 def make(top, a):
     """One trial, one at a time on this Mac. Gives exit code and words."""
-    env = {**os.environ, "B": B}
+    env = {**{k: v for k, v in os.environ.items() if k != "LC_CTYPE"}, "B": B}      # Python sets it by itself, and then `cut` in line.sh counts letters and not bytes: false differences (seen with 4.2)
     if a == ["--recordings"]:
         cmd = f"ls '{CODE}'/recordings/*.wav | tr '\\n' '\\0' | xargs -0 -P 6 -n 1 sh scripts/line.sh | sort > .build/recordings.now; diff '{CODE}'/recordings/expected.txt .build/recordings.now && echo 'recordings: as expected'"
         p = subprocess.run(["/bin/bash", "-c", cmd], cwd=top, env=env, capture_output=True, text=True)
