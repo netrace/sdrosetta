@@ -88,7 +88,7 @@ package enum T: CaseIterable {
     // known frequencies
     case known, knownOpen, knownSearch, knownGroup, knownAll, knownNote, knownNone, knownNoneText, knownTune, knownNow, knownNowHelp, knownMore, knownIrregular, knownSilent, knownFar, usually, usuallyHelp
     // error messages
-    case audioError, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
+    case audioError, soundStuck, inputLost, audioDenied, pickKiwi, pickInput, noClipForName, fileUnreadable, exportVoice
     // settings
     case about, madeBy, freeSoftware, creditsButton, licenseButton
     // updates

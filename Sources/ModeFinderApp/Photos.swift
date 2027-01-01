@@ -5,12 +5,41 @@ import AppCore
 /// Only in test copies: `--photos FOLDER --span 1300,1450 [--as CW]` tries the band selector by itself.
 /// The app sends mouse events to its own window and saves its drawing, without touching the screen or other programs.
 enum Photos {
+    /// When the process began, from the system.
+    private static var launched: Date {
+        var k = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &k, &size, nil, 0) == 0 else { return Date() }
+        let t = k.kp_proc.p_un.__p_starttime; return Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_usec) / 1e6)
+    }
+    private static func soundCheck() {
+        let m = Machine.host.soundOut() as! Monitor, silence = [Float](repeating: 0, count: 800)
+        func feed(_ n: Int, _ then: @escaping () -> Void) {
+            var most = 0.0
+            for i in 0..<n { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 * Double(i)) { let t = Date(); m.play(silence, 8000); most = max(most, -t.timeIntervalSinceNow) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 * Double(n) + 0.5) { print(String(format: "  longest play call %.1f ms", most * 1000)); then() }
+        }
+        func say(_ w: String) { print(w, "| volume at the loudspeaker:", m.applied.map { String(format: "%.2f", $0) } ?? "closed", "| samples played:", m.played); fflush(stdout) }
+        m.volume = 0.3; say("volume 0.3 set before playing")
+        feed(20) {
+            say("after 2 s of silence"); m.volume = 0.6
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                say("volume 0.6 set while playing"); m.stop()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    say("stopped"); m.volume = 0.2
+                    feed(20) { say("played again with volume 0.2"); m.stop(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) } }
+                }
+            }
+        }
+    }
     static func start(_ model: Model, _ desk: Desk) {
         let a = CommandLine.arguments
         func arg(_ n: String) -> String? { a.firstIndex(of: n).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
         guard Bundle.main.bundleIdentifier != "local.modefinder", let dir = arg("--photos") else { return }
         let band = (arg("--span") ?? "1300,1450").split(separator: ",").compactMap { Double($0) }, mode = arg("--as")
         func window() -> NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
+        if a.contains("--stuck-sound") || a.contains("--sound-check") { print(String(format: "window open %.1f s after launch", -launched.timeIntervalSinceNow)); fflush(stdout) }
+        // `--sound-check`: the loudspeaker by itself, with silence (#23): the volume reaches it only while it plays, and `play` never makes its caller wait
+        if a.contains("--sound-check") { soundCheck(); return }
         func shot(_ n: String) {
             guard let v = window()?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
             v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png"))

@@ -265,6 +265,7 @@ package func italiano(_ k: T) -> String {
     case .usuallyHelp: "È un indizio preso dall'elenco delle frequenze note, non un riconoscimento del segnale"
     // error messages
     case .audioError: "Errore audio"
+    case .soundStuck: "Il sistema audio del Mac non risponde: per ora niente scheda audio né altoparlante"
     case .inputLost: "Ingresso scollegato: riprendo appena torna disponibile"
     case .audioDenied: "Accesso all'audio negato: abilita SDRosetta in Impostazioni di Sistema › Privacy e sicurezza › Microfono"
     case .pickKiwi: "Scegli un ricevitore"
