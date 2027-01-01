@@ -20,7 +20,12 @@ for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/{libcodec2,libmbe,librtlsdr}
 ./dmg.sh > /dev/null; scripts/publish.sh 2>&1 | tail -1
 # the same two files under a name that never changes, for the links of a site or a post: releases/latest/download/NAME (#17, asked for by IU2VTP). The updaters look only for those with the number
 S=($D/SDRosetta.dmg $D/SDRosetta-Windows.exe); cp $F $S[1]; cp $E $S[2]
-gh release create v$V $F $F.sig $E $E.sig $S -R $R --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N --latest
+# first a draft, which nobody sees: a file that does not go up is tried again (4.2 stopped here, 01/01/2027: "upload timed out"), and only the whole version is shown
+gh release create v$V -R $R --draft --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N
+for f in $F $F.sig $E $E.sig $S; do
+  for i in {1..6}; do gh release upload v$V $f -R $R --clobber && break; [[ $i != 6 ]] || { echo "${f:t} does not go up: the draft is removed, nothing was published"; gh release delete v$V -R $R --yes; exit 1; }; sleep 15; done
+done
+gh release edit v$V -R $R --draft=false --latest
 mkdir $D/again; gh release download v$V -R $R -D $D/again; for f in $F $E; do cmp $D/again/${f:t} $f && swift scripts/sign.swift check $D/again/${f:t} $K; done
 cmp $D/again/SDRosetta.dmg $F; cmp $D/again/SDRosetta-Windows.exe $E
 # the address people use may take a while to follow the new version: that is said, but takes back no good version

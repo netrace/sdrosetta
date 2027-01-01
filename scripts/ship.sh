@@ -25,7 +25,11 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" || stop "commit"
   grep -qF "SDRosetta-$V.dmg" $N && grep -qF "SDRosetta-$V-Windows.exe" $N && grep -qF "...v$V" $N || stop "the notes are not of version $V"      # the raised version is used next time
   scripts/publish.sh > /dev/null 2>&1 || stop "scripts/publish.sh"
 fi
-echo "version $V: checks begin $(date +%H:%M)"; T=$(mktemp -d)
+# what the checks look at: if all of them passed on these very files and only the sending failed, they are not made again (said by IU2VTP, 01/01/2027)
+OK=.build/checked; SEEN="$V $(git ls-files -s Sources Libraries windows Package.swift build.sh mb.sh dmg.sh .github scripts recordings ':!scripts/ship.sh' ':!scripts/release.sh' ':!scripts/board.py' | shasum -a 256 | cut -c1-64) $(cat recordings/*.wav recordings/expected.txt | shasum -a 256 | cut -c1-64)"
+T=$(mktemp -d)
+if [[ -z $TRY && -f $OK && $(cat $OK) == $SEEN ]]; then echo "version $V: all checks already passed on these very files ($(date -r $OK '+%d/%m %H:%M'))"; else
+echo "version $V: checks begin $(date +%H:%M)"
 # this Mac and GitHub's Windows at the same time
 ( ./mb.sh > $T/mb && scripts/all.sh > $T/all 2>&1; echo $? > $T/all.end; ONLY=arm64 ./build.sh > /dev/null 2>&1 && scripts/update.sh > $T/update 2>&1 ) & MAC=$!
 if [[ -z $TRY ]]; then
@@ -42,6 +46,7 @@ python3 -I scripts/table.py scripts/table.txt $T/table || stop "signals that wer
 grep -q '^off: .*fetched 0' $T/update && grep -q '^by itself: 9.0' $T/update && grep -q '^whole' $T/update && grep -q "^changed file: $V," $T/update || stop "the update of an installed copy (scripts/update.sh)"
 [[ -n $TRY ]] && { echo "all checks passed; nothing published"; exit }
 [[ $W == "completed success" ]] || stop "the Windows run: ${W:-never started}"
+echo $SEEN > $OK; fi      # the Windows run is looked at again by release.sh, which takes the installer from it
 [[ -z $(git status --porcelain) ]] || stop "something changed meanwhile"
 { cat $N; echo; echo "_Prepared, tested and published by the project's team of AI agents, without a person checking this version first. Something wrong? [Tell us](https://github.com/$R/issues)._" } > $T/notes
 scripts/release.sh $T/notes > $T/out 2>&1; E=$?; cat $T/out
