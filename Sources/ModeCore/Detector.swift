@@ -426,10 +426,12 @@ public final class ModeDetector {
 
     /// Areas described without a name: neither carriers nor voice, which may lie under or over other signals.
     private static func vague(_ h: Hit) -> Bool { h.certainty == .described && h.mode != "Portante fissa" && h.mode != "Voce" }
+    /// The place of a signal, and what goes on beyond it: an SSTV picture outside its tones, the ticks of a time station, 5 ms long and so 400 Hz wide, and Packet 300, short and placed only roughly when it fades.
+    private static func spread(_ h: Hit) -> (lo: Double, hi: Double) { let m = h.mode.hasPrefix("SSTV") || h.mode == "Packet 300" ? 100.0 : h.mode == "Segnale orario" || h.mode.hasPrefix("WWV") ? 150 : 0; return (h.lo - m, h.hi + m) }
     /// Where the signals with a name are: those of this window and those on the list that are still active though not recognised again, every station of the slotted modes.
     private func named(_ hits: [Hit]) -> [(lo: Double, hi: Double)] {
-        var o = hits.filter { $0.certainty > .described }.map { ($0.lo, $0.hi) }
-        for s in signals where s.hit.certainty > .described && Self.isActive(s, at: time) { let w = s.hit.hi - s.hit.lo; o += (Self.slotted(s.hit.mode) ? s.others : [s.hit.lo]).map { ($0, $0 + w) } }
+        var o = hits.filter { $0.certainty > .described }.map(Self.spread)
+        for s in signals where s.hit.certainty > .described && Self.isActive(s, at: time) { if Self.slotted(s.hit.mode) { let w = s.hit.hi - s.hit.lo; o += s.others.map { ($0, $0 + w) } } else { o.append(Self.spread(s.hit)) } }
         return o
     }
     /// An area without a name never lies over a signal that has one, nor over another such area: what was shown before the name was found is withdrawn.
@@ -465,7 +467,8 @@ public final class ModeDetector {
     private func unknown(_ p: Psd, _ hits: [Hit], _ x: [Float]) -> [Hit] {
         var out: [Hit] = []
         var taken = [Bool](repeating: false, count: p.p.count)
-        for (f0, f1) in named(hits) { let m = max(12, 0.1 * (f1 - f0)); for k in taken.indices where Double(k) * p.hz > f0 - m && Double(k) * p.hz < f1 + m { taken[k] = true } }
+        let bands = named(hits)
+        for (f0, f1) in bands { let m = max(12, 0.1 * (f1 - f0)); for k in taken.indices where Double(k) * p.hz > f0 - m && Double(k) * p.hz < f1 + m { taken[k] = true } }
         /// Beside a signal with a name (as near as two pieces of one area may be) its own edges remain: narrow pieces, or skirts that fall going away from it. Another signal does not.
         func skirt(_ from: Int, _ to: Int) -> Bool {
             let left = (max(0, from - 12)..<from).contains { taken[$0] }, right = (to..<min(taken.count, to + 12)).contains { taken[$0] }; guard left || right else { return false }
@@ -473,8 +476,20 @@ public final class ModeDetector {
             let mid = (from + to) / 2, l = p.p[from..<mid].reduce(0, +) / Float(mid - from), r = p.p[mid..<to].reduce(0, +) / Float(to - mid)
             return left && r < 0.5 * l || right && l < 0.5 * r
         }
+        /// The side lobes of a keyed signal are the same on both sides of it and far below it: a piece that has its like at the same distance on the other side is one of them.
+        func mirrored(_ from: Int, _ to: Int) -> Bool {
+            func mean(_ a: Int, _ b: Int) -> Float { var s: Float = 0; for k in a..<b { s += max(0, p.p[k] - p.floor[k]) }; return s / Float(b - a) }
+            let own = mean(from, to)
+            return bands.contains { f0, f1 in
+                let a = p.bin(f0), b = max(a + 1, p.bin(f1)), m = Int(max(40, f1 - f0) / p.hz); guard from < b + m, to > a - m, own < 0.1 * mean(a, b) else { return false }
+                let lo = a + b - to, hi = a + b - from; guard lo > 0, hi < p.p.count else { return false }
+                // the radio's filter hides the other side: nothing proves that it is another signal, unless it is further away
+                if !p.pass[lo] || !p.pass[hi] || Double(lo) * p.hz < 300 { let near = Int(max(40, 0.15 * (f1 - f0)) / p.hz); return from < b + near && to > a - near }
+                return mean(lo, hi) > 0.15 * own
+            }
+        }
         func describe(_ a: Int, _ b: Int) {
-            guard !skirt(a, b) else { return }
+            guard !skirt(a, b), !mirrored(a, b) else { return }
             let f0 = Double(a) * p.hz, f1 = Double(b) * p.hz
             guard f1 - f0 >= p.hz else { return }
             var h = Hit(mode: "", lo: f0 - p.hz, hi: f1 + p.hz, certainty: .described, score: 0)

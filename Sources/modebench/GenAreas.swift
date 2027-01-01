@@ -11,6 +11,7 @@ func areasBench() {
             if g.over + g.twice > 0 { print("\((f as NSString).lastPathComponent): of \(g.looks) looks \(g.over) with an area over a recognised signal, \(g.twice) over another area"); g.said.filter { !$0.contains("stray") || talk }.forEach { print("    " + $0) } } }
         print("recordings: \(files.count), \(looks) looks, \(some) with an area of any kind, \(over) over a recognised signal, \(twice) over another area; signals with a name came back \(back) times, active \(active) s"); if over + twice > 0 { exit(1) }; return
     }
+    if args.contains("--twins") { twinsBench(); return }
     if args.contains("--steady") { if steadyBench() > 0 { exit(1) }; return }
     let all = scenes(), l = NSLock(); var by: [String: Sum] = [:]
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
@@ -33,6 +34,17 @@ private func steadyBench() -> Int {
         l.lock(); by[j.0] += g.back; on[j.0] += g.active; if g.back > 0 { print("  \(kinds[j.0].0), \(Int(j.1)) dB\(j.2 ? ", fading" : ""): \(g.said.joined(separator: ", "))") }; l.unlock()
     }
     print("steady signals, 4 each of 90 s, times one goes out and comes back (seconds active): " + kinds.indices.map { "\(kinds[$0].0) \(by[$0]) (\(on[$0]))" }.joined(separator: ", ")); return by.reduce(0, +)
+}
+/// `--twins`: two unknown signals at the same distance on the two sides of a known one, the second as strong or weaker: how often each is shown. They look like the side lobes of the known one, the hardest case for the search.
+private func twinsBench() {
+    let kinds: [(String, Double, Double, (inout RNG) -> [Float])] = [("PSK31", 1184, 1216, { r in psk(1200, 31.25, 34, mode: 0, &r) }), ("RTTY", 1108, 1292, { r in rtty(1200, 45.45, 170, 34, inv: false, &r) }), ("CW", 1185, 1215, { r in cw(1200, 22, 34, &r) })]
+    let gaps = [30.0, 60, 150, 250], levels: [Float] = [1, 0.5, 0.25], n = opt("--seeds").flatMap(Int.init) ?? 2, l = NSLock(); var by: [String: (Int, Int, Int)] = [:]
+    DispatchQueue.concurrentPerform(iterations: kinds.count * gaps.count * levels.count * n) { i in
+        let k = kinds[i % kinds.count], gap = gaps[i / kinds.count % gaps.count], v = levels[i / kinds.count / gaps.count % levels.count]; var r = RNG(s: 501 + UInt64(i)); var y = k.3(&r); y += [Float](repeating: 0, count: max(0, 280_000 - y.count)); y = Array(y.prefix(280_000))
+        let a = level(y), up = (k.2 + gap, k.2 + gap + 120), down = (k.1 - gap - 120, k.1 - gap), p = patch(up.0, up.1, 35, &r), q = patch(down.0, down.1, 35, &r), b = level(p), c = level(q); for j in y.indices { y[j] = y[j] / a + 0.35 * p[j] / b + 0.35 * v * q[j] / c }
+        let x = channel(y, pre: 0, total: 35, Chan(snr: 25), &r), g = watch(x, fs, up), h = watch(x, fs, down); l.lock(); let o = by["\(k.0), second at \(v)"] ?? (0, 0, 0); by["\(k.0), second at \(v)"] = (o.0 + g.looks, o.1 + g.shown, o.2 + h.shown); l.unlock()
+    }
+    for (k, v) in by.sorted(by: { $0.key < $1.key }) { print("\(k): of \(v.0) looks the first shown in \(v.1), the second in \(v.2)") }
 }
 /// `at`: only the signals that take this frequency, not the ghosts beside.
 private func blinks(_ x: [Float], _ rate: Double, at: Double? = nil) -> (back: Int, active: Int, said: [String]) {

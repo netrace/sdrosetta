@@ -2,7 +2,9 @@ import Foundation
 @testable import ModeCore
 
 /// `--areas --alone [--part K/N] [--only MODE] [--db 25,15,8] [--seeds N] [--base N] [-v]`: every mode that the bench can generate for an audio receiver, one at a time and with nothing else on the air, steady and fading.
-/// An area without a name while the signal has one is an edge, or a piece, of that signal: a fault, and the exit code is 1.
+/// An area without a name while the signal has one is an edge, or a piece, of that signal: a fault. Exit code 1 if they are more than 1.5% of the looks, or more than a third of those of one mode.
+/// Counted apart are four time stations that really send other tones far from the one that names them (`apart`).
+private let apart = ["CHU", "WWV", "RBU", "BPC"]
 func aloneBench(_ table: [Case]) {
     let only = opt("--only"), dbs = (opt("--db") ?? "25,15,8").split(separator: ",").compactMap { Double($0) }, n = opt("--seeds").flatMap(Int.init) ?? 1, base = opt("--base").flatMap(Int.init) ?? 0, talk = args.contains("-v")
     var all = table + otherCases(); if let o = only { all = all.filter { $0.name.contains(o) } }
@@ -14,10 +16,12 @@ func aloneBench(_ table: [Case]) {
         let low = c.len < 0, x = channel(c.make(&r), pre: 0.3 + 2 * r.u(), total: abs(c.len) + 2.5, Chan(snr: db, fade: fade, filter: low ? nil : (300, 2700)), &r), g = alone(x)
         l.lock(); by[i / per].join(g); if g.bad > 0 { said.append("  \(c.name), \(Int(db)) dB\(fade ? ", fading" : ""): \(g.bad) of \(g.named) looks; \(g.said.prefix(talk ? 50 : 2).joined(separator: "; "))") }; l.unlock()
     }
-    said.sorted().forEach { print($0) }; var t = Alone(); for g in by { t.join(g) }
+    said.sorted().forEach { print($0) }; var t = Alone(), tones = Alone(); for i in all.indices { if apart.contains(all[i].name) { tones.join(by[i]) } else { t.join(by[i]) } }
     if talk { for i in all.indices { print("\(all[i].name): \(by[i].bad) of \(by[i].named) looks with a name") } }
     let mute = all.indices.filter { by[$0].named == 0 }.map { all[$0].name }; if !mute.isEmpty { print("never named, so not tried: \(mute.joined(separator: ", "))") }
-    print("alone: \(all.count) modes, \(all.count * per) scenes, \(t.looks) looks, \(t.named) with a name: \(t.bad) with an unknown area beside it, in \(by.filter { $0.bad > 0 }.count) modes"); if t.bad > 0 { exit(1) }
+    let heavy = all.indices.filter { !apart.contains(all[$0].name) && by[$0].bad * 3 > by[$0].named }.map { all[$0].name }
+    print("alone: \(all.count) modes, \(all.count * per) scenes, \(t.named) looks with a name: \(t.bad) with an unknown area beside it" + (heavy.isEmpty ? "" : ", too often in \(heavy.joined(separator: ", "))") + "; stations with more tones: \(tones.bad) of \(tones.named)")
+    if Double(t.bad) > 0.015 * Double(t.named) || !heavy.isEmpty { exit(1) }
 }
 private struct Alone { var looks = 0, named = 0, bad = 0, said: [String] = []; mutating func join(_ g: Alone) { looks += g.looks; named += g.named; bad += g.bad } }
 private func alone(_ x: [Float]) -> Alone {

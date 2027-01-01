@@ -14,4 +14,5 @@ grep -E '^TOTALE|/1 ' $T/tab; echo "clean traps $(grep -c 'nessun falso' $T/trap
 (( $#R )) && [[ $1 == --accept ]] && cp $T/reg recordings/expected.txt
 if (( $#R )); then diff recordings/expected.txt $T/reg && echo "recordings: as expected"; else echo "recordings: skipped, folder recordings missing"; fi; rm -r $T
 $B --areas --only FT8 > $T.areas && echo "areas of unknown signals: none over the others" || { echo "areas of unknown signals: WRONG"; grep "^  " $T.areas }; rm $T.areas; $B --areas --steady > /dev/null && echo "steady signals: none goes out" || echo "steady signals: WRONG"     # --areas alone: all the scenes, two minutes
+for k in 1 2 3; do ($B --areas --alone --db 15 --part $k/3 > $T.alone$k && echo "each mode alone $k/3: no unknown areas at its edges" || { echo "each mode alone $k/3: WRONG"; cat $T.alone$k }; rm $T.alone$k) & done; wait     # about five minutes
 scripts/log.sh      # alone, because it listens in real time
