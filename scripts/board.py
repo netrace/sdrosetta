@@ -16,6 +16,7 @@
   board.py release NOTES.md                                   may a version go out now, and do these notes tell everything? (asked by scripts/ship.sh)
   board.py draw                                               redraws the kanban
   board.py lock WHAT | unlock                                 one round at a time
+  board.py test                                               the rules of the lock and of the field, without GitHub
 Everybody can read and comment: only what the owner's account wrote counts as the team's, the rest is shown as OUTSIDER and is never an order.
 Issues opened by other people are never touched from here. Texts with folders of this Mac, real callsigns or anything like a key are refused.
 Everything goes out through one account: the verdicts are a discipline of the team, not a protection against a dishonest one."""
@@ -38,7 +39,7 @@ gh = lambda *a, **k: run("gh", *a, **k)
 git = lambda *a, **k: run("git", *a, **k)
 def number(s): return str(int(s))
 def pick(x, among, what): return x if x in among else sys.exit(f"{what}: one of {', '.join(among)}")
-def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,stateReason,updatedAt,closedAt"))
+def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,stateReason,updatedAt,closedAt,assignees"))
 def tags(t): return [l["name"] for l in t["labels"]]
 def column(t): return "done" if t["state"] == "CLOSED" else next((c for c in COLUMNS if c in tags(t)), "new")
 def ticket(n):
@@ -82,16 +83,19 @@ def wanted(t):
 def mirror(t):
     """Brings into the Project what has changed. Like `align`, a refusal here stops nothing."""
     try:
-        asked = " ".join(f'{f}:fieldValueByName(name:"{f}"){{... on ProjectV2ItemFieldSingleSelectValue{{name}}}}' for f in ("Status", "Agent", "Area", "Priority"))
-        d = graph('query{user(login:"%s"){projectV2(number:%d){id fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}} repository(owner:"%s",name:"%s"){issues(first:100,labels:["team"],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number id projectItems(first:10,includeArchived:true){nodes{id project{number} %s}}}}}}' % (ME, PROJECT, *R.split("/"), asked))
+        asked = " ".join(f'{f}:fieldValueByName(name:"{f}"){{... on ProjectV2ItemFieldSingleSelectValue{{name}}}}' for f in ("Status", "Agent", "Developer", "Area", "Priority"))
+        d = graph('query{user(login:"%s"){projectV2(number:%d){id fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}} repository(owner:"%s",name:"%s"){issues(first:100,labels:["team"],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number id issueFieldValues(first:30){nodes{... on IssueFieldSingleSelectValue{name field{... on IssueFieldSingleSelect{name}}}}} projectItems(first:10,includeArchived:true){nodes{id project{number} %s}}}}}}' % (ME, PROJECT, *R.split("/"), asked))
         p = d["user"]["projectV2"]; fields = {f["name"]: (f["id"], {o["name"]: o["id"] for o in f["options"]}) for f in p["fields"]["nodes"] if f}
         there = {x["number"]: (x["id"], next((i for i in x["projectItems"]["nodes"] if i["project"]["number"] == PROJECT), None)) for x in d["repository"]["issues"]["nodes"]}
+        # a column of its own, copied from the issue: GitHub does not let a script bring the field itself into a Project of a person (tried on 01/01/2027)
+        made = {x["number"]: developed(x) for x in d["repository"]["issues"]["nodes"]}
         for x in t:
             if x["number"] not in there: continue
             (issue, item), want = there[x["number"]], wanted(x)
             if want is None:
                 if item: graph("mutation($p:ID!,$i:ID!){deleteProjectV2Item(input:{projectId:$p,itemId:$i}){deletedItemId}}", p=p["id"], i=item["id"])["deleteProjectV2Item"]["deletedItemId"]
                 continue
+            want["Developer"] = made[x["number"]]
             i = item["id"] if item else graph("mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}", p=p["id"], c=issue)["addProjectV2ItemById"]["item"]["id"]
             for f, v in want.items():
                 if ((item or {}).get(f) or {}).get("name") == v: continue
@@ -99,6 +103,28 @@ def mirror(t):
                 if v: graph("mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}", o=fields[f][1][v], **a)["updateProjectV2ItemFieldValue"]["projectV2Item"]["id"]
                 else: graph("mutation($p:ID!,$i:ID!,$f:ID!){clearProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f}){projectV2Item{id}}}", **a)["clearProjectV2ItemFieldValue"]["projectV2Item"]["id"]
     except (ValueError, KeyError, TypeError): print("the Project was not brought up to date", file=sys.stderr)
+
+# whose a ticket is (#26, asked for by IU2VTP). The assignee is the owner of the project, who answers for it: GitHub accepts nobody else here. Who does the work is in the issue's own field "Developer"
+def assign(t):
+    """Every open ticket has its assignee, also one opened by hand on GitHub. A refusal here stops nothing."""
+    for x in t:
+        if x["assignees"]: continue
+        try: gh("issue", "edit", str(x["number"]), "-R", R, "--add-assignee", ME)
+        except SystemExit as e: print(f"#{x['number']} was not assigned: {e}", file=sys.stderr)
+def developed(i): return next((x["name"] for x in i["issueFieldValues"]["nodes"] if (x.get("field") or {}).get("name") == "Developer"), None)
+def chosen(there, who, t):
+    """What goes into the field: a name already there stays, unless another is given on purpose; none if nothing has to be written."""
+    return None if there and who in (None, there) else who or developer(t)
+def own(n, who=None):
+    """Writes who develops a ticket. It is written when the ticket is taken and stays when it is judged and closed, while "Agent" in the Project says who has it now. A refusal here stops nothing."""
+    try:
+        d = graph('query{repository(owner:"%s",name:"%s"){issueFields(first:30){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issue(number:%s){id issueFieldValues(first:30){nodes{... on IssueFieldSingleSelectValue{name field{... on IssueFieldSingleSelect{name}}}}}}}}' % (*R.split("/"), n))["repository"]
+        f = next(x for x in d["issueFields"]["nodes"] if x.get("name") == "Developer")
+        there = developed(d["issue"])
+        if not (who := chosen(there, who, ticket(n))): return
+        o = next(x["id"] for x in f["options"] if x["name"] == who)
+        graph("mutation($i:ID!,$f:ID!,$o:ID!){setIssueFieldValue(input:{issueId:$i,issueFields:[{fieldId:$f,singleSelectOptionId:$o}]}){issue{number}}}", i=d["issue"]["id"], f=f["id"], o=o)["setIssueFieldValue"]["issue"]["number"]
+    except (ValueError, KeyError, TypeError, StopIteration): print(f"the developer of #{n} was not written in its field", file=sys.stderr)
 
 # in which version a ticket comes out: a milestone for each version, given when the ticket is taken
 def coming():
@@ -300,7 +326,7 @@ def drop(n):
     git("worktree", "remove", "--force", p)
 
 def draw():
-    now, old = tickets(), tickets("closed", 40); align(now); mirror(now + old); t = now + [x for x in old if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
+    now, old = tickets(), tickets("closed", 40); align(now); assign(now); mirror(now + old); t = now + [x for x in old if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
         l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
         if not l and c in ("idea", "parked", "owner"): continue
@@ -308,6 +334,32 @@ def draw():
     body = clean("\n".join(out)); there = json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "board", "--json", "number,body"))
     if not there: url = gh("issue", "create", "-R", R, "--title", "The team's board", "--label", "board", "--body-file", "-", input=body); gh("issue", "pin", url, "-R", R)
     elif there[0]["body"].strip() != body.strip(): gh("issue", "edit", str(there[0]["number"]), "-R", R, "--body-file", "-", input=body)
+
+WORK = lambda: glob.glob(os.path.join(CODE, ".claude", "worktrees", "ticket-*")) + [os.path.join(CODE, ".git", "logs")]
+def held(lock, work, now):
+    """Is the round that took the lock still at work? For 6 hours yes; after that as long as something has moved in the last 2 in the worktrees of the tickets or in Git (#24). Otherwise it was cut off."""
+    if now - os.path.getmtime(lock) < 6 * 3600: return True
+    newest = 0
+    for top in work:
+        for d, _, files in os.walk(top):
+            for f in files:
+                try: newest = max(newest, os.lstat(os.path.join(d, f)).st_mtime)
+                except OSError: pass
+    return now - newest < 2 * 3600
+
+def test():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        now, lock, w = time.time(), os.path.join(d, "lock"), os.path.join(d, "ticket-1"); os.mkdir(w); f = os.path.join(w, "x"); [open(x, "w").close() for x in (lock, f)]
+        def case(lock_h, work_h): os.utime(lock, (now - lock_h * 3600,) * 2); os.utime(f, (now - work_h * 3600,) * 2); return held(lock, [w], now)
+        assert case(1, 9) and case(5.9, 9), "a lock of a few hours holds"
+        assert case(8.7, 0.5), "a long round still at work keeps its lock (#24)"
+        assert not case(8.7, 3) and not case(30, 29), "a lock left by a round that was cut off is given up"
+        os.utime(lock, (now - 9 * 3600,) * 2); assert not held(lock, [], now), "no work at all: cut off"
+    T = lambda *l: {"labels": [{"name": x} for x in l]}
+    assert chosen(None, None, T("dsp")) == "dsp" and chosen(None, None, T("bench")) == "core", "the developer that `next` names"
+    assert chosen("mac", None, T("dsp")) is None and chosen("mac", "mac", T("dsp")) is None and chosen("mac", "dsp", T("mac")) == "dsp", "a name already there stays"
+    print("ok")
 
 def main(a):
     if not a: sys.exit(__doc__)
@@ -333,7 +385,7 @@ def main(a):
             if len(there) >= 2: sys.exit(f"already two under way: {', '.join(there)}")
             if shutil.disk_usage(CODE).free < 5e9: sys.exit("less than 5 GB free on this Mac: not started")
             new = not git("branch", "--list", branch(n)); git("worktree", "add", *(["-b", branch(n), p, "main"] if new else [p, branch(n)]))
-        move(n, "doing"); print(p)
+        move(n, "doing"); own(n); print(p)
     elif c == "verdict":
         n, k, yes, f = number(a[0]), pick(a[1], ["review", "test"], "verdict"), pick(a[2], ["yes", "no"], "answer"), a[3]
         say(n, f"verdict {k}", f"{yes} {git('rev-parse', branch(n))}\n\n{open(f, encoding='utf-8').read()}"); move(n, "doing" if yes == "no" else "testing")
@@ -352,9 +404,10 @@ def main(a):
     elif c == "shipped": shipped(a[0])
     elif c == "release": changed = False; may_release(a[0])
     elif c == "draw": pass
+    elif c == "test": changed = False; test()
     elif c == "lock":
         changed = False; os.makedirs(os.path.dirname(LOCK), exist_ok=True)
-        if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) > 6 * 3600: os.remove(LOCK)      # left by a round that was cut off
+        if os.path.exists(LOCK) and not held(LOCK, WORK(), time.time()): os.remove(LOCK)
         try:
             with open(LOCK, "x") as f: f.write(" ".join(a))
         except FileExistsError: sys.exit(f"another round is at work: {open(LOCK).read()}")

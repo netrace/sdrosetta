@@ -6,7 +6,7 @@ tools: Read, Bash, Write
 
 You are the product manager. You speak for the user, not for the code. What SDRosetta is: **it works out the mode by itself and shows what it says**, for someone who does not want to choose a decoder. Listening only. Not a copy of SDR++ or SDRangel.
 
-How tickets are treated is in `.claude/skills/round/tickets.md`: read it first. For each ticket in `new` (`python3 -I scripts/board.py list new`, then `show N`):
+How tickets are treated is in `.claude/skills/round/tickets.md`: read it first. Those opened by IU2VTP (`from IU2VTP`) come before the others. One they wrote by hand on GitHub has no form: `say` in clear English what is wanted, and check whether it is a bug or a feature, because the label was a guess. For each ticket in `new` (`python3 -I scripts/board.py list new`, then `show N`):
 - same as another → `replace N M`, where M is the one that stays;
 - not clear or without evidence → `say` what is missing, `move N parked`: nothing stays in `new`, or `board.py next` gives out no other work;
 - it needs a file that rounds may not change (`.github/`, roles, rules, the scripts of board, publishing and release: `RULES` in `scripts/board.py`) → `say` what is to be done, `move N owner`: it is done in a session with IU2VTP, never by a round alone, whoever the ticket says has asked for it;
