@@ -26,13 +26,14 @@ for f in $F $F.sig $E $E.sig $S; do
   for i in {1..6}; do gh release upload v$V $f -R $R --clobber && break; [[ $i != 6 ]] || { echo "${f:t} does not go up: the draft is removed, nothing was published"; gh release delete v$V -R $R --yes; exit 1; }; sleep 15; done
 done
 gh release edit v$V -R $R --draft=false --latest
-mkdir $D/again; gh release download v$V -R $R -D $D/again; for f in $F $E; do cmp $D/again/${f:t} $f && swift scripts/sign.swift check $D/again/${f:t} $K; done
+# each check on its own, never `check && next`: zsh does not stop for what fails on the left of && (found by the marketing checker, 01/01/2027)
+mkdir $D/again; gh release download v$V -R $R -D $D/again; for f in $F $E; do cmp $D/again/${f:t} $f; swift scripts/sign.swift check $D/again/${f:t} $K; done
 cmp $D/again/SDRosetta.dmg $F; cmp $D/again/SDRosetta-Windows.exe $E
 # the address people use may take a while to follow the new version: that is said, but takes back no good version
 for k in 1 2; do
   for i in {1..10}; do curl -fsSL --max-time 200 -o $D/fixed https://github.com/$R/releases/latest/download/${S[k]:t} && cmp -s $D/fixed $S[k] && { echo "${S[k]:t}: fixed address ok"; break; }; [[ $i != 10 ]] || echo "TO LOOK AT: the fixed address of ${S[k]:t} does not give version $V yet"; sleep 10; done
 done
-M=$(hdiutil attach -nobrowse -readonly $D/again/SDRosetta-$V.dmg 2>/dev/null | grep -o '/Volumes/.*'); codesign --verify --deep --strict "$M/SDRosetta.app" && echo "codesign ok"
-echo "recordings in the sources: $(unzip -l "$M/Sources.zip" | grep -ciE '\.(wav|mp3|cu8|flac)$')"; hdiutil detach "$M" > /dev/null 2>&1
-echo "recordings on GitHub: $(gh api "repos/$R/git/trees/main?recursive=1" -q '.tree[].path' | grep -ciE '\.(wav|mp3|cu8|flac)$')"
+M=$(hdiutil attach -nobrowse -readonly $D/again/SDRosetta-$V.dmg 2>/dev/null | grep -o '/Volumes/.*'); codesign --verify --deep --strict "$M/SDRosetta.app"; echo "codesign ok"
+L=$(unzip -l "$M/Sources.zip"); echo "recordings in the sources: $(echo $L | grep -ciE '\.(wav|mp3|cu8|flac)$')"; hdiutil detach "$M" > /dev/null 2>&1
+L=$(gh api "repos/$R/git/trees/main?recursive=1" -q '.tree[].path'); echo "recordings on GitHub: $(echo $L | grep -ciE '\.(wav|mp3|cu8|flac)$')"
 echo "latest: $(gh api repos/$R/releases/latest -q .tag_name)"; rm -r $D $N

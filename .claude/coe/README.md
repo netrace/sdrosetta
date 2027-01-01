@@ -24,7 +24,7 @@ They are public and in English: no callsigns, no folders, no names. A hole in th
 
 ## Lessons
 - **001** What was or was not tried is written in one place (`docs/WINDOWS.md`) and updated as soon as someone says so: never copied from old notes.
-- **002** A trial and what depends on it are joined by `&&`: nothing is committed or published after a failed check.
+- **002** A trial and what depends on it are joined by `&&`: nothing is committed or published after a failed check. But in a script with `set -e` a check is a command on its own, never `check && next`: what fails on the left of `&&` stops nothing (`release.sh`, 01/01/2027).
 - **003** A condition that says "every" is checked over every case, not on the examples of whoever repaired it; a limit that breaks a condition is a question for `pm` before the review.
 - **004** Every change stated on a ticket is looked up in the final diff and has a check that fails without it; an edit made by a script stops if it does not find the text to replace.
 - **005** A check asks also what depended on the part that was removed, takes every mode the bench can make and not chosen ones, and fails on every figure that can be bad: a printed number stops nobody.
