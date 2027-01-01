@@ -18,12 +18,13 @@ final class AudioSource: NSObject, SoundIn, AVCaptureAudioDataOutputSampleBuffer
             self?.onFault?((n.userInfo?[AVCaptureSessionErrorKey] as? Error)?.localizedDescription)
         }
     }
-    var usual: String? { AVCaptureDevice.default(for: .audio)?.uniqueID }
+    var usual: String? { guard Stuck.hold("usual input") else { return nil }; return AVCaptureDevice.default(for: .audio)?.uniqueID }
     var allowed: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
     func ask(_ f: @escaping (Bool) -> Void) { AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { f(ok) } } }
     func inputs() -> [SoundInput] { Self.devices().map { SoundInput(id: $0.uniqueID, name: $0.localizedName) } }
 
     private static func devices() -> [AVCaptureDevice] {
+        guard Stuck.hold("inputs") else { return [] }
         var kinds: [AVCaptureDevice.DeviceType] = [.builtInMicrophone, .externalUnknown]      // the names before macOS 14
         if #available(macOS 14, *) { kinds = [.microphone, .external] }
         return AVCaptureDevice.DiscoverySession(deviceTypes: kinds, mediaType: .audio, position: .unspecified).devices
@@ -32,6 +33,7 @@ final class AudioSource: NSObject, SoundIn, AVCaptureAudioDataOutputSampleBuffer
 
     func start(_ id: String) throws -> Bool {
         stop()
+        guard Stuck.hold("capture") else { return false }
         guard let device = AVCaptureDevice(uniqueID: id) else { return false }
         let s = AVCaptureSession(), input = try AVCaptureDeviceInput(device: device), out = AVCaptureAudioDataOutput()
         guard s.canAddInput(input), s.canAddOutput(out) else {

@@ -46,13 +46,27 @@ private final class MacFile: SoundFile {
     }
 }
 
+/// `--stuck-sound` (test copies only): pretends a Mac whose sound system does not answer, as on GitHub's Intel Mac (#23):
+/// every request to it waits 30 seconds and then fails. Each call that talks to the sound system passes through `hold` first,
+/// which also says so when it is made on the main thread: there it would stop the window.
+enum Stuck {
+    static let on = CommandLine.arguments.contains("--stuck-sound") && !Machine.real
+    /// False when the sound system "did not answer".
+    @discardableResult static func hold(_ what: String) -> Bool {
+        guard on else { return true }
+        if Thread.isMainThread { print("SOUND ON THE MAIN THREAD:", what); fflush(stdout) }
+        Thread.sleep(forTimeInterval: 30)
+        return false
+    }
+}
+
 /// Plays the KiwiSDR audio through the speakers.
 final class Monitor: SoundOut {
     private let engine = AVAudioEngine(), node = AVAudioPlayerNode()
     private var format: AVAudioFormat?, queued = 0
     private(set) var played = 0                              // samples that came out, for the tests
     private let lock = NSLock()
-    var volume: Float = 0.5 { didSet { engine.mainMixerNode.outputVolume = volume } }
+    var volume: Float = 0.5 { didSet { Stuck.hold("volume"); engine.mainMixerNode.outputVolume = volume } }
     /// `spare`: seconds of reserve before starting; `most`: maximum delay before skipping a piece.
     func play(_ x: [Float], _ rate: Double, spare: Double, most: Double) {
         if format?.sampleRate != rate || !engine.isRunning {
@@ -60,7 +74,7 @@ final class Monitor: SoundOut {
             guard let f = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { return }
             if node.engine == nil { engine.attach(node) }
             engine.connect(node, to: engine.mainMixerNode, format: f); engine.mainMixerNode.outputVolume = volume
-            guard (try? engine.start()) != nil else { return }
+            guard Stuck.hold("loudspeaker"), (try? engine.start()) != nil else { return }
             format = f
         }
         lock.lock(); let q = queued; lock.unlock()
