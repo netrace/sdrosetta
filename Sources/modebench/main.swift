@@ -234,6 +234,7 @@ if args.count > 1, !args[1].hasPrefix("-") {
 if let dir = opt("--showcase") { Showcase.run(dir); exit(0) }      // sample signals for the pictures in the README
 #endif
 if let out = opt("--list-signals") { listSignals(out); exit(0) }      // for scripts/log.sh
+if args.contains("--areas"), !args.contains("--alone") { areasBench(); exit(0) }      // areas of unknown signals over the others
 if args.contains("--holes") { holesBench(); exit(0) }      // callsigns with holes, idle and lost packets: for scripts/log.sh
 if let out = opt("--scene") {   // several stations together, to try the app
     var r = RNG(s: 7); let D = 60.0, n = Int(D * fs); var mix = [Float](repeating: 0, count: n)
@@ -305,6 +306,7 @@ cases.append(Case(name: "RSID+Olivia 8/500", want: ["Olivia 8/500"], len: 8) { r
 cases.append(Case(name: "RSID (MT63-1000L)", want: ["MT63-1000L"], len: 8) { r in tones(Rsid.encode(12), Rsid.sym, Rsid.spacing, F(&r, 300) - 7 * Rsid.spacing) })
 
 cases += utilityCases()
+if args.contains("--areas") { aloneBench(cases); exit(0) }      // each mode alone: no unknown area beside it
 
 // traps: no mode name must appear
 var traps: [Case] = utilityTraps()

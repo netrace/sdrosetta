@@ -185,18 +185,18 @@ func combWave(_ f: [Double], baud: Double, bits: Int, on: Double, _ sec: Double,
     }
     return x
 }
+let onlyNamed: [(String, (Double, inout RNG) -> [Float])] = [
+    ("FreeDV 700D", { ofdmWave(19, 1000 / 18, 18, 2, every: 8, bits: 2, fc: $0, 20, &$1) }), ("FreeDV 700E", { ofdmWave(21, 1000 / 14, 14, 6, every: 4, bits: 2, fc: $0, 20, &$1) }),
+    ("FreeDV 2020", { ofdmWave(33, 1000 / 20.5, 20.5, 2, every: 8, bits: 2, fc: $0, 20, &$1) }),
+    ("STANAG 4539", { f, r in let q = [0, 0, 0, 0, 0, 2, 4, 6, 0, 4, 0, 4, 0, 6, 4, 2]; var s: [Int] = []; for _ in 0..<170 { s += (0..<256).map { _ in r.i(8) }; let v = r.i(2) * 4; s += (0..<31).map { (q[$0 % 16] + v) & 7 } }; return pskWave(s, fc: f) }),
+    ("STANAG 4529", { f, r in var s: [Int] = []; for _ in 0..<95 { s += (0..<256).map { m in m < 80 ? (Stanag.sync[m] < 0 ? 4 : 0) : Stanag.isKnown(m) ? Stanag.scramble[m - 80] : (Stanag.scramble[m - 80] + 2 * r.i(4)) & 7 } }; return pskWave(s, fc: f, baud: 1200) }),
+    ("CIS-45", { ofdmWave(45, 62.5, 16, 9, every: 0, bits: 1, fc: $0, 20, &$1) }), ("CIS-60", { ofdmWave(60, 44.444, 22.5, 5.625, every: 0, bits: 3, fc: $0, 20, &$1) }), ("CIS-93", { ofdmWave(93, 31.25, 32, 13, every: 0, bits: 2, fc: $0, 20, &$1) }),
+    ("CIS-12", { ofdmWave(12, 200, 5, 1000 / 120 - 5, every: 0, bits: 2, fc: $0, 20, &$1) }),
+    ("FreeDV 1600", { f, r in combWave((0..<17).map { f + Double($0 - 8) * 75 }, baud: 50, bits: 2, on: 1, 20, &r) }),
+    ("PACTOR-3", { f, r in combWave((0..<14).map { f + (Double($0) - 6.5) * 120 }, baud: 100, bits: 1, on: 0.77, 20, &r) })]
 func nomiBench() {
     let n = opt("--tries").flatMap(Int.init) ?? 4, dbs = (opt("--db") ?? "20,10,5,0").split(separator: ",").compactMap { Double($0) }
-    typealias G = (String, (Double, inout RNG) -> [Float])
-    let g: [G] = [
-        ("FreeDV 700D", { ofdmWave(19, 1000 / 18, 18, 2, every: 8, bits: 2, fc: $0, 20, &$1) }), ("FreeDV 700E", { ofdmWave(21, 1000 / 14, 14, 6, every: 4, bits: 2, fc: $0, 20, &$1) }),
-        ("FreeDV 2020", { ofdmWave(33, 1000 / 20.5, 20.5, 2, every: 8, bits: 2, fc: $0, 20, &$1) }),
-        ("STANAG 4539", { f, r in let q = [0, 0, 0, 0, 0, 2, 4, 6, 0, 4, 0, 4, 0, 6, 4, 2]; var s: [Int] = []; for _ in 0..<170 { s += (0..<256).map { _ in r.i(8) }; let v = r.i(2) * 4; s += (0..<31).map { (q[$0 % 16] + v) & 7 } }; return pskWave(s, fc: f) }),
-        ("STANAG 4529", { f, r in var s: [Int] = []; for _ in 0..<95 { s += (0..<256).map { m in m < 80 ? (Stanag.sync[m] < 0 ? 4 : 0) : Stanag.isKnown(m) ? Stanag.scramble[m - 80] : (Stanag.scramble[m - 80] + 2 * r.i(4)) & 7 } }; return pskWave(s, fc: f, baud: 1200) }),
-        ("CIS-45", { ofdmWave(45, 62.5, 16, 9, every: 0, bits: 1, fc: $0, 20, &$1) }), ("CIS-60", { ofdmWave(60, 44.444, 22.5, 5.625, every: 0, bits: 3, fc: $0, 20, &$1) }), ("CIS-93", { ofdmWave(93, 31.25, 32, 13, every: 0, bits: 2, fc: $0, 20, &$1) }),
-        ("CIS-12", { ofdmWave(12, 200, 5, 1000 / 120 - 5, every: 0, bits: 2, fc: $0, 20, &$1) }),
-        ("FreeDV 1600", { f, r in combWave((0..<17).map { f + Double($0 - 8) * 75 }, baud: 50, bits: 2, on: 1, 20, &r) }),
-        ("PACTOR-3", { f, r in combWave((0..<14).map { f + (Double($0) - 6.5) * 120 }, baud: 100, bits: 1, on: 0.77, 20, &r) })]
+    let g = onlyNamed
     let l = NSLock(); var res: [String: (Int, Int)] = [:]
     DispatchQueue.concurrentPerform(iterations: g.count * 3 * dbs.count * n) { q in
         let k = q % n, d = q / n % dbs.count, ch = q / n / dbs.count % 3, m = q / n / dbs.count / 3; var r = RNG(s: UInt64(q * 31 + 5)); _ = k
