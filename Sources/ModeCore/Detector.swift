@@ -484,7 +484,9 @@ public final class ModeDetector {
             func best(_ a: Int, _ b: Int) -> Float { (-3...3).map { d in a + d > 0 && b + d < p.p.count ? mean(a + d, b + d) : 0 }.max()! }
             return bands.contains { f0, f1 in
                 let a = p.bin(f0), b = max(a + 1, p.bin(f1)), m = Int(max(40, f1 - f0) / p.hz); guard from < b + m, to > a - m, own < 0.1 * mean(a, b) else { return false }
-                let lo = a + b - to, hi = a + b - from; guard lo > 0, hi < p.p.count else { return false }
+                let lo = a + b - to, hi = a + b - from, margin = Int(max(12, 0.1 * (f1 - f0)) / p.hz) + 2; guard lo > 0, hi < p.p.count else { return false }
+                // another signal with a name is on the other side: nothing proves that this is a lobe
+                if (lo..<hi).contains(where: { taken[$0] && ($0 < a - margin || $0 > b + margin) }) { return false }
                 // the radio's filter hides the other side: nothing proves that it is another signal, unless it is further away and too wide for a lobe
                 if !p.pass[lo] || !p.pass[hi] || Double(lo) * p.hz < 300 { let near = Double(to - from) * p.hz < 45 ? m : Int(max(40, 0.15 * (f1 - f0)) / p.hz); return from < b + near && to > a - near }
                 // the far half by itself too: near the signal there is always something on the other side

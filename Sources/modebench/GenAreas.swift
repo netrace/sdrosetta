@@ -12,6 +12,7 @@ func areasBench() {
         print("recordings: \(files.count), \(looks) looks, \(some) with an area of any kind, \(over) over a recognised signal, \(twice) over another area; signals with a name came back \(back) times, active \(active) s"); if over + twice > 0 { exit(1) }; return
     }
     if args.contains("--twins") { twinsBench(); return }
+    if args.contains("--between") { betweenBench(); return }
     if args.contains("--steady") { if steadyBench() > 0 { exit(1) }; return }
     let all = scenes(), l = NSLock(); var by: [String: Sum] = [:]
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
@@ -45,6 +46,20 @@ private func twinsBench() {
         let x = channel(y, pre: 0, total: 35, Chan(snr: 25), &r), g = watch(x, fs, up), h = watch(x, fs, down); l.lock(); let o = by["\(k.0), second at \(v)"] ?? (0, 0, 0); by["\(k.0), second at \(v)"] = (o.0 + g.looks, o.1 + g.shown, o.2 + h.shown); l.unlock()
     }
     for (k, v) in by.sorted(by: { $0.key < $1.key }) { print("\(k): of \(v.0) looks the first shown in \(v.1), the second in \(v.2)") }
+}
+/// `--between`: an unknown signal beside a known one, and another known one on the other side, at the same distance or not: how often the unknown one is shown, and looks with an area where there is nothing unknown.
+private func betweenBench() {
+    let kinds: [(String, Double, Double, (Double, inout RNG) -> [Float])] = [("PSK31", -16, 16, { f, r in psk(f, 31.25, 34, mode: 0, &r) }), ("RTTY", -92, 92, { f, r in rtty(f, 45.45, 170, 34, inv: false, &r) }), ("CW", -15, 15, { f, r in cw(f, 22, 34, &r) })]
+    let gaps = [30.0, 60, 150], shifts = [0.0, 40, 90], n = opt("--seeds").flatMap(Int.init) ?? 1, l = NSLock(); var by: [String: (Int, Int, Int, Int)] = [:]
+    DispatchQueue.concurrentPerform(iterations: 9 * gaps.count * shifts.count * n) { i in
+        let k = kinds[i % 3], o = kinds[i / 3 % 3], gap = gaps[i / 9 % gaps.count], shift = shifts[i / 9 / gaps.count % shifts.count]; var r = RNG(s: 901 + UInt64(i))
+        let f = 1500.0, up = (f + k.2 + gap, f + k.2 + gap + 120), g = f + k.1 - gap - 60 - shift - (o.2 > 60 ? 32 : 0); func fit(_ y: [Float]) -> [Float] { let z = Array((y + [Float](repeating: 0, count: max(0, 280_000 - y.count))).prefix(280_000)), a = level(z); return z.map { $0 / a } }
+        let a = fit(k.3(f, &r)), b = fit(o.3(g, &r)), p = patch(up.0, up.1, 35, &r), v = level(p); let y = a.indices.map { a[$0] + b[$0] + 0.35 * p[$0] / v }
+        let w = watch(channel(y, pre: 0, total: 35, Chan(snr: 25), &r), fs, up); l.lock(); let key = "\(k.0), \(o.0) on the other side", q = by[key] ?? (0, 0, 0, 0); by[key] = (q.0 + w.looks, q.1 + w.shown, q.2 + w.stray, q.3 + w.over); l.unlock()
+    }
+    for (k, v) in by.sorted(by: { $0.key < $1.key }) { print("\(k): of \(v.0) looks the unknown one shown in \(v.1), something else in \(v.2), over a known one \(v.3)") }
+    let t = by.values.reduce((0, 0, 0, 0)) { ($0.0 + $1.0, $0.1 + $1.1, $0.2 + $1.2, $0.3 + $1.3) }; print("between two known: of \(t.0) looks shown in \(t.1), something else in \(t.2), over a known one \(t.3)")
+    if Double(t.1) < 0.7 * Double(t.0) || Double(t.2) > 0.05 * Double(t.0) || t.3 > 0 { exit(1) }      // the first 10 seconds cannot show anything
 }
 /// `at`: only the signals that take this frequency, not the ghosts beside.
 private func blinks(_ x: [Float], _ rate: Double, at: Double? = nil) -> (back: Int, active: Int, said: [String]) {
