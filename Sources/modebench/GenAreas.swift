@@ -55,7 +55,7 @@ private func betweenBench() {
         let k = kinds[i % 3], o = kinds[i / 3 % 3], gap = gaps[i / 9 % gaps.count], shift = shifts[i / 9 / gaps.count % shifts.count]; var r = RNG(s: 901 + UInt64(i))
         let f = 1500.0, up = (f + k.2 + gap, f + k.2 + gap + 120), g = f + k.1 - gap - 60 - shift - (o.2 > 60 ? 32 : 0); func fit(_ y: [Float]) -> [Float] { let z = Array((y + [Float](repeating: 0, count: max(0, 280_000 - y.count))).prefix(280_000)), a = level(z); return z.map { $0 / a } }
         let a = fit(k.3(f, &r)), b = fit(o.3(g, &r)), p = patch(up.0, up.1, 35, &r), v = level(p); let y = a.indices.map { a[$0] + b[$0] + 0.35 * p[$0] / v }
-        let w = watch(channel(y, pre: 0, total: 35, Chan(snr: 25), &r), fs, up); l.lock(); let key = "\(k.0), \(o.0) on the other side", q = by[key] ?? (0, 0, 0, 0); by[key] = (q.0 + w.looks, q.1 + w.shown, q.2 + w.stray, q.3 + w.over); l.unlock()
+        let w = watch(channel(y, pre: 0, total: 35, Chan(snr: 25), &r), fs, up); l.lock(); let key = "\(k.0), \(o.0) on the other side, \(Int(gap)) Hz away", q = by[key] ?? (0, 0, 0, 0); by[key] = (q.0 + w.looks, q.1 + w.shown, q.2 + w.stray, q.3 + w.over); l.unlock()
     }
     for (k, v) in by.sorted(by: { $0.key < $1.key }) { print("\(k): of \(v.0) looks the unknown one shown in \(v.1), something else in \(v.2), over a known one \(v.3)") }
     let t = by.values.reduce((0, 0, 0, 0)) { ($0.0 + $1.0, $0.1 + $1.1, $0.2 + $1.2, $0.3 + $1.3) }; print("between two known: of \(t.0) looks shown in \(t.1), something else in \(t.2), over a known one \(t.3)")
