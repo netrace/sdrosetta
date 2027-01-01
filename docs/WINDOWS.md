@@ -1,6 +1,6 @@
 # SDRosetta for Windows
 
-> Download: the `-Windows.exe` file of the [latest release](https://github.com/netrace/sdrosetta/releases/latest), the same version as for the Mac. On a real computer with Windows 11 it has been used with a KiwiSDR and with a sound card; an RTL-SDR stick and a radio connected through CAT have not been tried there yet. Reports are welcome, good or bad.
+> Download: [SDRosetta-Windows.exe](https://github.com/netrace/sdrosetta/releases/latest/download/SDRosetta-Windows.exe), from the [latest release](https://github.com/netrace/sdrosetta/releases/latest), the same version as for the Mac. On a real computer with Windows 11 it has been used with a KiwiSDR and with a sound card; an RTL-SDR stick and a radio connected through CAT have not been tried there yet. Reports are welcome, good or bad.
 
 The recognition and decoding are the same as on the Mac: the same code, built for Windows. Only the window is a different program: made with the native controls of Windows 11, laid out like the one on the Mac.
 

@@ -1,6 +1,6 @@
 # How a ticket is treated
 
-For every role. **Tickets are touched only through `python3 -I scripts/board.py`**, never by hand with `gh` or on the site: it moves the label, brings the state that GitHub shows on top of the ticket up to date, and redraws the kanban. People follow the work from those pages, so a ticket must say the truth at every moment, not at the end of the round.
+For every role. **Tickets are touched only through `python3 -I scripts/board.py`**, never by hand with `gh` or on the site: it moves the label, brings the state that GitHub shows on top of the ticket up to date, and redraws the kanban and the Project. People follow the work from those pages, so a ticket must say the truth at every moment, not at the end of the round.
 
 | What happens | Command | Column | GitHub shows |
 |---|---|---|---|
@@ -22,5 +22,5 @@ For every role. **Tickets are touched only through `python3 -I scripts/board.py`
 - **`owner`**: at the start of a round look whether IU2VTP has answered (a comment there that begins with no role in bold, or their words in the session), then `move` it on.
 - **Before opening one**, look for its twin with `list`. One fault, one ticket. The title says what the user sees, not the function.
 - **Every change of hands leaves a comment** that a stranger understands: what was done, what was seen, what is missing. Not two comments where one is enough.
-- When a version is out, whoever published it writes "It is in version X.Y." on its tickets.
+- **Version and who has it are written by the script.** `start` puts the ticket in the milestone of the version that is coming, parking or refusing it takes it out; each move brings the [Project](https://github.com/users/netrace/projects/1) up to date, with the role that has it under Agent. When a version is out `ship.sh` closes its milestone, writes "It is in version X.Y." on its tickets and moves what was not in it to the next one. Nothing of this is done by hand.
 - In public: no word about the computer used, its folders or its people. The callsign IU2VTP is allowed.

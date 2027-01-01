@@ -12,6 +12,7 @@
   board.py merge N                                            into main: only with the verdicts it needs, "yes" on that very commit, and main not gone ahead
   board.py drop N                                             removes the worktree; the branch stays
   board.py coe "TITLE" | coes                                 makes the file of a correction of error, lists those still open
+  board.py shipped X.Y                                        that version is out: its milestone is closed, its tickets say so (done by scripts/ship.sh)
   board.py release NOTES.md                                   may a version go out now, and do these notes tell everything? (asked by scripts/ship.sh)
   board.py draw                                               redraws the kanban
   board.py lock WHAT | unlock                                 one round at a time
@@ -40,7 +41,7 @@ def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R,
 def tags(t): return [l["name"] for l in t["labels"]]
 def column(t): return "done" if t["state"] == "CLOSED" else next((c for c in COLUMNS if c in tags(t)), "new")
 def ticket(n):
-    t = json.loads(gh("issue", "view", n, "-R", R, "--json", "number,title,labels,state,body,comments,author"))
+    t = json.loads(gh("issue", "view", n, "-R", R, "--json", "number,title,labels,state,body,comments,author,milestone"))
     return t if t["author"]["login"] == ME and "team" in tags(t) else sys.exit(f"#{n} is not a ticket of the team: it is not touched from here")
 def clean(s):
     """What must not end up in public stops here."""
@@ -67,16 +68,73 @@ def align(t):
         for x in t:
             if x["number"] in there and there[x["number"]][1] != SHOWN[column(x)]: graph(SET, i=there[x["number"]][0], s=ids[SHOWN[column(x)]])["setIssueStatus"]["issue"]
     except (ValueError, KeyError, TypeError): print("the states shown by GitHub were not all brought up to date", file=sys.stderr)
+# the Project of the team: who has a ticket, seen at a glance. It too only follows the labels (#19, asked for by IU2VTP)
+PROJECT = 1
+STATUS = {"idea": "Idea", "new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "owner": "Waiting for IU2VTP", "parked": "Parked", "done": "Done"}
+DEVELOPERS = ["dsp", "vhf", "core", "mac", "windows"]
+def developer(t): return next((a for a in DEVELOPERS if a in tags(t)), "core")
+def wanted(t):
+    """What the Project must show of a ticket; nothing at all for one closed without being done."""
+    if t["state"] == "CLOSED" and t["stateReason"] not in ("COMPLETED", "", None): return None
+    c, l = column(t), tags(t)
+    return {"Status": STATUS[c], "Agent": {"doing": developer(t), "review": "reviewer", "testing": "tester"}.get(c), "Area": next((a for a in AREAS if a in l), None), "Priority": next((p for p in ("P1", "P2", "P3") if p in l), None)}
+def mirror(t):
+    """Brings into the Project what has changed. Like `align`, a refusal here stops nothing."""
+    try:
+        asked = " ".join(f'{f}:fieldValueByName(name:"{f}"){{... on ProjectV2ItemFieldSingleSelectValue{{name}}}}' for f in ("Status", "Agent", "Area", "Priority"))
+        d = graph('query{user(login:"%s"){projectV2(number:%d){id fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}} repository(owner:"%s",name:"%s"){issues(first:100,labels:["team"],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number id projectItems(first:10,includeArchived:true){nodes{id project{number} %s}}}}}}' % (ME, PROJECT, *R.split("/"), asked))
+        p = d["user"]["projectV2"]; fields = {f["name"]: (f["id"], {o["name"]: o["id"] for o in f["options"]}) for f in p["fields"]["nodes"] if f}
+        there = {x["number"]: (x["id"], next((i for i in x["projectItems"]["nodes"] if i["project"]["number"] == PROJECT), None)) for x in d["repository"]["issues"]["nodes"]}
+        for x in t:
+            if x["number"] not in there: continue
+            (issue, item), want = there[x["number"]], wanted(x)
+            if want is None:
+                if item: graph("mutation($p:ID!,$i:ID!){deleteProjectV2Item(input:{projectId:$p,itemId:$i}){deletedItemId}}", p=p["id"], i=item["id"])["deleteProjectV2Item"]["deletedItemId"]
+                continue
+            i = item["id"] if item else graph("mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}", p=p["id"], c=issue)["addProjectV2ItemById"]["item"]["id"]
+            for f, v in want.items():
+                if ((item or {}).get(f) or {}).get("name") == v: continue
+                a = {"p": p["id"], "i": i, "f": fields[f][0]}
+                if v: graph("mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}", o=fields[f][1][v], **a)["updateProjectV2ItemFieldValue"]["projectV2Item"]["id"]
+                else: graph("mutation($p:ID!,$i:ID!,$f:ID!){clearProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f}){projectV2Item{id}}}", **a)["clearProjectV2ItemFieldValue"]["projectV2Item"]["id"]
+    except (ValueError, KeyError, TypeError): print("the Project was not brought up to date", file=sys.stderr)
+
+# in which version a ticket comes out: a milestone for each version, given when the ticket is taken
+def coming():
+    """The version that scripts/ship.sh would let out now: the one in build.sh, or the number after it if that one is already out."""
+    v = re.search(r"ShortVersionString</key><string>([\d.]+)<", git("show", "main:build.sh"))[1]
+    return v if not gh("release", "view", "v" + v, "-R", R, "--json", "tagName", ok=False) else f"{v.split('.')[0]}.{int(v.split('.')[1]) + 1}"
+def milestones(): return {m["title"]: m["number"] for m in json.loads(gh("api", f"repos/{R}/milestones?state=all&per_page=100"))}
+def enter(n, v):
+    """Puts a ticket in the milestone of version `v`, made if it is not there; none: takes it out."""
+    if v and v not in milestones(): gh("api", f"repos/{R}/milestones", "-f", "title=" + v)
+    gh("issue", "edit", n, "-R", R, *(["--milestone", v] if v else ["--remove-milestone"]))
+def merged(): return {int(x) for x in re.findall(r"\(#(\d+)\)$", git("log", "--merges", "--format=%s", "main"), re.M)}
+def shipped(v):
+    """Version `v` is out: what is not in it goes on to the next one, what is in it says so, and the milestone is closed. Can be run again."""
+    if not gh("release", "view", "v" + v, "-R", R, "--json", "tagName", ok=False): sys.exit(f"version {v} is not published")
+    there = milestones()
+    if v not in there: sys.exit(f"there is no milestone {v}")
+    for x in json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--milestone", v, "--state", "all", "-L", "300", "--json", "number,state,stateReason,comments")):
+        n = str(x["number"])
+        if x["state"] == "OPEN" and x["number"] not in merged(): enter(n, coming())
+        elif x["state"] == "CLOSED" and x["stateReason"] not in ("COMPLETED", "", None): enter(n, None)
+        elif not any(c["author"]["login"] == ME and re.search(rf"in version {re.escape(v)}(?!\.?\d)", c["body"]) for c in x["comments"]): say(n, "team", f"It is in version {v}.")
+    gh("api", "-X", "PATCH", f"repos/{R}/milestones/{there[v]}", "-f", "state=closed"); print(f"milestone {v} closed")
 def bare(n, t):
     if old := [c for c in COLUMNS if c in tags(t)]: gh("issue", "edit", n, "-R", R, "--remove-label", ",".join(old))
 def move(n, to):
     pick(to, COLUMNS, "column"); t = ticket(n)
     if to == "done":
         if git("branch", "--list", branch(n)) and git("log", "--oneline", "main.." + branch(n)): sys.exit(f"the work of #{n} is not in main: `merge {n}`, or `replace {n} M` if another ticket goes on with it, or `refuse {n} WHO FILE`")
-        gh("issue", "close", n, "-R", R, "--reason", "completed"); bare(n, t); return
+        gh("issue", "close", n, "-R", R, "--reason", "completed"); bare(n, t)
+        if not t["milestone"]: enter(n, coming())
+        return
     if t["state"] == "CLOSED": gh("issue", "reopen", n, "-R", R)
     old = [c for c in COLUMNS if c in tags(t) and c != to]
     gh("issue", "edit", n, "-R", R, "--add-label", to, *(["--remove-label", ",".join(old)] if old else []))
+    if to == "doing": enter(n, coming())
+    elif to in ("idea", "parked", "owner") and t["milestone"]: enter(n, None)
 def replace(n, m):
     """The same as another ticket, or another goes on with it: closed as its duplicate, with the link that GitHub shows."""
     t = ticket(n); ticket(m)
@@ -84,14 +142,14 @@ def replace(n, m):
     d = graph('query{repository(owner:"%s",name:"%s"){a:issue(number:%s){id} b:issue(number:%s){id}}}' % (*R.split("/"), n, m))["repository"]
     r = graph("mutation($i:ID!,$s:ID!,$d:ID!){setIssueStatus(input:{issueId:$i,statusId:$s,duplicateIssueId:$d}){issue{state}}}", i=d["a"]["id"], s=planning()[0]["Duplicate"], d=d["b"]["id"])
     if not (r and r["setIssueStatus"] and r["setIssueStatus"]["issue"]["state"] == "CLOSED"): sys.exit(f"GitHub did not close #{n} as a duplicate of #{m}: nothing was written")
-    say(n, "team", f"Replaced by #{m}."); bare(n, t)
+    say(n, "team", f"Replaced by #{m}."); bare(n, t); t["milestone"] and enter(n, None)
 def refuse(n, who, f):
     """It will not be done, and the ticket says why."""
-    t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t)
+    t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t); t["milestone"] and enter(n, None)
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
-RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|recordings/table\.txt$"
+RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|(recordings|scripts)/table\.txt$|scripts/trials\.sh$"
 def needs(n):
     """Who has to say yes: only the tester for a small change of words, pictures or pages, the reviewer too for everything else."""
     l = [x.split("\t") for x in git("diff", "--numstat", "--no-renames", "main..." + branch(n)).splitlines()]
@@ -118,7 +176,6 @@ def holds(k, last, tip):
     if v != "yes" or c == tip: return v == "yes"
     return k == "review" and git("merge-base", c, tip, ok=False) == c and lines(c) != "" and lines(c) == lines(tip)
 
-DEVELOPERS = ["dsp", "vhf", "core", "mac", "windows"]
 def noes(t): return sum(x["author"]["login"] == ME and bool(re.match(r"\*\*verdict \w+\*\*\n\nno ", x["body"])) for x in t["comments"])
 def unasked(t):
     """A limit admitted by the developer that nobody in the role `pm` has accepted since (COE 003)."""
@@ -183,7 +240,7 @@ def next_job():
     if l := at("ready"):
         done = sorted(tickets("closed", 20), key=lambda x: x["closedAt"], reverse=True)[:2]; ideas = [x for x in l if "enhancement" in tags(x)]
         if ideas and "P1" not in tags(l[0]) and len(done) == 2 and all("bug" in tags(x) for x in done): l = ideas      # after two repairs, something new
-        return f"TAKE {line(l[0])}\nnow: `start {l[0]['number']}`, as in .claude/agents/{next((a for a in AREAS if a in tags(l[0])), 'core')}.md"
+        return f"TAKE {line(l[0])}\nnow: `start {l[0]['number']}`, as in .claude/agents/{developer(l[0])}.md"
     return "NOTHING to do: end here"
 
 def follows(n):
@@ -222,7 +279,7 @@ def drop(n):
     git("worktree", "remove", "--force", p)
 
 def draw():
-    now = tickets(); align(now); t = now + [x for x in tickets("closed", 40) if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
+    now, old = tickets(), tickets("closed", 40); align(now); mirror(now + old); t = now + [x for x in old if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
         l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
         if not l and c in ("idea", "parked", "owner"): continue
@@ -236,7 +293,8 @@ def main(a):
     c, a = a[0], a[1:]; changed = True
     if c == "new":
         who, kind, area, prio, title, f = a; pick(kind, ["bug", "feature", "idea"], "kind"); first = "idea" if kind == "idea" else "new"; kind = {"feature": "enhancement", "idea": "enhancement"}.get(kind, kind); pick(area, AREAS, "area"); pick(prio, ["P1", "P2", "P3"], "priority")
-        print(gh("issue", "create", "-R", R, "--title", clean(title), "--body-file", "-", "--label", f"team,{first},{kind},{area},{prio},from {who}", input=clean(f"_{HELLO.get(who, f'Opened by the AI team that works on SDRosetta ({who}).')}_\n\n{open(f, encoding='utf-8').read()}")))
+        url = gh("issue", "create", "-R", R, "--title", clean(title), "--body-file", "-", "--label", f"team,{first},{kind},{area},{prio},from {who}", input=clean(f"_{HELLO.get(who, f'Opened by the AI team that works on SDRosetta ({who}).')}_\n\n{open(f, encoding='utf-8').read()}")); print(url)
+        gh("api", "-X", "PATCH", f"repos/{R}/issues/{number(url.rsplit('/', 1)[1])}", "-f", "type=" + {"bug": "Bug"}.get(kind, "Feature"), ok=False)
     elif c == "list": changed = False; [print(line(t)) for t in tickets() if not a or column(t) == a[0]]
     elif c == "mine": changed = False; [print(line(t)) for t in tickets("all") if f"from {a[0]}" in tags(t)]
     elif c == "show":
@@ -270,6 +328,7 @@ def main(a):
         print(p)
     elif c == "coes":
         changed = False; print("\n".join(coes()))
+    elif c == "shipped": shipped(a[0])
     elif c == "release": changed = False; may_release(a[0])
     elif c == "draw": pass
     elif c == "lock":
