@@ -19,7 +19,7 @@ jobs:
         with: { persist-credentials: false }
       - name: Build
         run: |
-          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4-noble bash -c 'swift build -c release --product modebench -Xswiftc -enable-testing --static-swift-stdlib > build.txt 2>&1; s=$?; grep -E "error:|^Build" build.txt | sort -u | head -60; mkdir -p out; cp "$(swift build -c release --product modebench --static-swift-stdlib --show-bin-path)/modebench" out/ && chmod -R a+rX out; exit $s'
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4-noble bash -c 'swift build -c release --product modebench -Xswiftc -enable-testing --static-swift-stdlib > build.txt 2>&1; s=$?; grep -E "error:|^Build" build.txt | sort -u | head -60; mkdir -p out; cp "$(swift build -c release --product modebench --static-swift-stdlib --show-bin-path)/modebench" out/ && chmod -R a+rwX out; exit $s'
       - name: Voices
         run: |
           sudo apt-get -qq update; sudo apt-get -qq install -y flite espeak-ng > /dev/null; flite --version | head -3; espeak-ng --version; research/voices.sh out/voices
