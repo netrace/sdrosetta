@@ -1,62 +1,82 @@
-# Trial of a neural network that names the modes (#32): signals made in quantity and today's recogniser on them. Generated signals only, never a recording.
-# This first run only measures: does the bench build on Linux, how many signals a minute, are they the same on the two systems.
+# Trial of a neural network that names the modes (#32): the signals it learns from, those to choose with and those of the exam, and what today's recogniser says
+# of the last two. Generated signals only, never a recording. Linux machines only and 15 at most, so that the trials of the versions do not wait.
 name: Research
 on:
   push:
     branches: [research]
+    paths: ['.github/workflows/research.yml', 'Sources/modebench/Research.swift', 'research/voices.sh']
 permissions:
   contents: read
 concurrency:
   group: research
   cancel-in-progress: true
 jobs:
-  measure:
-    strategy:
-      fail-fast: false      # if Linux does not build, Windows goes on
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - if: runner.os == 'Windows'
-        uses: ./.github/actions/swift
-      - name: Build on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build.txt | Select-String -NoEmphasis 'error:|^Build' | Select-Object -Unique
-          $bin = swift build -c release --product modebench --show-bin-path; if (-not (Test-Path "$bin\modebench.exe")) { exit 1 }
-          New-Item -ItemType Directory out | Out-Null; Copy-Item "$bin\modebench.exe" out
-          $rt = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes" -Recurse -Filter swiftCore.dll | Select-Object -First 1; $rt.DirectoryName >> $env:GITHUB_PATH
-      # the same compiler as on Windows, from Swift's official image
-      - name: Build on Linux
-        if: runner.os == 'Linux'
+      - name: Build
         run: |
           docker run --rm -v "$PWD:/w" -w /w swift:6.4.4-noble bash -c 'swift build -c release --product modebench -Xswiftc -enable-testing --static-swift-stdlib > build.txt 2>&1; s=$?; grep -E "error:|^Build" build.txt | sort -u | head -60; mkdir -p out; cp "$(swift build -c release --product modebench --static-swift-stdlib --show-bin-path)/modebench" out/ && chmod -R a+rX out; exit $s'
-      # 42 seeds = each kind three times, on both systems and with today's recogniser; then two minutes of signals alone and two with it
-      - name: Measure
-        shell: bash
+      - name: Voices
         run: |
-          set -e; p=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-4}"); echo "processors: $p"
-          out/modebench --export data/same --start 0 --count 42 --judge
-          for what in "15" "15 --judge" "30 --judge"; do
-            echo "--- $p programs together, seconds $what"; pids=()
-            for k in $(seq 1 "$p"); do out/modebench --export "data/timed" --start $((k * 100000)) --count 99999 --minutes 2 --seconds $what & pids+=($!); done
-            for j in "${pids[@]}"; do wait "$j"; done
-            du -sh data/timed; rm -rf data/timed
-          done
+          sudo apt-get -qq update; sudo apt-get -qq install -y flite espeak-ng > /dev/null; flite --version | head -3; espeak-ng --version; research/voices.sh out/voices
       - uses: actions/upload-artifact@v4
-        with: { name: "same-${{ runner.os }}", path: data/same, retention-days: 5, if-no-files-found: error }
-  compare:
-    needs: measure
+        with: { name: bench-linux, path: out, retention-days: 5, if-no-files-found: error }
+  make:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        include:
+          - { set: learn, first: 0, count: 18000, options: "--seconds 15" }
+          - { set: choose, first: 1000000, count: 300, options: "--seconds 30 --judge" }
+          - { set: choose, first: 1000300, count: 300, options: "--seconds 30 --judge" }
+          - { set: choose, first: 1000600, count: 300, options: "--seconds 30 --judge" }
+          - { set: choose, first: 1000900, count: 300, options: "--seconds 30 --judge" }
+          - { set: choose, first: 1001200, count: 300, options: "--seconds 30 --judge" }
+          - { set: exam, first: 2000000, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2000288, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2000576, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2000864, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2001152, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2001440, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2001728, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2002016, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2002304, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2002592, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2002880, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2003168, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2003456, count: 288, options: "--seconds 30 --judge --hard" }
+          - { set: exam, first: 2003744, count: 288, options: "--seconds 30 --judge --hard" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: bench-linux, path: out }
+      - name: Make
+        run: |
+          set -e; chmod +x out/modebench; p=$(nproc); n=$((${{ matrix.count }} / p)); pids=()
+          for k in $(seq 0 $((p - 1))); do out/modebench --export data --start $((${{ matrix.first }} + k * n)) --count $n --voices out/voices/${{ matrix.set }} ${{ matrix.options }} & pids+=($!); done
+          for j in "${pids[@]}"; do wait "$j"; done
+          made=$(cat data/*.csv | grep -vc '^seed'); echo "made $made of ${{ matrix.count }}"; [ "$made" = "${{ matrix.count }}" ]; mkdir table sound; mv data/*.csv table; mv data/*.ulaw sound
+      - uses: actions/upload-artifact@v4
+        with: { name: "table-${{ matrix.set }}-${{ matrix.first }}", path: table, retention-days: 14, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: "sound-${{ matrix.set }}-${{ matrix.first }}", path: sound, retention-days: 14, if-no-files-found: error, compression-level: 1 }
+  count:
+    needs: make
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { path: all }
+        with: { pattern: "table-*", path: all }
       - run: |
-          mkdir -p a b; mv all/same-Windows a/same; mv all/same-Linux b/same; python3 -I research/compare.py a b
+          for s in learn choose exam; do mkdir -p "sets/$s"; cp all/table-$s-*/*.csv "sets/$s/"; done; python3 -I research/count.py sets

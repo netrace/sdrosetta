@@ -2,12 +2,15 @@ import Foundation
 @testable import ModeCore
 
 /// Signals in quantity for the trial of a neural network (#32), one from each seed, and what today's recogniser says of them:
-/// `--export FOLDER --start SEED --count N [--seconds 15] [--minutes M] [--judge]`.
+/// `--export FOLDER --start SEED --count N --voices FOLDER [--seconds 15] [--minutes M] [--judge] [--hard]`.
 /// Writes `START.ulaw`, all the signals one after the other at 8 kHz, 8 bits (sign and logarithm, µ = 255), and `START.csv`, one line each.
+/// `--hard` is for the exam: down to -18 dB, and one in three with a fading faster (3 Hz) and longer (5 ms) than any that is learnt.
+/// The voices are wav files made beforehand by a speech program: the bench has no voice of its own.
 /// One signal at a time, because the generators share the text `quotes`: to use more processors, start more programs with other seeds.
 enum Research {
-    /// What the network has to name; then come twice "other" (modes that the app knows and the network must leave alone) and once "nothing".
-    static let modes = ["CW", "PSK31", "RTTY", "SITOR-B", "FT8", "FT4", "Olivia", "MFSK16", "Meteofax", "STANAG 4285", "HFDL"], kinds = modes.count + 3
+    /// What the network has to name; then come twice "other" (modes that the app knows and the network must leave alone), once "nothing" and once "voice".
+    static let modes = ["CW", "PSK31", "RTTY", "SITOR-B", "FT8", "FT4", "Olivia", "MFSK16", "Meteofax", "STANAG 4285", "HFDL"], kinds = modes.count + 4
+    nonisolated(unsafe) static var voices: [[Float]] = []
     static let others = ["DSC", "Packet 300", "PSK63", "QPSK31", "JS8 normale", "JT65", "Contestia 8/250", "Contestia 16/500", "MFSK32", "DominoEX 11", "SSTV Martin M1", "SSTV Scottie S1", "Feld Hell", "ALE 2G", "MIL-188-110A"]
     static let words = "THE AND FOR YOU HERE WITH NAME RIG ANT WX TEMP RAIN SUN WIND SEA GALE WARNING NORTH SOUTH EAST WEST REPORT SIGNAL GOOD THANKS FINE COPY TODAY NIGHT TOWER VERTICAL DIPOLE LOOP WATTS POWER METER RADIO STATION SHIP PORT LIGHT BUOY FROM UNTIL HPA ROUGH MODERATE FORECAST AREA".split(separator: " ").map(String.init)
 
@@ -28,7 +31,8 @@ enum Research {
         func known(_ n: String, _ r: inout RNG) -> [Float] { let c = cases.first { $0.name == n }!; var q = r; let x = long(sec) { c.make(&q) }; r = q; return x }
         guard k < modes.count else {
             if k < modes.count + 2 { let n = others[r.i(others.count)]; return (known(n, &r), "other", n, 0) }
-            return junk(sec, &r)
+            if k == modes.count + 2 { return junk(sec, &r) }
+            return (talk(sec, &r), "voice", "", 200)      // out of tune by up to 200 Hz, as single sideband often is
         }
         let m = modes[k]
         switch m {
@@ -58,6 +62,14 @@ enum Research {
                 let c = FtCode.encode(four ? (0..<77).map { b[$0] ^ FtCode.mask4[$0] } : b), w = FtDecoder.wave(FtCode.tones(c, ft4: four), sym: sym, f: f, space: fs / Double(sym), bt: four ? 1 : 2).cos
                 let at = Int((Double(s) * slot - phase + late) * fs); for i in w.indices where at + i >= 0 && at + i < x.count { x[at + i] += a * w[i] }
             }
+        }
+        return x
+    }
+    static func talk(_ sec: Double, _ r: inout RNG) -> [Float] {
+        var x: [Float] = []; let v = level(voices[r.i(voices.count)]); var at = r.i(v.count)
+        while Double(x.count) < sec * fs {
+            let n = Int((1.5 + 5 * r.u()) * fs); x += (0..<n).map { v[(at + $0) % v.count] }; at += n
+            x += [Float](repeating: 0, count: Int((0.1 + 1.2 * r.u()) * fs))
         }
         return x
     }
@@ -106,13 +118,18 @@ enum Research {
     static func export(_ dir: String, _ cases: [Case]) {
         let start = Int(opt("--start") ?? "0")!, count = Int(opt("--count") ?? "28")!, sec = Double(opt("--seconds") ?? "15")!, end = opt("--minutes").flatMap(Double.init).map { Date().addingTimeInterval($0 * 60) }
         let judge = args.contains("--judge"), n = Int(sec * fs), t0 = Date()
+        let hard = args.contains("--hard")
+        let folder = opt("--voices") ?? "", files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
+        voices = files.compactMap { load(folder + "/" + $0) }.map { to8k($0.0, $0.1) }.filter { $0.count > Int(5 * fs) }
+        if voices.isEmpty { print("no voices: --voices FOLDER"); exit(1) }
         try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let u = URL(fileURLWithPath: dir); var sound = Data(), table = "seed,label,detail,db,spread,delay_ms,shift,drift,low,high,impulses,carrier,neighbour,neighbour_db,app_15s,app_all\n", made = 0
         for seed in start..<start + count {
             if let e = end, Date() > e { break }
             var r = RNG(s: hash("research") &+ UInt64(seed)); for _ in 0..<4 { _ = r.next() }      // seeds in a row start far apart
-            let s = signal(seed % kinds, sec + 4, cases, &r), db = (-150 + Double(r.i(301))) / 10
-            let spread = r.i(2) == 0 ? 0 : 0.1 * pow(20, r.u()), delay = r.i(33), shift = s.fixed * (2 * r.u() - 1), drift = r.i(3) == 0 ? 0.6 * r.u() - 0.3 : 0
+            let s = signal(seed % kinds, sec + 4, cases, &r), db = hard ? (-180 + Double(r.i(331))) / 10 : (-150 + Double(r.i(301))) / 10
+            var spread = r.i(2) == 0 ? 0 : 0.1 * pow(20, r.u()), delay = r.i(33); if hard, r.i(3) == 0 { spread = 3; delay = 40 }
+            let shift = s.fixed * (2 * r.u() - 1), drift = r.i(3) == 0 ? 0.6 * r.u() - 0.3 : 0
             let low = 100 + 250 * r.u(), high = 2450 + 700 * r.u(), impulses = r.i(5) == 0 ? 3.0 : 0, carrier = r.i(8) == 0
             var x = sky(s.x, spread: spread, delay: delay, shift: shift, drift: drift, &r); let at = r.i(Int(3.5 * fs))
             x = level(Array((x + [Float](repeating: 0, count: max(0, at + n - x.count)))[at..<at + n]))
