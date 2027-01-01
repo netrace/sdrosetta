@@ -3,8 +3,9 @@ import Foundation
 
 /// PACTOR-3 transmitter: each packet of `level` (0 to 5) carries a piece of the text; `kind` 0 = plain characters.
 /// `pieces`: what each packet carries, filled up with idle, in place of a text that goes round; nil, the packet is lost. `turns`: packets sent as a break-in (three characters, level 1 short only).
+/// `numbers`: the packet counter of each one, if not its place (a repetition has the counter of the one before).
 enum GenPactor3 {
-    static func make(_ text: String, level: Int, long: Bool, fc: Double = 1500, packets n0: Int = 3, pieces: [String?]? = nil, turns: Set<Int> = []) -> (x: [Float], sent: String) {
+    static func make(_ text: String, level: Int, long: Bool, fc: Double = 1500, packets n0: Int = 3, pieces: [String?]? = nil, turns: Set<Int> = [], numbers: [Int]? = nil) -> (x: [Float], sent: String) {
         let packets = pieces?.count ?? n0, ch = Pactor3Reader.sets[level], two = level > 2
         let rows = long ? 320 : 72, n = rows * ch.count * (two ? 2 : 1), keep = Pactor3Reader.kept(level), per = keep.reduce(0) { $0 + ($1.0 ? 1 : 0) + ($1.1 ? 1 : 0) }
         let size = n / per * keep.count / 8 - 1, room = size - 3, src = Array(text.utf8), code = Pactor3Reader.code(level), cycle = long ? 30_000 : 10_000
@@ -13,7 +14,7 @@ enum GenPactor3 {
             let turn = turns.contains(p), n = turn ? 112 : n, rows = turn ? 56 : rows, room = turn ? 3 : room
             if let pieces, pieces[p] == nil { continue }
             let body = pieces.map { v in Array(v[p]!.utf8.prefix(room)) + [UInt8](repeating: 0x1E, count: max(0, room - v[p]!.utf8.count)) } ?? (0..<room).map { src[(p * room + $0) % src.count] }; sent += body
-            var f = body + [UInt8(p & 3)]; let c = f.reduce(UInt16(0xFFFF)) { $0 >> 8 ^ Pactor3Reader.crc[Int(($0 ^ UInt16($1)) & 255)] } ^ 0xFFFF; f += [UInt8(c & 255), UInt8(c >> 8)]; precondition(Pactor3Reader.right(f))
+            var f = body + [UInt8((numbers?[p] ?? p) & 3)]; let c = f.reduce(UInt16(0xFFFF)) { $0 >> 8 ^ Pactor3Reader.crc[Int(($0 ^ UInt16($1)) & 255)] } ^ 0xFFFF; f += [UInt8(c & 255), UInt8(c >> 8)]; precondition(Pactor3Reader.right(f))
             for i in f.indices { let k = Pactor3Reader.crc[i / 2 & 255]; f[i] ^= UInt8(i & 1 == 0 ? k >> 8 : k & 255) }; f.append(0)
             var reg = 0, out: [Int] = []
             for (t, b) in f.flatMap({ v in (0..<8).map { Int(v >> $0 & 1) } }).enumerated() { reg = (reg << 1 | b) & ((1 << code.k) - 1); let k = keep[t % keep.count]; if k.0 { out.append((reg & code.a).nonzeroBitCount & 1) }; if k.1 { out.append((reg & code.b).nonzeroBitCount & 1) } }

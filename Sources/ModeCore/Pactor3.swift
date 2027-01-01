@@ -65,12 +65,15 @@ enum PactorText {
     }
     /// In place of the codes of a file.
     static let gap = -1
+    /// Where one or more packets were lost: " … ".
+    static let lost = -2
     /// Codes of consecutive packets → text. Runs and service blocks can start in one packet and end in the next.
     static func show(_ c: [Int]) -> String {
         var t = "", i = 0
         func put(_ v: Int, _ n: Int = 1) { let s: Character? = v == 13 ? "\n" : v >= 0x80 ? high[v - 0x80] : v >= 32 && v < 127 ? Character(UnicodeScalar(UInt8(v))) : nil; if let s { t += String(repeating: s, count: n) } }
         while i < c.count {
             if c[i] == gap { t += t.hasSuffix("\n") || t.isEmpty ? "[…]\n" : " […]\n"; i += 1 }
+            else if c[i] == lost { t += " … "; i += 1 }
             else if c[i] == 0x1D { guard i + 2 < c.count else { break }; put(c[i + 1], c[i + 2] > 0x60 ? c[i + 2] - 0x60 : max(1, min(0x60, c[i + 2]))); i += 3 }
             else if c[i] == 0x1C { guard i + 1 < c.count else { break }; if c[i + 1] >= 0x60 { put(c[i + 1] - 0x60); i += 2 } else { while i < c.count, c[i] != 32 { i += 1 }; i += 1 } }
             else { put(c[i]); i += 1 }
@@ -145,7 +148,7 @@ final class Pactor3Reader {
 
     // MARK: listening
     private var x: [Float] = [], gone = 0, from = 0, id = 7_900_000
-    private struct Session { let id: Int, start: Double, hz: Double; var last: Double, codes: [Int] = [], prev: [UInt8] = [], raw = false, level = 0, long = false, kind = 0, fresh = true }
+    private struct Session { let id: Int, start: Double, hz: Double; var last: Double, codes: [Int] = [], prev: [UInt8] = [], raw = false, level = 0, long = false, kind = 0, fresh = true, count = -1 }
     /// Agreement of the symbols of the last packet read.
     private var clear: Float = 0
     /// A packet with a weak header and weak symbols: a correct CRC happens by chance too, so it waits for another one.
@@ -190,9 +193,14 @@ final class Pactor3Reader {
     }
     private func take(_ f: [UInt8], _ level: Int, _ long: Bool, _ hz: Double, _ at: Double, other: Bool = false) {
         if talk == nil || at - talk!.last > 30 || abs(talk!.hz - hz) > 40 { id += 1; talk = Session(id: id, start: at, hz: hz, last: at) }
-        let st = Int(f[f.count - 3]), body = Array(f.dropLast(3)), key = body + [UInt8(st & 3)]
-        talk!.last = at; talk!.level = level; talk!.long = long; talk!.kind = st >> 2 & 7; talk!.fresh = true
-        guard key != talk!.prev else { return }; talk!.prev = key          // a repetition
+        let st = Int(f[f.count - 3]), body = Array(f.dropLast(3)), key = body + [UInt8(st & 3)], n = st & 3, fresh = talk!.count < 0
+        // packets lost since the last one heard (ticket #6): the counter tells one to three, the time four or a multiple of four; a repetition after four cycles may be a new packet with three lost before it.
+        // Whoever takes over has a counter of its own, and starts at the next cycle.
+        let cycles = max(0, Int(((at - talk!.last) / (long ? 3.75 : 1.25)).rounded()) - 1), a = (n - talk!.count) & 3, again = key == talk!.prev
+        let gone = !fresh && (other ? cycles >= 1 : again ? cycles >= 3 : a != 1 || cycles >= 4)
+        talk!.last = at; talk!.level = level; talk!.long = long; talk!.kind = st >> 2 & 7; talk!.fresh = true; talk!.count = n
+        if gone, let l = talk!.codes.last, l != PactorText.lost { talk!.codes.append(PactorText.lost) }
+        guard !again else { return }; talk!.prev = key          // a repetition
         guard let c = PactorText.codes(body, st >> 2 & 7) else { return }
         if other, let l = talk!.codes.last, l != 13, l != PactorText.gap, !c.isEmpty { talk!.codes.append(13) }      // the other station takes over: its text is not the rest of the last word
         // files travel in the same packets as the text: a mark in their place
