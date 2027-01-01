@@ -29,7 +29,7 @@ NAMES = {"idea": "Ideas", "new": "New", "ready": "Ready", "doing": "In progress"
 AREAS = ["dsp", "vhf", "core", "mac", "windows", "bench", "docs"]
 HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Armando", "Germano")}
 HELLO["IU2VTP"] = "Asked for by IU2VTP, and written down by the AI that speaks with them."
-LOCK = os.path.join(CODE, ".build", "team.lock")
+LOCK, MEASURE = os.path.join(CODE, ".build", "team.lock"), os.path.join(CODE, "scripts", "measure.py")
 
 def run(*a, cwd=CODE, ok=True, **k):
     p = subprocess.run(a, cwd=cwd, capture_output=True, text=True, **k)
@@ -191,7 +191,7 @@ def refuse(n, who, f):
 def say(n, who, text): gh("issue", "comment", n, "-R", R, "--body-file", "-", input=clean(f"**{who}**\n\n{text}"))
 
 LIGHT = r"docs/|README\.md$|\.claude/notes/|Sources/AppCore/Languages/|Sources/ModeFinderApp/(?!Updater|Spots|MacHost|AudioSource)|windows/SDRosetta/(?!Updater|Signature|.*csproj)"
-RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|(recordings|scripts)/table\.txt$|scripts/trials\.sh$"
+RULES = r"\.claude/(?!notes/)|CLAUDE\.md$|\.github/|scripts/(board\.py|measure\.py|publish\.sh|release\.sh|ship\.sh|table\.py|sign\.swift)$|build\.sh$|(recordings|scripts)/table\.txt$|scripts/trials\.sh$"
 def needs(n):
     """Who has to say yes: only the tester for a small change of words, pictures or pages, the reviewer too for everything else."""
     l = [x.split("\t") for x in git("diff", "--numstat", "--no-renames", "main..." + branch(n)).splitlines()]
@@ -205,7 +205,7 @@ def verdicts(t):
         if c["author"]["login"] == ME and (m := re.match(r"\*\*verdict (review|test)\*\*\n\n(yes|no) ([0-9a-f]{40})", c["body"])): out[m[1]] = (m[2], m[3])
     return out
 # pages, notes, roles, pictures and this file, which only orders the work of the team: they change nothing of what the judges tried (asked for by IU2VTP, 31/12/2026)
-QUIET = r"(docs/|\.claude/)|.*\.(md|png|ico|jpg)$|scripts/board\.py$"
+QUIET = r"(docs/|\.claude/)|.*\.(md|png|ico|jpg)$|scripts/(board|measure)\.py$"
 def ahead(n):
     """What `main` has got since the branch began that may change the result of a trial."""
     return [f for f in git("diff", "--name-only", "--no-renames", git("merge-base", "main", branch(n)), "main").splitlines() if not re.match(QUIET, f)]
@@ -299,15 +299,18 @@ def ask(n, k):
     if noes(ticket(n)) >= 2: sys.exit("this ticket already had two 'no': it is not asked again, see developer.md, step 8")
     if unasked(ticket(n)): sys.exit("the ticket states a known limit: a new agent in the role `pm` must accept or refuse it on the ticket first")
     if unready(ticket(n)): sys.exit("the developer has not said on the ticket \"Ready for the judges\", with the reasons, since the last 'no': see developer.md, step 7. If you expect a 'no', do not ask: repair, ask who knows, or stop it")
+    if subprocess.run([sys.executable, "-I", MEASURE, "--in", place(n), "--ready"]).returncode: sys.exit("the engine has changed and its common trials are not in the store: in the worktree, `python3 -I scripts/measure.py --common` first (developer.md, step 7)")
     if k not in want: sys.exit(f"this change needs only: {', '.join(want)}")
     if k == "test" and "review" in want and not holds("review", last, tip): sys.exit("the review comes first, with a yes on this very commit or on the same lines")
     move(n, "review" if k == "review" else "testing")
     role = "reviewer" if k == "review" else "tester"
+    if os.path.exists(own_time := os.path.join(CODE, ".build", "measures", f"judge-{k}-{n}.time")): os.remove(own_time)      # a new judge has their own 30 minutes
     full = "" if k == "review" else "\nA version comes out after this ticket and scripts/ship.sh makes the full run then: do not run scripts/all.sh, try what the change touches." if follows(n) else "\nNo version follows this ticket at once: scripts/all.sh, once, is yours."
     return f"""Start a NEW agent, wait for it, and give it these words only. Do not add what you think of the change: it must judge by itself.
 
 You are the `{role}` of the SDRosetta team. Main folder: {CODE}. Read there .claude/agents/{role}.md and .claude/coe/README.md, then the ticket with its comments: `python3 -I scripts/board.py show {n}`.
 The change to judge: worktree {place(n)}, commit {tip}, `git diff main...{branch(n)}`.{'' if 'review' in want else ' Nobody else reads this change: read it all yourself, as in .claude/agents/reviewer.md.'}
+Trials already made by the script, on `main` and on this commit: `python3 -I scripts/measure.py --list` (run it in the worktree), then `--show ID`; `--common` prints them side by side. They are measures, not words of the developer: do not repeat them. Your own trials with the bench go through `python3 -I scripts/measure.py --judge {k} {n} OPTIONS`, which stops at 30 minutes in all: then give the verdict, and write what you did not try.
 What the developer states on the ticket is to be checked, not believed. Change nothing.{full} Give the verdict yourself: `python3 -I scripts/board.py verdict {n} {k} yes|no FILE`, run from the main folder. Then answer in five lines at most: the verdict, and what you did not try."""
 
 def merge(n):
