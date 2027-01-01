@@ -176,6 +176,8 @@ final class PactorReader {
         guard let c = Self.unpack(p.data, p.status) else { sessions[i].odd = true; return true }
         sessions[i].odd = false
         let old = sessions[i].prev, again = n == sessions[i].count && (p.breakIn ? old == c : c.starts(with: old) || old.starts(with: c))
+        // the same counter with other letters is a new packet only if three were lost before it, four cycles; sooner, it is a repetition that matched the CRC by chance (seen in fading)
+        if counted, !p.breakIn, a == 0, !again, missed < 3 { return true }
         // a repetition comes back a cycle later, or more if the ones between were not heard: after four cycles it may also be a new packet, with three lost before it.
         // Whoever breaks in has a counter of its own, and starts right after the last packet of the other station.
         let gone = p.breakIn ? !again && heard && d > 1400 : counted && (again ? missed >= 3 : a != 1 || missed >= 4)

@@ -197,7 +197,8 @@ final class Pactor3Reader {
         // packets lost since the last one heard (ticket #6): the counter tells one to three, the time four or a multiple of four; a repetition after four cycles may be a new packet with three lost before it.
         // Whoever takes over has a counter of its own, and starts at the next cycle.
         let cycles = max(0, Int(((at - talk!.last) / (long ? 3.75 : 1.25)).rounded()) - 1), a = (n - talk!.count) & 3, again = key == talk!.prev
-        let gone = !fresh && (other ? cycles >= 1 : again ? cycles >= 3 : a != 1 || cycles >= 4)
+        // the same counter with other data sooner than that: as before #6, taken without a mark
+        let gone = !fresh && (other ? cycles >= 1 : again || a == 0 ? cycles >= 3 : a >= 2 || cycles >= 4)
         talk!.last = at; talk!.level = level; talk!.long = long; talk!.kind = st >> 2 & 7; talk!.fresh = true; talk!.count = n
         if gone, let l = talk!.codes.last, l != PactorText.lost { talk!.codes.append(PactorText.lost) }
         guard !again else { return }; talk!.prev = key          // a repetition
