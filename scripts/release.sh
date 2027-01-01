@@ -18,8 +18,15 @@ gh run download $X[1] -R $R -n installer -D $D; swift scripts/sign.swift sign $E
 ./build.sh > /dev/null 2>&1; [[ $(defaults read "$PWD/SDRosetta.app/Contents/Info" CFBundleShortVersionString) == $V ]]
 for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/{libcodec2,libmbe,librtlsdr}.dylib; do A=$(lipo -archs SDRosetta.app/Contents/$f); [[ $A == *arm64* && $A == *x86_64* ]] || { echo "$f is not for both kinds of Mac"; exit 1; }; done
 ./dmg.sh > /dev/null; scripts/publish.sh 2>&1 | tail -1
-gh release create v$V $F $F.sig $E $E.sig -R $R --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N --latest
+# the same two files under a name that never changes, for the links of a site or a post: releases/latest/download/NAME (#17, asked for by IU2VTP). The updaters look only for those with the number
+S=($D/SDRosetta.dmg $D/SDRosetta-Windows.exe); cp $F $S[1]; cp $E $S[2]
+gh release create v$V $F $F.sig $E $E.sig $S -R $R --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N --latest
 mkdir $D/again; gh release download v$V -R $R -D $D/again; for f in $F $E; do cmp $D/again/${f:t} $f && swift scripts/sign.swift check $D/again/${f:t} $K; done
+cmp $D/again/SDRosetta.dmg $F; cmp $D/again/SDRosetta-Windows.exe $E
+# the address people use may take a while to follow the new version: that is said, but takes back no good version
+for k in 1 2; do
+  for i in {1..10}; do curl -fsSL --max-time 200 -o $D/fixed https://github.com/$R/releases/latest/download/${S[k]:t} && cmp -s $D/fixed $S[k] && { echo "${S[k]:t}: fixed address ok"; break; }; [[ $i != 10 ]] || echo "TO LOOK AT: the fixed address of ${S[k]:t} does not give version $V yet"; sleep 10; done
+done
 M=$(hdiutil attach -nobrowse -readonly $D/again/SDRosetta-$V.dmg 2>/dev/null | grep -o '/Volumes/.*'); codesign --verify --deep --strict "$M/SDRosetta.app" && echo "codesign ok"
 echo "recordings in the sources: $(unzip -l "$M/Sources.zip" | grep -ciE '\.(wav|mp3|cu8|flac)$')"; hdiutil detach "$M" > /dev/null 2>&1
 echo "recordings on GitHub: $(gh api "repos/$R/git/trees/main?recursive=1" -q '.tree[].path' | grep -ciE '\.(wav|mp3|cu8|flac)$')"

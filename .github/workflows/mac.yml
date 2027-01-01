@@ -1,0 +1,83 @@
+# The Mac app built, tried and photographed on GitHub's Macs, Apple silicon and Intel, with generated signals only: no recording, no signing key. Asked for by IU2VTP (#20).
+name: Mac
+on:
+  push:
+    # trial/… is for trying this file, or a change, without touching main
+    branches: [main, 'trial/**']
+    paths: ['Sources/**', '!Sources/engine/**', 'Package.swift', 'Libraries/**', '!Libraries/windows.sh', 'build.sh', 'mb.sh', 'icon.*', 'scripts/trials.sh', 'scripts/table.*', 'scripts/look.sh', 'scripts/copy.sh', 'scripts/words.py', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # free accounts get five Macs at a time: few jobs, not small ones
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # it takes long to build: if its sources are the same, the one of last time is used
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: app.tar
+          key: mac-app-${{ hashFiles('Package.swift', 'Sources/**', '!Sources/engine/**', '!Sources/modebench/**', 'Libraries/**', 'build.sh', 'icon.*', 'CREDITS.md', 'LICENSE') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          ./build.sh > build.txt 2>&1 || { grep -E 'error:' build.txt | sort -u | head -40; tail -20 build.txt; exit 1; }
+          codesign --verify --deep --strict SDRosetta.app
+          for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/libcodec2.dylib Frameworks/libmbe.dylib Frameworks/librtlsdr.dylib; do A=$(lipo -archs SDRosetta.app/Contents/$f); [[ $A == *arm64* && $A == *x86_64* ]] || { echo "$f is not for both kinds of Mac"; exit 1; }; done
+          tar -cf app.tar SDRosetta.app
+      # not signed by the author: only to look at it, the one to install is among the releases
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-app, path: app.tar, retention-days: 7, if-no-files-found: error }
+  bench:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [arm, intel]
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: bench.tar
+          key: mac-bench2-${{ matrix.kind }}-${{ hashFiles('Package.swift', 'Sources/**', '!Sources/engine/**', '!Sources/AppCore/**', '!Sources/ModeFinderApp/**', 'Libraries/**', 'mb.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          ./mb.sh ${{ matrix.kind == 'intel' && 'intel' || '' }}
+          mkdir -p out; cp .build/${{ matrix.kind == 'intel' && 'intel/' || '' }}release/modebench out/; lipo out/modebench -verify_arch ${{ matrix.kind == 'intel' && 'x86_64' || 'arm64' }}; mkdir out/.build; cp .build/lib{codec2,mbe}.dylib out/.build/; tar -cf bench.tar -C out .
+      - uses: actions/upload-artifact@v4
+        with: { name: "mac-bench-${{ matrix.kind }}", path: bench.tar, retention-days: 7, if-no-files-found: error }
+  # the same trials on a real Mac of each kind: on the author's, Intel is only imitated
+  trials:
+    needs: bench
+    runs-on: ${{ matrix.kind == 'intel' && 'macos-26-intel' || 'xcode-27' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [arm, intel]
+        what: ["table 1/2", "table 2/2", "traps 1/1", "holes", "rest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'mac-bench-${{ matrix.kind }}' }
+      - run: |
+          tar -xf bench.tar; uname -m; BENCH=$PWD/modebench scripts/trials.sh ${{ matrix.what }}
+  # every page of the window. Not on the Intel Mac yet: there the sound system does not answer, and the app waits for it before opening its window (#23)
+  pictures:
+    needs: app
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: mac-app }
+      - run: |
+          tar -xf app.tar; touch SDRosetta.app/Contents/MacOS/SDRosetta      # look.sh refuses an app older than the sources
+          LIMIT=420 scripts/look.sh photos it-light en-dark en-narrow it-old
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-photos, path: photos, retention-days: 7 }

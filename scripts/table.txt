@@ -1,0 +1,4 @@
+SSTV Martin M1        ✓              0/1            ✓              ✓              ✓              
+SSTV Scottie DX       ✓              0/1            ✓              ✓              ✓              
+Packet 1200           ✓              0/1            ✓              ✓              ✓              
+SELCAL                ✓              ✓              0/1            ✓              0/1            

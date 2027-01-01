@@ -36,9 +36,9 @@ wait $MAC; cat $T/all $T/update 2>/dev/null
 [[ $(cat $T/all.end 2>/dev/null) == 0 ]] || stop "scripts/all.sh failed"
 grep -q '^recordings: as expected' $T/all && grep -q '^callsign list: as in the texts' $T/all || stop "recordings or callsign list"
 C=($(sed -n 's/^clean traps \([0-9]*\) of \([0-9]*\).*/\1 \2/p' $T/all)); [[ -n $C[1] && $C[1] == $C[2] && $C[1] -ge 23 ]] || stop "false alarms"
-# the table of generated signals: nothing that was recognised in recordings/table.txt may be missed now
+# the table of generated signals: nothing that was recognised in scripts/table.txt may be missed now
 grep -q '^TOTALE' $T/all || stop "the table of generated signals is missing"; grep '/1 ' $T/all > $T/table
-python3 -I scripts/table.py recordings/table.txt $T/table || stop "signals that were recognised and no longer are"
+python3 -I scripts/table.py scripts/table.txt $T/table || stop "signals that were recognised and no longer are"
 grep -q '^off: .*fetched 0' $T/update && grep -q '^by itself: 9.0' $T/update && grep -q '^whole' $T/update && grep -q "^changed file: $V," $T/update || stop "the update of an installed copy (scripts/update.sh)"
 [[ -n $TRY ]] && { echo "all checks passed; nothing published"; exit }
 [[ $W == "completed success" ]] || stop "the Windows run: ${W:-never started}"
@@ -48,4 +48,6 @@ scripts/release.sh $T/notes > $T/out 2>&1; E=$?; cat $T/out
 if [[ $E != 0 ]] || ! grep -q '^codesign ok' $T/out || ! grep -q "^latest: v$V$" $T/out || [[ $(grep -c '^recordings .*: 0$' $T/out) != 2 ]]; then
   gh release view v$V -R $R > /dev/null 2>&1 && $0 --withdraw $V; stop "scripts/release.sh"
 fi
+# the version is out whatever happens here: the milestone and the words on its tickets can be done again
+python3 -I scripts/board.py shipped $V || echo "published, but its tickets do not say so: python3 -I scripts/board.py shipped $V"
 rm -r $T; echo "PUBLISHED $V"
