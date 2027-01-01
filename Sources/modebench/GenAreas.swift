@@ -1,0 +1,110 @@
+import Foundation
+@testable import ModeCore
+
+/// `--areas [FILE…] [--only MODE] [--base N] [--fine] [-v]`: the areas of what was not recognised, looked at every 2.5 s as the window shows them. None may lie over a signal that was recognised and is still active, nor over another such area.
+/// `--steady`: instead, how often a signal still on the air is shown as gone and comes back. Without files, generated scenes: a known signal, steady or fading, alone or with an unknown one beside it at several distances, which must be shown, with its own band. Exit code 1 if an area covers another signal.
+func areasBench() {
+    let files = args.dropFirst().filter { $0.lowercased().hasSuffix(".wav") }, talk = args.contains("-v"); var over = 0, twice = 0, looks = 0, some = 0, back = 0, active = 0
+    if !files.isEmpty {
+        for f in files { guard let (x, r) = load(f) else { print("not readable: \(f)"); exit(2) }
+            let g = watch(Array(x.prefix(Int(150 * r))), r); over += g.over; twice += g.twice; looks += g.looks; some += g.stray; let b = blinks(Array(x.prefix(Int(150 * r))), r); back += b.back; active += b.active; if b.back > 0 { print("\((f as NSString).lastPathComponent): goes out and comes back: \(b.said.joined(separator: ", "))") }
+            if g.over + g.twice > 0 { print("\((f as NSString).lastPathComponent): of \(g.looks) looks \(g.over) with an area over a recognised signal, \(g.twice) over another area"); g.said.filter { !$0.contains("stray") || talk }.forEach { print("    " + $0) } } }
+        print("recordings: \(files.count), \(looks) looks, \(some) with an area of any kind, \(over) over a recognised signal, \(twice) over another area; signals with a name came back \(back) times, active \(active) s"); if over + twice > 0 { exit(1) }; return
+    }
+    if args.contains("--steady") { if steadyBench() > 0 { exit(1) }; return }
+    let all = scenes(), l = NSLock(); var by: [String: Sum] = [:]
+    DispatchQueue.concurrentPerform(iterations: all.count) { i in
+        let s = all[i], g = watch(s.x(), fs, s.unknown); l.lock(); defer { l.unlock() }
+        by[s.known, default: Sum()].add(g, s.unknown != nil)
+        if talk || g.over + g.twice > 0 { print("  \(s.name): \(g.over) over, \(g.twice) twice, shown \(g.shown), stray \(g.stray) of \(g.looks)"); if talk { g.said.forEach { print("      " + $0) } } }
+    }
+    var t = Sum()
+    for (k, s) in by.sorted(by: { $0.key < $1.key }) { print("\(k): \(s.line)"); t.join(s) }
+    print("all: \(t.line)"); if t.over + t.twice > 0 { exit(1) }
+}
+/// How often a signal with a name, still on the air, goes out and comes back: every second, active or not. Generated ones never stop, so none should.
+private func steadyBench() -> Int {
+    let kinds: [(String, (inout RNG) -> [Float])] = [("PSK31", { r in psk(1200, 31.25, 88, mode: 0, &r) }), ("RTTY", { r in rtty(1200, 45.45, 170, 88, inv: false, &r) }), ("CW", { r in cw(1200, 22, 88, &r) }),
+        ("Olivia 8/250", { r in olivia(1200, 8, 250, 88, contestia: false, &r) }), ("MFSK16", { r in tones((0..<1375).map { _ in r.i(16) }, 0.064, 15.625, 1083) })]
+    var jobs: [(Int, Double, Bool, UInt64)] = []; for k in kinds.indices { for snr in [20.0, 3] { for fade in [false, true] { jobs.append((k, snr, fade, 0)) } } }
+    var by = [Int](repeating: 0, count: kinds.count), on = by; let l = NSLock(), base = UInt64(opt("--base").flatMap(Int.init) ?? 0)
+    DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+        let j = jobs[i]; var r = RNG(s: 77 + 31 * UInt64(i) + 1000 * base); let y = kinds[j.0].1(&r), g = blinks(channel(y, pre: 0, total: 90, Chan(snr: j.1, fade: j.2), &r), fs, at: 1200)
+        l.lock(); by[j.0] += g.back; on[j.0] += g.active; if g.back > 0 { print("  \(kinds[j.0].0), \(Int(j.1)) dB\(j.2 ? ", fading" : ""): \(g.said.joined(separator: ", "))") }; l.unlock()
+    }
+    print("steady signals, 4 each of 90 s, times one goes out and comes back (seconds active): " + kinds.indices.map { "\(kinds[$0].0) \(by[$0]) (\(on[$0]))" }.joined(separator: ", ")); return by.reduce(0, +)
+}
+/// `at`: only the signals that take this frequency, not the ghosts beside.
+private func blinks(_ x: [Float], _ rate: Double, at: Double? = nil) -> (back: Int, active: Int, said: [String]) {
+    let d = ModeDetector(sampleRate: rate); var was: [Int: Bool] = [:], back = 0, active = 0, second = 0, by: [String: Int] = [:]
+    for i in stride(from: 0, to: x.count, by: 400) {
+        d.process(Array(x[i..<min(x.count, i + 400)])); guard d.time >= Double(second + 1) else { continue }; second += 1
+        for s in d.signals where s.hit.certainty > .described && at.map({ s.hit.lo < $0 && s.hit.hi > $0 }) ?? true { let a = ModeDetector.isActive(s, at: d.time); if a { active += 1 }; if a, was[s.id] == false { back += 1; by["\(s.hit.mode) \(Int(s.hit.lo))-\(Int(s.hit.hi)) Hz", default: 0] += 1 }; was[s.id] = a }
+    }
+    return (back, active, by.map { "\($0.key) \($0.value)" }.sorted())
+}
+private struct Sum {
+    var looks = 0, over = 0, twice = 0, scenes = 0, found = 0, want = 0, shown = 0, stray = 0, wide = 0
+    mutating func add(_ g: Watched, _ u: Bool) { looks += g.looks; over += g.over; twice += g.twice; stray += g.stray; wide += g.wide; scenes += 1; if u { want += 1; shown += g.shown; found += g.shown > 0 ? 1 : 0 } }
+    mutating func join(_ s: Sum) { looks += s.looks; over += s.over; twice += s.twice; scenes += s.scenes; found += s.found; want += s.want; shown += s.shown; stray += s.stray; wide += s.wide }
+    var line: String { "\(scenes) scenes, \(looks) looks: \(over) with an area over a recognised signal, \(twice) over another area; unknown signal shown in \(found) of \(want) scenes (\(shown) looks, \(wide) much wider than it is), \(stray) looks with an area where there is nothing unknown" }
+}
+private struct Watched { var looks = 0, over = 0, twice = 0, shown = 0, wide = 0, stray = 0, said: [String] = [] }
+private func shared(_ a: (Double, Double), _ b: (Double, Double)) -> Double { min(a.1, b.1) - max(a.0, b.0) }
+/// More than a third of the narrower one, or 25 Hz of it: edges may touch.
+private func covers(_ a: (Double, Double), _ b: (Double, Double)) -> Bool { let w = shared(a, b); return w > 25 || w > 0.34 * min(a.1 - a.0, b.1 - b.0) }
+/// `truth`: band of the unknown signal of the scene, if there is one.
+private func watch(_ x: [Float], _ rate: Double, _ truth: (Double, Double)? = nil) -> Watched {
+    let d = ModeDetector(sampleRate: rate); var g = Watched(), said = Set<String>()
+    for i in stride(from: 0, to: x.count, by: 400) {
+        d.process(Array(x[i..<min(x.count, i + 400)])); guard d.time >= Double(g.looks + 1) * 2.5 else { continue }
+        g.looks += 1; let on = d.signals.filter { ModeDetector.isActive($0, at: d.time) }, vague = on.filter { $0.hit.certainty == .described && !["Portante fissa", "Voce"].contains($0.hit.mode) }
+        var a = false, b = false, seen = false, big = false, odd = false
+        for u in vague {
+            let band = (u.hit.lo, u.hit.hi)
+            for v in on where v.hit.certainty > .described {
+                let w = v.hit.hi - v.hit.lo, places = v.others.isEmpty ? [v.hit.lo] : v.others
+                for p in places where covers(band, (p, p + w)) { a = true; if said.insert("\(u.id) \(v.id)").inserted { g.said.append(String(format: "%.0f s: %@ %.0f-%.0f Hz over %@ %.0f-%.0f, heard %.0f s before", d.time, u.hit.mode, band.0, band.1, v.hit.mode, p, p + w, d.time - v.last)) } }
+            }
+            for v in vague where v.id > u.id && covers(band, (v.hit.lo, v.hit.hi)) { b = true; if said.insert("\(u.id) \(v.id)").inserted { g.said.append(String(format: "%.0f s: %@ %.0f-%.0f Hz over %@ %.0f-%.0f", d.time, u.hit.mode, band.0, band.1, v.hit.mode, v.hit.lo, v.hit.hi)) } }
+            if let t = truth, shared(band, t) > 0.5 * (t.1 - t.0) { seen = true; if band.1 - band.0 > 1.6 * (t.1 - t.0) { big = true } }
+            else if truth.map({ shared(band, $0) < 0 }) ?? true { odd = true; if said.insert("stray \(u.id)").inserted { g.said.append(String(format: "%.0f s: stray %@ %.0f-%.0f", d.time, u.hit.mode, band.0, band.1)) } }
+        }
+        g.over += a ? 1 : 0; g.twice += b ? 1 : 0; g.shown += seen ? 1 : 0; g.wide += big ? 1 : 0; g.stray += odd ? 1 : 0
+    }
+    return g
+}
+private struct Scene { let known: String, name: String, unknown: (Double, Double)?, x: () -> [Float] }
+/// Noise in a band with sharp edges: like no mode.
+private func patch(_ f0: Double, _ f1: Double, _ secs: Double, _ r: inout RNG) -> [Float] {
+    let n = Int(secs * fs), c = (f0 + f1) / 2, L = 641, half = (f1 - f0) / 2
+    let h: [Float] = (0..<L).map { k in let t = Double(k - L / 2) / fs, s = t == 0 ? 2 * half : sin(2 * .pi * half * t) / (.pi * t); return Float(s / fs * (0.5 - 0.5 * cos(2 * .pi * Double(k) / Double(L - 1)))) }
+    let g: [Float] = (0..<n + L).map { _ in Float(r.g()) }, q: [Float] = (0..<n + L).map { _ in Float(r.g()) }; var y = [Float](repeating: 0, count: n)
+    for i in 0..<n { var a: Float = 0, b: Float = 0; for k in 0..<L { a += h[k] * g[i + k]; b += h[k] * q[i + k] }; let p = 2 * .pi * c * Double(i) / fs; y[i] = a * Float(cos(p)) - b * Float(sin(p)) }
+    return y
+}
+private func level(_ x: [Float]) -> Float { let p = x.filter { $0 != 0 }; return (p.reduce(0) { $0 + $1 * $1 } / Float(max(1, p.count))).squareRoot() }
+private func scenes() -> [Scene] {
+    let D = 35.0, n = Int(D * fs), base = UInt64(opt("--base").flatMap(Int.init) ?? 0), only = opt("--only"); var out: [Scene] = []
+    // name, highest audio frequency it takes when centred at 1200 Hz or started there
+    let kinds: [(String, Double, (inout RNG) -> [Float])] = [
+        ("PSK31", 1216, { r in psk(1200, 31.25, D - 1, mode: 0, &r) }), ("RTTY", 1292, { r in rtty(1200, 45.45, 170, D - 1, inv: false, &r) }), ("CW", 1215, { r in cw(1200, 22, D - 1, &r) }),
+        ("Olivia 8/250", 1325, { r in olivia(1200, 8, 250, D - 1, contestia: false, &r) }), ("MFSK16", 1325, { r in tones((0..<Int((D - 1) * 15.625)).map { _ in r.i(16) }, 0.064, 15.625, 1083) }),
+        ("FT8", 1250, { r in var y = [Float](repeating: 0, count: Int(D * fs)); for t in [0.5, 15.5] { let s = slot(SyncMode.all[0], 1200, &r); for i in s.indices where i + Int(t * fs) < y.count { y[i + Int(t * fs)] += s[i] } }; return y }),
+        ("FT8, five", 1500, { r in var y = [Float](repeating: 0, count: Int(D * fs)); for t in [0.5, 15.5] { for f in [1000.0, 1090, 1200, 1320, 1450] { let s = slot(SyncMode.all[0], f, &r); for i in s.indices where i + Int(t * fs) < y.count { y[i + Int(t * fs)] += s[i] } } }; return y })]
+    var count: UInt64 = 0      // the noise of a scene is the same with `--only` too
+    for (k, top, make) in kinds { for (way, snr, fade) in [("strong", 25.0, false), ("medium", 10, false), ("strong, fading", 25, true), ("medium, fading", 12, true), ("strong, pauses", 25, false)] {
+        for gap in args.contains("--fine") ? [nil, 15, 30, 60, 100, 150] : [nil, 15, 60] as [Double?] {
+            count += 1; guard only == nil || k.contains(only!) else { continue }
+            let seed = count + 1000 * base, u = gap.map { (top + $0, top + $0 + 120) }
+            out.append(Scene(known: k, name: "\(k), \(way)" + (gap.map { ", unknown at \(Int($0)) Hz" } ?? ""), unknown: u) {
+                var r = RNG(s: seed), y = make(&r); y += [Float](repeating: 0, count: max(0, n - y.count)); y = Array(y.prefix(n)); let a = level(y); for i in y.indices { y[i] /= a }
+                if way.hasSuffix("pauses") { for i in y.indices where Int(Double(i) / fs) % 14 >= 9 { y[i] = 0 } }
+                // the unknown one is steady and as strong as a medium signal: its own level does not follow the other's
+                if let u { let q = patch(u.0, u.1, D, &r), b = level(q), g = 0.35 / b * Float(snr > 20 ? 1 : 1.4); for i in y.indices { y[i] += g * q[i] } }
+                return channel(y, pre: 0, total: D, Chan(snr: snr, fade: fade), &r)
+            })
+        }
+    } }
+    return out
+}

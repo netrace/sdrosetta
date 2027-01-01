@@ -354,7 +354,9 @@ public final class ModeDetector {
         }
         // when a digital channel is being read, what the recogniser makes of its noise means nothing
         if !vhf.modes.isEmpty { hits = vhf.modes.sorted().map { var h = Hit(mode: $0, lo: 300, hi: 3000, certainty: ["Sensore", "TPMS"].contains($0) ? .probable : .verified, score: 3, detail: ["Sensore", "TPMS"].contains($0) ? "letto dal segnale con rtl_433" : ["LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic", "ADS-B"].contains($0) ? "letto dal segnale, controllo degli errori corretto" : "letto dal segnale FM, controllo degli errori corretto"); h.snr = psd.snr(300, 3000); return h } }
+        if enough { keep(psd, hits) }
         for h in hits { track(h) }
+        tidy()
         for i in signals.indices where time - signals[i].last < 1 && !Self.slotted(signals[i].hit.mode) {
             for r in rivals where r.overlaps(signals[i].hit) { signals[i].rival(r) }
             signals[i].rivals = signals[i].rivals.filter { $0.key != ForcedReader.offer(signals[i].hit.mode) }
@@ -422,13 +424,57 @@ public final class ModeDetector {
         return c.sorted { $0.1 > $1.1 }.prefix(3).map { $0.0 }
     }
 
-    /// What emerges from the noise and nobody recognised: it is described and nothing more.
+    /// Areas described without a name: neither carriers nor voice, which may lie under or over other signals.
+    private static func vague(_ h: Hit) -> Bool { h.certainty == .described && h.mode != "Portante fissa" && h.mode != "Voce" }
+    /// Where the signals with a name are: those of this window and those on the list that are still active though not recognised again, every station of the slotted modes.
+    private func named(_ hits: [Hit]) -> [(lo: Double, hi: Double)] {
+        var o = hits.filter { $0.certainty > .described }.map { ($0.lo, $0.hi) }
+        for s in signals where s.hit.certainty > .described && Self.isActive(s, at: time) { let w = s.hit.hi - s.hit.lo; o += (Self.slotted(s.hit.mode) ? s.others : [s.hit.lo]).map { ($0, $0 + w) } }
+        return o
+    }
+    /// An area without a name never lies over a signal that has one, nor over another such area: what was shown before the name was found is withdrawn.
+    private func tidy() {
+        let known = named([]); func over(_ h: Hit, _ lo: Double, _ hi: Double) -> Bool { let w = min(h.hi, hi) - max(h.lo, lo); return w > 20 || w > 0.3 * min(h.hi - h.lo, hi - lo) }
+        signals.removeAll { s in Self.vague(s.hit) && time - s.last < 12 && known.contains { over(s.hit, $0.lo, $0.hi) } }
+        let areas = signals.filter { Self.vague($0.hit) && Self.isActive($0, at: time) }
+        signals.removeAll { s in Self.vague(s.hit) && time - s.last < 12 && areas.contains { $0.id != s.id && over(s.hit, $0.hit.lo, $0.hit.hi) && ($0.last, $0.id) > (s.last, s.id) } }
+    }
+
+    /// Stretches of the spectrum well above the noise, joined over short gaps; not across what is `taken`.
+    private func risen(_ p: Psd, _ taken: [Bool] = []) -> [(a: Int, b: Int)] {
+        var out: [(a: Int, b: Int)] = [], a = -1, gap = 0; let hi = p.bin(3250)
+        func close(_ b: Int) { if a >= 0 { out.append((a, b)) }; a = -1 }
+        for k in p.bin(250)..<hi {
+            let s = (p.p[k - 1] + p.p[k] + p.p[k + 1]) / 3
+            if !taken.isEmpty, taken[k] { close(k - gap); gap = 0 }
+            else if p.pass[k], s > 3.2 * p.floor[k] { if a < 0 { a = k }; gap = 0 }
+            else if a >= 0 { gap += 1; if gap > 12 { close(k - gap) } }
+        }
+        close(hi); return out
+    }
+    /// A signal with a name that this window did not recognise (fading, a pause between words) goes on being active as long as something still comes out of the noise in its place.
+    private func keep(_ p: Psd, _ hits: [Hit]) {
+        for (a, b) in risen(p) where b > a {
+            let h = Hit(mode: "", lo: Double(a - 1) * p.hz, hi: Double(b + 1) * p.hz, certainty: .described, score: 0)
+            if hits.contains(where: { $0.certainty > .described && $0.overlaps(h) }) { continue }
+            for i in signals.indices where signals[i].hit.certainty > .described && !Self.slotted(signals[i].hit.mode) && time - signals[i].last < 12 && signals[i].hit.overlaps(h) { signals[i].last = time }
+        }
+    }
+
+    /// What emerges from the noise and nobody recognised: it is described and nothing more. The signals with a name are first taken out of the spectrum, with a little beside them.
     private func unknown(_ p: Psd, _ hits: [Hit], _ x: [Float]) -> [Hit] {
-        var out: [Hit] = [], a = -1, gap = 0
-        let lo = p.bin(250), hi = p.bin(3250)
-        func close(_ b: Int) {
-            defer { a = -1 }
-            guard a >= 0 else { return }
+        var out: [Hit] = []
+        var taken = [Bool](repeating: false, count: p.p.count)
+        for (f0, f1) in named(hits) { let m = max(12, 0.1 * (f1 - f0)); for k in taken.indices where Double(k) * p.hz > f0 - m && Double(k) * p.hz < f1 + m { taken[k] = true } }
+        /// Beside a signal with a name (as near as two pieces of one area may be) its own edges remain: narrow pieces, or skirts that fall going away from it. Another signal does not.
+        func skirt(_ from: Int, _ to: Int) -> Bool {
+            let left = (max(0, from - 12)..<from).contains { taken[$0] }, right = (to..<min(taken.count, to + 12)).contains { taken[$0] }; guard left || right else { return false }
+            guard Double(to - from) * p.hz > 45 else { return true }
+            let mid = (from + to) / 2, l = p.p[from..<mid].reduce(0, +) / Float(mid - from), r = p.p[mid..<to].reduce(0, +) / Float(to - mid)
+            return left && r < 0.5 * l || right && l < 0.5 * r
+        }
+        func describe(_ a: Int, _ b: Int) {
+            guard !skirt(a, b) else { return }
             let f0 = Double(a) * p.hz, f1 = Double(b) * p.hz
             guard f1 - f0 >= p.hz else { return }
             var h = Hit(mode: "", lo: f0 - p.hz, hi: f1 + p.hz, certainty: .described, score: 0)
@@ -451,12 +497,7 @@ public final class ModeDetector {
             }
             out.append(h)
         }
-        for k in lo..<hi {
-            let s = (p.p[k - 1] + p.p[k] + p.p[k + 1]) / 3
-            if p.pass[k], s > 3.2 * p.floor[k] { if a < 0 { a = k }; gap = 0 }
-            else if a >= 0 { gap += 1; if gap > 12 { close(k - gap) } }
-        }
-        close(hi)
+        for (a, b) in risen(p, taken) { describe(a, b) }
         return Array(out.sorted { $0.snr > $1.snr }.prefix(4))
     }
 
