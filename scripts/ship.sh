@@ -39,6 +39,7 @@ fi
 wait $MAC; cat $T/all $T/update 2>/dev/null
 [[ $(cat $T/all.end 2>/dev/null) == 0 ]] || stop "scripts/all.sh failed"
 grep -q '^recordings: as expected' $T/all && grep -q '^callsign list: as in the texts' $T/all || stop "recordings or callsign list"
+for l in "areas of unknown signals: none" "steady signals: none" "each mode alone "{1,2,3}"/3: no unknown"; do grep -qF "$l" $T/all || stop "false unknown signals (#29): $l… is missing"; done
 C=($(sed -n 's/^clean traps \([0-9]*\) of \([0-9]*\).*/\1 \2/p' $T/all)); [[ -n $C[1] && $C[1] == $C[2] && $C[1] -ge 23 ]] || stop "false alarms"
 # the table of generated signals: nothing that was recognised in scripts/table.txt may be missed now
 grep -q '^TOTALE' $T/all || stop "the table of generated signals is missing"; grep '/1 ' $T/all > $T/table
