@@ -267,6 +267,7 @@ package func inglese(_ k: T) -> String {
     case .usuallyHelp: "A hint from the list of known frequencies, not an identification of the signal"
     // error messages
     case .audioError: "Audio error"
+    case .soundStuck: "The Mac's sound system is not answering: no sound card and no loudspeaker for now"
     case .inputLost: "Input disconnected: listening resumes as soon as it is back"
     case .audioDenied: "Audio access denied: enable SDRosetta in System Settings › Privacy & Security › Microphone"
     case .pickKiwi: "Choose a receiver"

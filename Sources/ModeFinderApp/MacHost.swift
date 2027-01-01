@@ -60,33 +60,50 @@ enum Stuck {
     }
 }
 
-/// Plays the KiwiSDR audio through the speakers.
+/// Plays through the loudspeaker. Every call to the sound system is made on its own queue, and the loudspeaker is opened only
+/// when something is played: a stuck sound system (each request waits 30 s) must hold neither the window nor the waterfall (#23).
 final class Monitor: SoundOut {
-    private let engine = AVAudioEngine(), node = AVAudioPlayerNode()
-    private var format: AVAudioFormat?, queued = 0
-    private(set) var played = 0                              // samples that came out, for the tests
+    private let q = DispatchQueue(label: "loudspeaker", qos: .userInitiated)
+    // on `q`
+    private var engine: AVAudioEngine?, node: AVAudioPlayerNode?, format: AVAudioFormat?, level: Float = 0.5, failed = Date.distantPast
     private let lock = NSLock()
-    var volume: Float = 0.5 { didSet { Stuck.hold("volume"); engine.mainMixerNode.outputVolume = volume } }
+    private var queued = 0, waiting = 0, count = 0               // under `lock`
+    var played: Int { lock.lock(); defer { lock.unlock() }; return count }     // samples that came out, for the tests
+    /// Only stored: it reaches the loudspeaker when this is playing.
+    var volume: Float = 0.5 { didSet { let v = volume; q.async { self.level = v; if self.format != nil { self.engine?.mainMixerNode.outputVolume = v } } } }
     /// `spare`: seconds of reserve before starting; `most`: maximum delay before skipping a piece.
     func play(_ x: [Float], _ rate: Double, spare: Double, most: Double) {
-        if format?.sampleRate != rate || !engine.isRunning {
-            stop()
+        lock.lock(); let full = waiting >= 40; if !full { waiting += 1 }; lock.unlock()
+        guard !full else { return }                              // the sound system is not answering: those pieces are lost
+        q.async { self.lock.lock(); self.waiting -= 1; self.lock.unlock(); self.put(x, rate, spare, most) }
+    }
+    private func put(_ x: [Float], _ rate: Double, _ spare: Double, _ most: Double) {
+        if format?.sampleRate != rate || engine?.isRunning != true {
+            guard -failed.timeIntervalSinceNow > 10 else { return }  // it did not answer a moment ago: do not wait for it again at every piece
+            halt()
             guard let f = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { return }
-            if node.engine == nil { engine.attach(node) }
-            engine.connect(node, to: engine.mainMixerNode, format: f); engine.mainMixerNode.outputVolume = volume
-            guard Stuck.hold("loudspeaker"), (try? engine.start()) != nil else { return }
+            let e = engine ?? AVAudioEngine(), n = node ?? AVAudioPlayerNode(); engine = e; node = n
+            if n.engine == nil { e.attach(n) }
+            e.connect(n, to: e.mainMixerNode, format: f); e.mainMixerNode.outputVolume = level
+            guard Stuck.hold("loudspeaker"), (try? e.start()) != nil else { failed = Date(); return }
             format = f
         }
-        lock.lock(); let q = queued; lock.unlock()
-        if q > Int(rate * most) { return }                                  // too much delay: skip a little piece
-        guard let b = AVAudioPCMBuffer(pcmFormat: format!, frameCapacity: AVAudioFrameCount(x.count)) else { return }
+        guard let n = node, let f = format else { return }
+        lock.lock(); let had = queued; lock.unlock()
+        if had > Int(rate * most) { return }                                // too much delay: skip a little piece
+        guard let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(x.count)) else { return }
         b.frameLength = AVAudioFrameCount(x.count); b.floatChannelData![0].update(from: x, count: x.count)
         lock.lock(); queued += x.count; lock.unlock()
-        node.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; played += x.count; lock.unlock() }
-        if !node.isPlaying, q + x.count > Int(rate * spare) { node.play() }     // a quarter of a second of reserve against stuttering
+        n.scheduleBuffer(b) { [weak self] in guard let self else { return }; lock.lock(); queued -= x.count; count += x.count; lock.unlock() }
+        if !n.isPlaying, had + x.count > Int(rate * spare) { n.play() }     // a quarter of a second of reserve against stuttering
     }
-    func start() { lock.lock(); let q = queued; lock.unlock(); if q > 0, format != nil, engine.isRunning, !node.isPlaying { node.play() } }
-    func stop() { node.stop(); engine.stop(); format = nil; lock.lock(); queued = 0; lock.unlock() }
+    func start() {
+        q.async { self.lock.lock(); let had = self.queued; self.lock.unlock(); if had > 0, self.format != nil, self.engine?.isRunning == true, self.node?.isPlaying == false { self.node?.play() } }
+    }
+    func stop() { q.async { self.halt() } }
+    /// For the tests: the volume the loudspeaker has now, nil while it is closed.
+    var applied: Float? { q.sync { format != nil ? engine?.mainMixerNode.outputVolume : nil } }
+    private func halt() { node?.stop(); engine?.stop(); format = nil; lock.lock(); queued = 0; lock.unlock() }
 }
 
 extension ImageEntry {
