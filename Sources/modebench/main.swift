@@ -12,7 +12,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
 // Each bench takes up to 1.5 GB: thirteen at once froze and restarted a 16 GB Mac (25/12/2026).
 // At most three run at a time, across the whole Mac and at low priority; the others wait their turn.
-#if !os(Windows)
+#if canImport(Darwin)
 setpriority(PRIO_PROCESS, 0, 10)
 var turn: Int32 = -1
 while turn < 0 {
@@ -155,10 +155,10 @@ if args.contains("--vhf") { GenVhf.bench(Int(opt("--tries") ?? "12")!); exit(0) 
 if let p = opt("--rtltcp").flatMap(UInt16.init) { FakeStick.serve(p) }      // a stick on the network that is not there, to try the app
 #endif
 if args.contains("--lrpt") { GenLrpt.run(args.dropFirst().filter { $0.hasSuffix(".wav") }); exit(0) }      // weather satellites
-#if !os(Windows)
+#if canImport(Darwin)
 if args.contains("--rig") { exit(RigBench.run(opt("--rig")) ? 0 : 1) }
 #endif
-#if !os(Windows)
+#if canImport(Darwin)
 if let k = opt("--fakerig") { RigBench.stay(k, Double(opt("--seconds") ?? "") ?? 60); exit(0) }
 #endif
 if let o = opt("--cu8"), let f = opt("--sky") { try! Data(GenLrpt.stick(f)).write(to: URL(fileURLWithPath: o)); exit(0) }      // for scripts/fakestick.c
@@ -306,6 +306,7 @@ cases.append(Case(name: "RSID+Olivia 8/500", want: ["Olivia 8/500"], len: 8) { r
 cases.append(Case(name: "RSID (MT63-1000L)", want: ["MT63-1000L"], len: 8) { r in tones(Rsid.encode(12), Rsid.sym, Rsid.spacing, F(&r, 300) - 7 * Rsid.spacing) })
 
 cases += utilityCases()
+if let dir = opt("--export") { Research.export(dir, cases); exit(0) }      // signals in quantity for the trial of #32
 if args.contains("--areas") { aloneBench(cases); exit(0) }      // each mode alone: no unknown area beside it
 
 // traps: no mode name must appear

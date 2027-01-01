@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if canImport(Darwin)
 import Foundation
 import ModeCore
 

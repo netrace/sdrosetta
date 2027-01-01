@@ -1,0 +1,62 @@
+# Trial of a neural network that names the modes (#32): signals made in quantity and today's recogniser on them. Generated signals only, never a recording.
+# This first run only measures: does the bench build on Linux, how many signals a minute, are they the same on the two systems.
+name: Research
+on:
+  push:
+    branches: [research]
+permissions:
+  contents: read
+concurrency:
+  group: research
+  cancel-in-progress: true
+jobs:
+  measure:
+    strategy:
+      fail-fast: false      # if Linux does not build, Windows goes on
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/swift
+      - name: Build on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          swift build -c release --product modebench -Xswiftc -enable-testing 2>&1 | ForEach-Object { "$_" -replace "\x1b\[[0-9;]*m", "" } | Tee-Object build.txt | Select-String -NoEmphasis 'error:|^Build' | Select-Object -Unique
+          $bin = swift build -c release --product modebench --show-bin-path; if (-not (Test-Path "$bin\modebench.exe")) { exit 1 }
+          New-Item -ItemType Directory out | Out-Null; Copy-Item "$bin\modebench.exe" out
+          $rt = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes" -Recurse -Filter swiftCore.dll | Select-Object -First 1; $rt.DirectoryName >> $env:GITHUB_PATH
+      # the same compiler as on Windows, from Swift's official image
+      - name: Build on Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4-noble bash -c 'swift build -c release --product modebench -Xswiftc -enable-testing --static-swift-stdlib > build.txt 2>&1; s=$?; grep -E "error:|^Build" build.txt | sort -u | head -60; mkdir -p out; cp "$(swift build -c release --product modebench --static-swift-stdlib --show-bin-path)/modebench" out/ && chmod -R a+rX out; exit $s'
+      # 42 seeds = each kind three times, on both systems and with today's recogniser; then two minutes of signals alone and two with it
+      - name: Measure
+        shell: bash
+        run: |
+          set -e; p=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-4}"); echo "processors: $p"
+          out/modebench --export data/same --start 0 --count 42 --judge
+          for what in "15" "15 --judge" "30 --judge"; do
+            echo "--- $p programs together, seconds $what"; pids=()
+            for k in $(seq 1 "$p"); do out/modebench --export "data/timed" --start $((k * 100000)) --count 99999 --minutes 2 --seconds $what & pids+=($!); done
+            for j in "${pids[@]}"; do wait "$j"; done
+            du -sh data/timed; rm -rf data/timed
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: "same-${{ runner.os }}", path: data/same, retention-days: 5, if-no-files-found: error }
+  compare:
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - run: |
+          mkdir -p a b; mv all/same-Windows a/same; mv all/same-Linux b/same; python3 -I research/compare.py a b
