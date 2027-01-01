@@ -11,7 +11,10 @@ case $1 in
   holes) $B --holes > $T/all || no "callsigns damaged at some place"; grep -vE ' 0 wrong' $T/all | tail -40;;
   rest) python3 -I scripts/words.py || no "words"
     for o in codes voices frequencies callsigns ftsens; do $B --$o > $T/$o || no "--$o stopped"; echo "--$o:"; tail -3 $T/$o; done
-    grep -qE 'false' $T/codes && no "--codes"; grep -q 'all right$' $T/frequencies || no "--frequencies"
+    grep -qE 'false' $T/codes && no "--codes"
+    # without the library of the voices nearly every line says 0: at 30 dB all the pieces must be right
+    awk '{split($0, a, " 30 dB "); split(a[2], b, "[/ ]"); if (b[1] + 0 == 0 || b[1] != b[2]) exit 1; n++} END {if (n < 6) exit 1}' $T/voices || no "--voices"
+    grep -q 'all right$' $T/frequencies || no "--frequencies"
     grep -q '^ok' $T/callsigns || no "--callsigns"; grep -v '^ok' $T/callsigns && no "--callsigns"; grep -qx 'sbagliati 0' $T/ftsens || no "--ftsens"
     # right at the strength where they always are
     awk '/^FT8/ {ok += /-18 dB: 100%/} /^FT4/ {ok += /-12 dB: 100%/} END {exit ok != 2}' $T/ftsens || no "FT8 or FT4 read less than before";;

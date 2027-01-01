@@ -25,7 +25,7 @@ jobs:
         run: |
           ./build.sh > build.txt 2>&1 || { grep -E 'error:' build.txt | sort -u | head -40; tail -20 build.txt; exit 1; }
           codesign --verify --deep --strict SDRosetta.app
-          for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/libcodec2.dylib Frameworks/libmbe.dylib Frameworks/librtlsdr.dylib; do lipo SDRosetta.app/Contents/$f -verify_arch arm64 x86_64 || { echo "$f is not for both kinds of Mac"; exit 1; }; done
+          for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/libcodec2.dylib Frameworks/libmbe.dylib Frameworks/librtlsdr.dylib; do A=$(lipo -archs SDRosetta.app/Contents/$f); [[ $A == *arm64* && $A == *x86_64* ]] || { echo "$f is not for both kinds of Mac"; exit 1; }; done
           tar -cf app.tar SDRosetta.app
       # not signed by the author: only to look at it, the one to install is among the releases
       - uses: actions/upload-artifact@v4
@@ -43,11 +43,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: bench.tar
-          key: mac-bench-${{ matrix.kind }}-${{ hashFiles('Package.swift', 'Sources/**', '!Sources/engine/**', '!Sources/AppCore/**', '!Sources/ModeFinderApp/**', 'Libraries/**', 'mb.sh') }}
+          key: mac-bench2-${{ matrix.kind }}-${{ hashFiles('Package.swift', 'Sources/**', '!Sources/engine/**', '!Sources/AppCore/**', '!Sources/ModeFinderApp/**', 'Libraries/**', 'mb.sh') }}
       - if: steps.ready.outputs.cache-hit != 'true'
         run: |
           ./mb.sh ${{ matrix.kind == 'intel' && 'intel' || '' }}
-          mkdir out; cp .build/${{ matrix.kind == 'intel' && 'intel/' || '' }}release/modebench out/; lipo out/modebench -verify_arch ${{ matrix.kind == 'intel' && 'x86_64' || 'arm64' }}; tar -cf bench.tar -C out modebench
+          mkdir -p out; cp .build/${{ matrix.kind == 'intel' && 'intel/' || '' }}release/modebench out/; lipo out/modebench -verify_arch ${{ matrix.kind == 'intel' && 'x86_64' || 'arm64' }}; mkdir out/.build; cp .build/lib{codec2,mbe}.dylib out/.build/; tar -cf bench.tar -C out .
       - uses: actions/upload-artifact@v4
         with: { name: "mac-bench-${{ matrix.kind }}", path: bench.tar, retention-days: 7, if-no-files-found: error }
   # the same trials on a real Mac of each kind: on the author's, Intel is only imitated
