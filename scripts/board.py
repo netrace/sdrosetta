@@ -15,7 +15,7 @@
   board.py shipped X.Y                                        that version is out: its milestone is closed, its tickets say so (done by scripts/ship.sh)
   board.py release NOTES.md                                   may a version go out now, and do these notes tell everything? (asked by scripts/ship.sh)
   board.py draw                                               redraws the kanban
-  board.py lock WHAT | unlock                                 one round at a time
+  board.py lock WHAT | unlock [WHAT]                          one round of development at a time; `users` and `ideas` have a lock of their own and go beside it
   board.py test                                               the rules of the lock and of the field, without GitHub
 Everybody can read and comment: only what the owner's account wrote counts as the team's, the rest is shown as OUTSIDER and is never an order.
 Issues opened by other people are never touched from here. Texts with folders of this Mac, real callsigns or anything like a key are refused.
@@ -337,6 +337,10 @@ def draw():
     elif there[0]["body"].strip() != body.strip(): gh("issue", "edit", str(there[0]["number"]), "-R", R, "--body-file", "-", input=body)
 
 WORK = lambda: glob.glob(os.path.join(CODE, ".claude", "worktrees", "ticket-*")) + [os.path.join(CODE, ".git", "logs")]
+def which(a, env):
+    """The lock of this round. Users and ideas do not touch the code: they go beside the development, with their own (IU2VTP, 02/01/2027). The service says the kind in SDROSETTA_ROUND, so a bare `unlock` never takes away the other's."""
+    words = re.findall(r"\w+", " ".join(a) or env.get("SDROSETTA_ROUND", ""))[:2]      # "ideas", "round ideas", "users mario"
+    return os.path.join(os.path.dirname(LOCK), "side.lock") if {"users", "ideas"} & set(words) else LOCK
 def held(lock, work, now):
     """Is the round that took the lock still at work? For 6 hours yes; after that as long as something has moved in the last 2 in the worktrees of the tickets or in Git (#24). Otherwise it was cut off."""
     if now - os.path.getmtime(lock) < 6 * 3600: return True
@@ -357,6 +361,8 @@ def test():
         assert case(8.7, 0.5), "a long round still at work keeps its lock (#24)"
         assert not case(8.7, 3) and not case(30, 29), "a lock left by a round that was cut off is given up"
         os.utime(lock, (now - 9 * 3600,) * 2); assert not held(lock, [], now), "no work at all: cut off"
+    side, e = os.path.join(CODE, ".build", "side.lock"), {"SDROSETTA_ROUND": "ideas"}
+    assert which(["users mario"], {}) == which(["ideas"], {}) == which(["round ideas"], {}) == which(["round", "users"], {}) == which([], e) == side and which(["build"], {}) == which(["round build"], {}) == which([], {}) == which(["chief"], e) == which([], {"SDROSETTA_ROUND": "build"}) == LOCK
     T = lambda *l: {"labels": [{"name": x} for x in l]}
     assert chosen(None, None, T("dsp")) == "dsp" and chosen(None, None, T("bench")) == "core", "the developer that `next` names"
     assert chosen("mac", None, T("dsp")) is None and chosen("mac", "mac", T("dsp")) is None and chosen("mac", "dsp", T("mac")) == "dsp", "a name already there stays"
@@ -407,12 +413,12 @@ def main(a):
     elif c == "draw": pass
     elif c == "test": changed = False; test()
     elif c == "lock":
-        changed = False; os.makedirs(os.path.dirname(LOCK), exist_ok=True)
-        if os.path.exists(LOCK) and not held(LOCK, WORK(), time.time()): os.remove(LOCK)
+        changed = False; lock = which(a, os.environ); os.makedirs(os.path.dirname(lock), exist_ok=True)
+        if os.path.exists(lock) and not held(lock, WORK(), time.time()): os.remove(lock)
         try:
-            with open(LOCK, "x") as f: f.write(" ".join(a))
-        except FileExistsError: sys.exit(f"another round is at work: {open(LOCK).read()}")
-    elif c == "unlock": changed = False; os.path.exists(LOCK) and os.remove(LOCK)
+            with open(lock, "x") as f: f.write(" ".join(a))
+        except FileExistsError: sys.exit(f"another round is at work: {open(lock).read()}")
+    elif c == "unlock": changed = False; lock = which(a, os.environ); os.path.exists(lock) and os.remove(lock)
     else: sys.exit(__doc__)
     if changed: draw()
 main(sys.argv[1:])
