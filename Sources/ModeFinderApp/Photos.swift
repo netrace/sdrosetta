@@ -64,6 +64,29 @@ enum Photos {
             for t in [3.0, 8] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { print("listening", model.listening, model.message ?? ""); model.record(); fflush(stdout) } }
             return
         }
+        // `--real-settings`: the settings window people open with ⌘,, not the copy drawn aside by `--tour` (#13): says how its tabs are made
+        // and saves it twice, as the view draws itself and as the window server shows it (if the system allows)
+        if a.contains("--real-settings") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                NSApp.sendAction(Selector((ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 13 ? "showSettingsWindow:" : "showPreferencesWindow:")), to: nil, from: nil)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+                for w in NSApp.windows where w.isVisible && w !== window() {
+                    let items = w.toolbar?.items.map(\.label) ?? [], views = w.contentView?.superview.map(all) ?? []
+                    print("window:", w.title, "| appearance:", w.effectiveAppearance.name.rawValue, "| toolbar items:", items.isEmpty ? "none" : items.joined(separator: ", "),
+                          "| segmented controls:", views.filter { $0 is NSSegmentedControl }.count, "| tab views:", views.filter { $0 is NSTabView }.count)
+                    if let v = w.contentView?.superview, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                        v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/real-settings-view.png"))
+                    }
+                    if let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming]), cg.width > 1 {
+                        try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/real-settings-screen.png")); print("screen picture saved")
+                    } else { print("no screen picture: the system does not allow it") }
+                }
+                fflush(stdout); NSApp.terminate(nil)
+            }
+            return
+        }
         // `--info`: About window and general settings; with `--listen` the listening settings and the window with its toolbar
         if a.contains("--info") {
             if a.contains("--listen") { desk.tab = .listen }
