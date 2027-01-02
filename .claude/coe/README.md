@@ -28,3 +28,4 @@ They are public and in English: no callsigns, no folders, no names. A hole in th
 - **003** A condition that says "every" is checked over every case, not on the examples of whoever repaired it; a limit that breaks a condition is a question for `pm` before the review.
 - **004** Every change stated on a ticket is looked up in the final diff and has a check that fails without it; an edit made by a script stops if it does not find the text to replace.
 - **005** A check asks also what depended on the part that was removed, takes every mode the bench can make and not chosen ones, and fails on every figure that can be bad: a printed number stops nobody.
+- **006** A doubt a judge leaves as "not measured" is measured before asking again when the condition covers every cell: the check makes every kind of signal its generator can, not only those of the last "no".
