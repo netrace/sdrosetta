@@ -290,9 +290,6 @@ def next_job():
         return f"TAKE {line(l[0])}\nnow: `start {l[0]['number']}`, as in .claude/agents/{developer(l[0])}.md"
     return "NOTHING to do: end here"
 
-def follows(n):
-    """Will a version come out once this ticket is in? Then `scripts/ship.sh` makes the full run, on what is really published (asked for by IU2VTP, 31/12/2026)."""
-    l = unreleased()[0]; return len(set(l) | {int(n)}) >= 3 or any("P1" in tags(ticket(str(x))) for x in set(l) | {int(n)})
 def ask(n, k):
     if git("status", "--porcelain", "--untracked-files=no", cwd=place(n)): sys.exit("there are changes not committed: commit them first")
     if ahead(n): sys.exit("main has gone ahead: merge main into the branch and try it again first")
@@ -306,7 +303,7 @@ def ask(n, k):
     move(n, "review" if k == "review" else "testing")
     role = "reviewer" if k == "review" else "tester"
     if os.path.exists(own_time := os.path.join(CODE, ".build", "measures", f"judge-{k}-{n}.time")): os.remove(own_time)      # a new judge has their own 30 minutes
-    full = "" if k == "review" else "\nA version comes out after this ticket and scripts/ship.sh makes the full run then: do not run scripts/all.sh, try what the change touches." if follows(n) else "\nNo version follows this ticket at once: scripts/all.sh, once, is yours."
+    full = "" if k == "review" else "\nscripts/all.sh is never yours: its long trials are already in the store, and scripts/ship.sh makes the full run before each version. Try what the change touches and what shares its code."
     return f"""Start a NEW agent, wait for it, and give it these words only. Do not add what you think of the change: it must judge by itself.
 
 You are the `{role}` of the SDRosetta team. Main folder: {CODE}. Read there .claude/agents/{role}.md and .claude/coe/README.md, then the ticket with its comments: `python3 -I scripts/board.py show {n}`.

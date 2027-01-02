@@ -29,7 +29,7 @@ From the ticket's worktree, after `./mb.sh` there (the main folder must be built
 3. **Does it make things up?** Always, when a threshold or an acceptance rule was touched: `scripts/against.sh --traps --seeds 2`, and the noise bench of the family (`--noise 600`, `--airnoise 600`, `--iqnoise 600`, `--arqnoise --hours 1`). One more false reading weighs more than one more dB.
 4. **Callsigns** of a text mode: `--holes --only NAME`, then again with two other `--base N`. Text alone: `--holes --only text`, one second.
 5. **Real signals**: `scripts/against.sh --content FILE.wav --just MODE` (seconds), then `scripts/against.sh FILE.wav` (the whole recogniser). Names in `recordings/`; they never leave this Mac.
-6. **All of it** (`scripts/all.sh`) is run once: by `scripts/ship.sh` if a version follows the ticket, otherwise by the `tester` (IU2VTP, 31/12/2026; `board.py ask` says which). Whoever develops tries what was touched and what shares its code, and says on the ticket that the full run is still to be done.
+6. **All of it** (`scripts/all.sh`) is run once for all the tickets of a version, by `scripts/ship.sh` before it goes out; nobody runs it for a single ticket (IU2VTP, 02/01/2027). Whoever develops tries what was touched and what shares its code, and says on the ticket that the full run is still to be done.
 
 **A trial is made once** (#27): `python3 -I scripts/measure.py OPTIONS` (`--main` for `main`) makes it, or gives the figures back if it was already made on the same sources, with an ID that the judges can look up. Only trials whose noise has a seed are kept; of the others it says so.
 
