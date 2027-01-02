@@ -30,7 +30,7 @@ private func steadyBench() -> Int {
     let kinds: [(String, (inout RNG) -> [Float])] = [("PSK31", { r in psk(1200, 31.25, 88, mode: 0, &r) }), ("RTTY", { r in rtty(1200, 45.45, 170, 88, inv: false, &r) }), ("CW", { r in cw(1200, 22, 88, &r) }),
         ("Olivia 8/250", { r in olivia(1200, 8, 250, 88, contestia: false, &r) }), ("MFSK16", { r in tones((0..<1375).map { _ in r.i(16) }, 0.064, 15.625, 1083) })]
     var jobs: [(Int, Double, Bool, UInt64)] = []; for k in kinds.indices { for snr in [20.0, 3] { for fade in [false, true] { jobs.append((k, snr, fade, 0)) } } }
-    var by = [Int](repeating: 0, count: kinds.count), on = by; let l = NSLock(), base = UInt64(opt("--base").flatMap(Int.init) ?? 0)
+    var by = [Int](repeating: 0, count: kinds.count), on = by; let l = NSLock(), base = UInt64(opt("--base").flatMap(Int.init) ?? 0), second = args.contains("--second")
     DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
         let j = jobs[i]; var r = RNG(s: 77 + 31 * UInt64(i) + 1000 * base); let y = kinds[j.0].1(&r), g = blinks(channel(y, pre: 0, total: 90, Chan(snr: j.1, fade: j.2), &r), fs, at: 1200)
         l.lock(); by[j.0] += g.back; on[j.0] += g.active; if g.back > 0 { print("  \(kinds[j.0].0), \(Int(j.1)) dB\(j.2 ? ", fading" : ""): \(g.said.joined(separator: ", "))") }; l.unlock()
@@ -63,10 +63,11 @@ private func betweenBench() {
     if Double(t.1) < 0.7 * Double(t.0) || Double(t.2) > 0.05 * Double(t.0) || t.3 > 0 { exit(1) }      // the first 10 seconds cannot show anything
 }
 /// `--edge [--fade] [--seeds N]`: a known PSK31, RTTY or CW at 25 dB, its outer edge 20 Hz inside the radio's filter (300-2700 Hz or 1000-1600 Hz, lower and upper edge), where the filter hides its other side; an unknown one 12 dB weaker on the inner side, 35, 60 or 120 Hz wide, 30, 60, 100 or 150 Hz away, must be shown. The same known signals alone must get no area beside them.
+/// `--second`: the unknown one becomes a second PSK31, 12 dB weaker, at the centre of the same band: it has a name, so every vague area counts as "something else" (printed with `-v`); compare line by line with `main`, where the edges of the second signal give areas already.
 /// Exit code 1 if at 60 Hz or more the unknown one is shown in less than 60% of the looks from the fourth on (the first ones cannot show it), for any mode, or if an area appears where nothing unknown is.
 private func edgeBench() -> Int {
     let kinds: [(String, Double, (Double, inout RNG) -> [Float])] = [("PSK31", 16, { f, r in psk(f, 31.25, 34, mode: 0, &r) }), ("RTTY", 92, { f, r in rtty(f, 45.45, 170, 34, inv: false, &r) }), ("CW", 15, { f, r in cw(f, 22, 34, &r) })]
-    let filters: [(Double, Double)] = [(300, 2700), (1000, 1600)], gaps: [Double?] = [nil, 30, 60, 100, 150], widths = [35.0, 60, 120], n = opt("--seeds").flatMap(Int.init) ?? 1, fade = args.contains("--fade"), base = UInt64(opt("--base").flatMap(Int.init) ?? 0)
+    let filters: [(Double, Double)] = [(300, 2700), (1000, 1600)], gaps: [Double?] = [nil, 30, 60, 100, 150], widths = [35.0, 60, 120], n = opt("--seeds").flatMap(Int.init) ?? 1, fade = args.contains("--fade"), base = UInt64(opt("--base").flatMap(Int.init) ?? 0), second = args.contains("--second")
     var jobs: [(k: Int, f: Int, up: Bool, gap: Double?, w: Double, seed: Int)] = []
     for k in kinds.indices { for f in filters.indices { for up in [false, true] { for gap in gaps { for w in (gap == nil ? [0] : widths) { for s in 0..<n { jobs.append((k, f, up, gap, w, s)) } } } } } }
     struct Tally { var looks = 0, late = 0, shown = 0, stray = 0 }
@@ -77,11 +78,11 @@ private func edgeBench() -> Int {
         let truth: (Double, Double)? = j.gap.map { g in j.up ? (near - g - j.w, near - g) : (near + g, near + g + j.w) }
         func fit(_ y: [Float]) -> [Float] { let z = Array((y + [Float](repeating: 0, count: max(0, 280_000 - y.count))).prefix(280_000)), a = level(z); return z.map { $0 / a } }
         var y = fit(k.2(c, &r))
-        if let t = truth { let p = patch(t.0, t.1, 35, &r), v = level(p); for q in y.indices { y[q] += 0.25 * p[q] / v } }
-        let g = watch(channel(y, pre: 0, total: 35, Chan(snr: 25, fade: fade, filter: (lo, hi)), &r), fs, truth)
+        if let t = truth { let p = second ? fit(psk((t.0 + t.1) / 2, 31.25, 34, mode: 0, &r)) : patch(t.0, t.1, 35, &r), v = level(p); for q in y.indices { y[q] += 0.25 * p[q] / v } }
+        let g = watch(channel(y, pre: 0, total: 35, Chan(snr: 25, fade: fade, filter: (lo, hi)), &r), fs, second ? nil : truth)
         let key = j.gap.map { "\(k.0), unknown \(Int($0)) Hz away" } ?? "\(k.0) alone"
         l.lock(); var t = by[key] ?? Tally(); t.looks += g.looks; t.late += max(0, g.looks - 3); t.shown += g.shown; t.stray += g.stray; by[key] = t; l.unlock()
-        if args.contains("-v") { print("  \(k.0) \(j.up ? "upper" : "lower") edge of \(Int(lo))-\(Int(hi))\(j.gap.map { ", \(Int($0)) Hz away, \(Int(j.w)) Hz wide" } ?? ", alone"): shown \(g.shown), stray \(g.stray) of \(g.looks)") }
+        if args.contains("-v") { print("  \(k.0) \(j.up ? "upper" : "lower") edge of \(Int(lo))-\(Int(hi))\(j.gap.map { ", \(Int($0)) Hz away, \(Int(j.w)) Hz wide" } ?? ", alone"): shown \(g.shown), stray \(g.stray) of \(g.looks)" + (second ? g.said.filter { $0.contains("stray") }.map { "\n    " + $0 }.joined() : "")) }
     }
     var bad = 0, far = Tally()
     for (key, t) in by.sorted(by: { $0.key < $1.key }) {
@@ -145,7 +146,7 @@ private func patch(_ f0: Double, _ f1: Double, _ secs: Double, _ r: inout RNG) -
 }
 private func level(_ x: [Float]) -> Float { let p = x.filter { $0 != 0 }; return (p.reduce(0) { $0 + $1 * $1 } / Float(max(1, p.count))).squareRoot() }
 private func scenes() -> [Scene] {
-    let D = 35.0, n = Int(D * fs), base = UInt64(opt("--base").flatMap(Int.init) ?? 0), only = opt("--only"); var out: [Scene] = []
+    let D = 35.0, n = Int(D * fs), base = UInt64(opt("--base").flatMap(Int.init) ?? 0), second = args.contains("--second"), only = opt("--only"); var out: [Scene] = []
     // name, highest audio frequency it takes when centred at 1200 Hz or started there
     let kinds: [(String, Double, (inout RNG) -> [Float])] = [
         ("PSK31", 1216, { r in psk(1200, 31.25, D - 1, mode: 0, &r) }), ("RTTY", 1292, { r in rtty(1200, 45.45, 170, D - 1, inv: false, &r) }), ("CW", 1215, { r in cw(1200, 22, D - 1, &r) }),
