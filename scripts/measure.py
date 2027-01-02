@@ -60,8 +60,11 @@ def built(top, src):
 
 def ledger(j): return os.path.join(STORE, f"judge-{j[0]}-{j[1]}.time")
 def spent(j):
-    try: return float(open(ledger(j)).read())
-    except (FileNotFoundError, ValueError): return 0.0
+    try: return sum(map(float, open(ledger(j)).read().split()))
+    except FileNotFoundError: return 0.0
+def spend(j, took):
+    """One line a trial, added to the file: until 02/01/2027 it was opened anew, so emptied, before being read, and only the last trial counted (#43). `board.py ask` takes the file away for a new judge."""
+    with open(ledger(j), "a") as f: f.write(f"{took:.1f}\n")
 def make(top, a):
     """One trial, one at a time on this Mac. Gives exit code and words."""
     env = {**{k: v for k, v in os.environ.items() if k != "LC_CTYPE"}, "B": B}      # Python sets it by itself, and then `cut` in line.sh counts letters and not bytes: false differences (seen with 4.2)
@@ -82,8 +85,7 @@ def measure(top, a, judge=None, again=False, snd=None):
         built(top, src); t = time.time(); code, out = make(top, a); took = time.time() - t
     if sources(top) != src: sys.exit("the sources changed during the trial: it does not count")
     r = {"id": i, "sources": src, "sounds": snd, "trial": a, "exit": code, "out": out, "seconds": round(took), "at": time.strftime("%Y-%m-%d %H:%M"), "commit": subprocess.run(["git", "-C", top, "describe", "--always", "--dirty", "--exclude", "*"], capture_output=True, text=True).stdout.strip()}
-    if judge:
-        with open(ledger(judge), "w") as f: f.write(str(spent(judge) + took))
+    if judge: spend(judge, took)
     if not seeded(a): return {**r, "was": "made now, its noise has no seed: NOT kept"}
     old = kept(i)
     if again and old and (old["out"], old["exit"]) != (out, code): r["was"] = f"made again and DIFFERENT from the one in the store (made {old['at']}): this trial cannot be trusted to the store"; return r
@@ -114,6 +116,19 @@ def test():
         w(os.path.join(d, "Sources/ModeCore/b.swift"), ""); assert sources(d) != one, "a new file counts"
     n = name("s", "r", ["--areas"]); assert len({n, name("t", "r", ["--areas"]), name("s", "q", ["--areas"]), name("s", "r", ["--areas", "--steady"])}) == 4, "sources, recordings and options all count"
     assert seeded(["--areas", "--steady"]) and seeded(["--recordings"]) and not seeded(["--vhf"]) and not seeded(["--lrpt"]) and not seeded([]), "what has no seed is not kept"
+    # two trials of one judge add up, and at the limit the next does not begin: the real way through measure(), with the bench pretended
+    global STORE, make, built
+    real = STORE, make, built
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            STORE, built, j = d, lambda *a: None, ("test", "0"); make = lambda *a: (time.sleep(.3), (0, "x"))[1]; left = []
+            for _ in range(2): measure(HERE, ["--vhf"], j, snd="s"); left.append(spent(j))
+            assert left[0] >= .2 and left[1] >= left[0] + .2, f"the trials of a judge do not add up: {left}"
+            spend(j, LIMIT); stopped = False
+            try: measure(HERE, ["--vhf"], j, snd="s")
+            except SystemExit: stopped = True
+            assert stopped and spent(("review", "0")) == 0, "over the limit nothing begins, and another judge has their own time"
+        finally: STORE, make, built = real
     print("ok")
 
 def main(a):
