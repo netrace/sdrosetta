@@ -1,0 +1,47 @@
+# The bench tried on real Intel Macs, generated signals only. It starts only for what depends on the processor: how things are built, the libraries, the parts in C and the vectors.
+# Not for build.sh: each version changes its number there, and these trials use mb.sh. Everything else is the same code already seen to work there (asked for by IU2VTP, 02/01/2027). By hand, if in doubt: gh workflow run mac-intel.yml
+name: Mac Intel
+on:
+  push:
+    branches: [main, 'trial/**']
+    paths: ['Package.swift', 'Libraries/**', '!Libraries/windows.sh', 'Sources/CVectors/**', 'Sources/Vectors/**', 'Sources/CSystem/**', 'mb.sh', '.github/workflows/mac-intel.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [intel]
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        uses: actions/cache@v4
+        with:
+          path: bench.tar
+          key: mac-bench2-${{ matrix.kind }}-${{ hashFiles('Package.swift', 'Sources/**', '!Sources/engine/**', '!Sources/AppCore/**', '!Sources/ModeFinderApp/**', 'Libraries/**', 'mb.sh') }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: |
+          ./mb.sh ${{ matrix.kind == 'intel' && 'intel' || '' }}
+          mkdir -p out; cp .build/${{ matrix.kind == 'intel' && 'intel/' || '' }}release/modebench out/; lipo out/modebench -verify_arch ${{ matrix.kind == 'intel' && 'x86_64' || 'arm64' }}; mkdir out/.build; cp .build/lib{codec2,mbe}.dylib out/.build/; tar -cf bench.tar -C out .
+      - uses: actions/upload-artifact@v4
+        with: { name: "mac-bench-${{ matrix.kind }}", path: bench.tar, retention-days: 7, if-no-files-found: error }
+  # the same trials on a real Mac of each kind: on the author's, Intel is only imitated
+  trials:
+    needs: bench
+    runs-on: ${{ matrix.kind == 'intel' && 'macos-26-intel' || 'xcode-27' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [intel]
+        what: ["table 1/2", "table 2/2", "traps 1/1", "holes", "rest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'mac-bench-${{ matrix.kind }}' }
+      - run: |
+          tar -xf bench.tar; uname -m; BENCH=$PWD/modebench scripts/trials.sh ${{ matrix.what }}

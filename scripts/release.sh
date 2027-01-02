@@ -18,20 +18,17 @@ gh run download $X[1] -R $R -n installer -D $D; swift scripts/sign.swift sign $E
 ./build.sh > /dev/null 2>&1; [[ $(defaults read "$PWD/SDRosetta.app/Contents/Info" CFBundleShortVersionString) == $V ]]
 for f in MacOS/SDRosetta Helpers/rtl_433 Frameworks/{libcodec2,libmbe,librtlsdr}.dylib; do A=$(lipo -archs SDRosetta.app/Contents/$f); [[ $A == *arm64* && $A == *x86_64* ]] || { echo "$f is not for both kinds of Mac"; exit 1; }; done
 ./dmg.sh > /dev/null; scripts/publish.sh 2>&1 | tail -1
-# the same two files under a name that never changes, for the links of a site or a post: releases/latest/download/NAME (#17, asked for by IU2VTP). The updaters look only for those with the number
-S=($D/SDRosetta.dmg $D/SDRosetta-Windows.exe); cp $F $S[1]; cp $E $S[2]
 # first a draft, which nobody sees: a file that does not go up is tried again (4.2 stopped here, 01/01/2027: "upload timed out"), and only the whole version is shown
 gh release create v$V -R $R --draft --target $(gh api repos/$R/commits/main -q .sha) --title "SDRosetta $V" --notes-file $N
-for f in $F $F.sig $E $E.sig $S; do
+for f in $F $F.sig $E $E.sig; do
   for i in {1..6}; do gh release upload v$V $f -R $R --clobber && break; [[ $i != 6 ]] || { echo "${f:t} does not go up: the draft is removed, nothing was published"; gh release delete v$V -R $R --yes; exit 1; }; sleep 15; done
 done
 gh release edit v$V -R $R --draft=false --latest
 # each check on its own, never `check && next`: zsh does not stop for what fails on the left of && (found by the marketing checker, 01/01/2027)
 mkdir $D/again; gh release download v$V -R $R -D $D/again; for f in $F $E; do cmp $D/again/${f:t} $f; swift scripts/sign.swift check $D/again/${f:t} $K; done
-cmp $D/again/SDRosetta.dmg $F; cmp $D/again/SDRosetta-Windows.exe $E
-# the address people use may take a while to follow the new version: that is said, but takes back no good version
-for k in 1 2; do
-  for i in {1..10}; do curl -fsSL --max-time 200 -o $D/fixed https://github.com/$R/releases/latest/download/${S[k]:t} && cmp -s $D/fixed $S[k] && { echo "${S[k]:t}: fixed address ok"; break; }; [[ $i != 10 ]] || echo "TO LOOK AT: the fixed address of ${S[k]:t} does not give version $V yet"; sleep 10; done
+# the links that never change are pages of the site, which ask GitHub for the latest version and take the file with the number (IU2VTP, 02/01/2027; before, two more files under a fixed name, #17). What is wrong there is said, but takes back no good version
+for k in mac:${F:t} windows:${E:t}; do
+  for i in {1..10}; do curl -fsS --max-time 20 -o /dev/null https://sdrosetta.org/download/${k%%:*}/ && gh api repos/$R/releases/latest -q '.assets[].name' | grep -qxF "${k#*:}" && { echo "${k%%:*}: fixed address ok"; break; }; [[ $i != 10 ]] || echo "TO LOOK AT: the fixed address for ${k%%:*} does not give version $V yet"; sleep 5; done
 done
 M=$(hdiutil attach -nobrowse -readonly $D/again/SDRosetta-$V.dmg 2>/dev/null | grep -o '/Volumes/.*'); codesign --verify --deep --strict "$M/SDRosetta.app"; echo "codesign ok"
 L=$(unzip -l "$M/Sources.zip"); echo "recordings in the sources: $(echo $L | grep -ciE '\.(wav|mp3|cu8|flac)$')"; hdiutil detach "$M" > /dev/null 2>&1
