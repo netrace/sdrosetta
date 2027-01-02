@@ -13,6 +13,7 @@ one() {      # its own copy, so that it touches nobody's settings; always the sa
   defaults write $id language $L; defaults write $id appearance $K; defaults write $id AppleLanguages -array $L
   "$d/app/SDRosetta $n.app/Contents/MacOS/SDRosetta" --photos $d --tour $x "$@" > $d/said.txt 2>&1 & local p=$!
   for i in {1..${LIMIT:-240}}; do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null && { cut=1; echo "$w: stopped after ${LIMIT:-240} s, pictures are missing" }
-  scripts/copy.sh close $n $d/app > /dev/null; rm -rf $d/app; local c=($d/*.png(N)); echo "$w: $#c pictures in $d"; (( ! cut && $#c > 15 ))
+  scripts/copy.sh close $n $d/app > /dev/null; rm -rf $d/app; local c=($d/*.png(N)) want=$(sed -n 's/^tour: \([0-9]*\) photos$/\1/p' $d/said.txt); echo "$w: $#c pictures of ${want:-?} in $d"
+  (( ! cut && $#c == ${want:-0} )) || return 1; swift scripts/tabs.swift $d      # each settings picture shows its own tab (#13)
 }
 bad=0; for a b in $ways; do one $a "$@" & P=$!; [[ -z $b ]] || one $b "$@" || bad=1; wait $P || bad=1; done; exit $bad
