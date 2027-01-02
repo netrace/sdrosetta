@@ -238,7 +238,7 @@ public final class ModeDetector {
             jobs.append { add(Odd.broadcast(whole, raw) + Odd.beacons(whole, raw)) }        // the carrier is needed: the untouched audio is examined
             jobs.append { add(Strani.buzzer(whole, raw) + Strani.slot(self.recent(seconds: 40), raw) + Strani.oneTone(whole, raw)) }
             jobs.append { add(Serial.find(x, psd)) }
-            jobs.append { add(Nomi.find(x, psd)) }
+            jobs.append { add(Nomi.find(x, psd).map { var h = $0; if h.mode == "DRM" { h.reference = Nomi.reference(raw) }; return h }) }      // the pilots are on the untouched audio
             jobs.append { add(Multi.find(x, psd) { self.recent(seconds: $0) }) }      // MT63, PSK with error correction, Throb
             jobs.append {
                 var h = Hfdl.find(x, psd)
@@ -592,6 +592,7 @@ public final class ModeDetector {
             let o = signals[i].hit
             if o.mode == h.mode {
                 signals[i].hit = h; if h.text.isEmpty { signals[i].hit.text = o.text }
+                if h.reference == nil { signals[i].hit.reference = o.reference }      // a window where the pilots are too weak takes nothing away
                 if o.certainty > h.certainty { signals[i].hit.certainty = o.certainty; signals[i].hit.detail = o.detail }
                 signals[i].last = now; signals[i].seen += 1; signals[i].read(h.text)
                 return
