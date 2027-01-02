@@ -20,6 +20,14 @@ For every role. **Tickets are touched only through `python3 -I scripts/board.py`
 - **Take it before working on it**, and one developer has one ticket. **Half done at the end of a round**: commit on its branch, `say` exactly what the next one must do, and leave it where it is: `next` gives it out first. `parked` is for what nobody will go on with soon, because `next` never looks there.
 - **"Done" means in `main`**, or done and seen where there is no code. The script refuses it while the branch holds work that is not there. After a second "no", in this order: the smaller ticket, `replace N M`, the COE, `drop N`.
 - **`drop N` when a ticket is closed, parked or waiting**: only two worktrees fit. The branch stays, and `start N` brings it back.
+- **What is done first** (asked for by IU2VTP, 02/01/2027) is worked out by the script, the same for everybody: `order` shows it, `next` follows it, the kanban draws `ready` in that order. What is already under way is finished first. Then, among the `ready`:
+  1. how serious it is: P1, P2, P3, as the `pm` judged it (what they mean: `.claude/agents/pm.md`);
+  2. nearly finished: work that a second "no" stopped and that goes on in a new ticket. `replace` gives it the label `begun`, once: stopped again, it waits its turn;
+  3. who asked: IU2VTP, then real people (`from people`), then the team and its simulated users;
+  4. a fault before something new, but after two repairs comes something new, unless what is first is a P1, nearly finished or asked for by a person;
+  5. the oldest. A P3 of more than 7 days counts as a P2, so nothing waits for ever.
+
+  Nobody jumps the queue by hand: who disagrees says it on the ticket, and the `pm` changes the P.
 - **`owner`**: at the start of a round look whether IU2VTP has answered (a comment there that begins with no role in bold, or their words in the session), then `move` it on.
 - **Before opening one**, look for its twin with `list`. One fault, one ticket. The title says what the user sees, not the function.
 - **Every change of hands leaves a comment** that a stranger understands: what was done, what was seen, what is missing. Not two comments where one is enough.
