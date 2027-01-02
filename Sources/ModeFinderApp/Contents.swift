@@ -205,7 +205,7 @@ struct SignalPage: View {
         let h = s.hit
         fact(tr(.center), num(h.center) + " Hz")
         if let r = model.tuned?.radio(h.center) { fact(tr(.onAir), num(r, 2) + " kHz") }
-        fact(tr(.width), num(max(1, h.hi - h.lo)) + " Hz")
+        if let w = Contents.width(h) { fact(tr(.width), num(w) + " Hz") }
         if h.snr.isFinite { fact("SNR", String(format: "%+.0f dB", h.snr) + " " + tr(.in25k)) }
         if s.count > 1 { fact(tr(.stationsHeard), "\(s.count)") }
         fact(tr(.lastHeard), model.isActive(s) ? tr(.now) : model.ago(s))

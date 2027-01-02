@@ -8,6 +8,9 @@ package enum Contents {
     package static func asMessages(_ m: String) -> Bool {
         ["FT8", "FT4", "WSPR", "JT65", "JT9", "DSC", "ALE 2G", "SELCAL", "CHU", "Selcall HF", "IBP", "DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "POCSAG", "AIS", "RS41", "M10", "M20", "DFM", "iMet", "VDL2", "LRPT", "FLEX", "dPMR", "TETRA", "EDACS", "MPT1327", "RDS", "UAT", "Inmarsat-C", "ARDOP", "MSK144", "ACARS", "ADS-B", "TPMS", "Sensore", "LoRa", "LoRaWAN", "LoRa APRS", "Meshtastic"].contains(m) || ["JS8", "FST4", "JT4", "Q65", "Packet"].contains { m.hasPrefix($0) }
     }
+    /// The width shown for a signal: what it occupies in the audio, unless that says nothing of the signal.
+    /// DRM is wider than what is heard and its width is written only in its fast access channel, not read yet (#39, #45): none is shown.
+    package static func width(_ h: Hit) -> Double? { h.mode == "DRM" ? nil : max(1, h.hi - h.lo) }
     /// The page where the content of a mode ends up, if it has one.
     package static func home(_ m: String) -> String? {
         if m == "HFDL" { return "air" }; if asMessages(m) { return "messages" }; if m.hasPrefix("FreeDV") || m.hasPrefix("Voce") { return "voice" }
