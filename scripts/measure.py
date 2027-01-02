@@ -15,7 +15,7 @@ import fcntl, hashlib, json, os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CODE = os.path.dirname(subprocess.run(["git", "-C", HERE, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True).stdout.strip())
 STORE, B, LIMIT = os.path.join(CODE, ".build", "measures"), ".build/release/modebench", 30 * 60
-ENGINE = ["Package.swift", "mb.sh", "Sources/CWCore", "Sources/ModeCore", "Sources/Vectors", "Sources/CVectors", "Sources/CSystem", "Sources/modebench", "Libraries"]
+ENGINE = ["Package.swift", "mb.sh", "Sources/CWCore", "Sources/ModeCore", "Sources/Vectors", "Sources/CVectors", "Sources/CSystem", "Sources/modebench", "Libraries", "scripts/line.sh"]      # line.sh makes the lines of --recordings: a result kept with another line.sh is not this one (#34)
 # seen to give the same result twice (01/01/2027), or drawn from a generator with a seed. A new one is added only after having been run twice
 SEEDED = {"--areas", "--only", "--seeds", "--traps"}
 COMMON = [["--seeds", "1", "--base", "900"], ["--traps", "--seeds", "2", "--base", "40"], ["--recordings"], ["--areas", "--only", "FT8"], ["--areas", "--steady"], ["--areas", "--between"]] + [["--areas", "--alone", "--db", "15", "--part", f"{k}/3"] for k in (1, 2, 3)]
@@ -69,7 +69,7 @@ def make(top, a):
     """One trial, one at a time on this Mac. Gives exit code and words."""
     env = {**{k: v for k, v in os.environ.items() if k != "LC_CTYPE"}, "B": B}      # Python sets it by itself, and then `cut` in line.sh counts letters and not bytes: false differences (seen with 4.2)
     if a == ["--recordings"]:
-        cmd = f"ls '{CODE}'/recordings/*.wav | tr '\\n' '\\0' | xargs -0 -P 6 -n 1 sh scripts/line.sh | sort > .build/recordings.now; diff '{CODE}'/recordings/expected.txt .build/recordings.now && echo 'recordings: as expected'"
+        cmd = f"ls '{CODE}'/recordings/*.wav | tr '\\n' '\\0' | xargs -0 -P 6 -n 1 sh scripts/line.sh | LC_ALL=C sort > .build/recordings.now; diff '{CODE}'/recordings/expected.txt .build/recordings.now && echo 'recordings: as expected'"
         p = subprocess.run(["/bin/bash", "-c", cmd], cwd=top, env=env, capture_output=True, text=True)
     else: p = subprocess.run([B, *a], cwd=top, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     return p.returncode, clean(p.stdout + p.stderr)
