@@ -79,36 +79,45 @@ enum Photos {
         }
         // `--tour --when SECONDS [--file F] [--signal MODE] [--width N]`: every page, the hand-picked band, the settings one tab at a time, the panels. For looking the interface over.
         if a.contains("--tour") {
+            var planned: [String] = []
             func save(_ v: NSView?, _ n: String) {
-                guard let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+                guard let v, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { print("no photo", n); fflush(stdout); return }
                 v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + n + ".png")); print("photo", n); fflush(stdout)
             }
-            var t = 1.0; func then(_ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f); t += 1.2 }
+            // each step begins when the one before has finished, then waits: a slow Mac makes the tour longer, never mixes its pictures (#13)
+            var steps: [(wait: Double, run: () -> Void)] = []
+            func then(_ wait: Double = 1.2, _ f: @escaping () -> Void) { steps.append((wait, f)) }
+            func go(_ i: Int) { guard i < steps.count else { return }; steps[i].run(); DispatchQueue.main.asyncAfter(deadline: .now() + steps[i].wait) { go(i + 1) } }
+            func whole(_ n: String) { planned.append(n); then { save(window()?.contentView?.superview, n) } }
             func input() { model.devices = [.init(id: "sample", name: "USB Audio CODEC")]; model.deviceID = "sample" }
-            func aside<V: View>(_ n: String, _ size: NSSize, _ v: V) {
-                let h = NSHostingView(rootView: v.background(Color(nsColor: .windowBackgroundColor))), w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-                w.isReleasedWhenClosed = false; w.contentView = h; w.orderBack(nil)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { save(h, n); w.orderOut(nil) }
+            func aside<V: View>(_ n: String, _ size: NSSize, _ wait: Double = 0.7, _ v: @escaping () -> V) {
+                var w: NSWindow?; planned.append(n)
+                then(wait) {
+                    let h = NSHostingView(rootView: v().background(Color(nsColor: .windowBackgroundColor))), o = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+                    o.isReleasedWhenClosed = false; o.contentView = h; o.orderBack(nil); w = o
+                }
+                then { save(w?.contentView, n); w?.orderOut(nil); w = nil }
             }
             input(); if let k = arg("--fake-radio") { model.dial.text = k; model.dial.commit() }
             if let w = arg("--width").flatMap(Double.init) { window()?.setContentSize(NSSize(width: w, height: 640)) }
             if arg("--file") != nil { for (i, m) in HfdlSample.traffic(now: Date().timeIntervalSinceReferenceDate).enumerated() { model.air.add(m.0, stamp: String(format: "1201%02dZ", i * 9), kHz: 8942, fleet: m.1, ground: m.2) } }
-            t = Double(arg("--when") ?? "") ?? 3
-            for p in Page.allCases { then { input(); desk.sel = .page(p) }; then { save(window()?.contentView?.superview, "page-" + p.rawValue) } }
-            then { let l = model.visible; if let s = l.first(where: { $0.hit.mode.hasPrefix(arg("--signal") ?? "") }) ?? l.first { desk.sel = .signal(s.id) } }; then { save(window()?.contentView?.superview, "signal") }
+            for p in Page.allCases { then { input(); desk.sel = .page(p) }; whole("page-" + p.rawValue) }
+            then { let l = model.visible; if let s = l.first(where: { $0.hit.mode.hasPrefix(arg("--signal") ?? "") }) ?? l.first { desk.sel = .signal(s.id) } }; whole("signal")
             then {      // several modes together, and the pointer on the waterfall
                 for (i, r) in [("WSPR", "DL0DEMO JO62 23"), ("AIS", "MMSI 247000001 · SAMPLE VESSEL · 12.4 kn · 44.4000, 8.9000"), ("DMR", "CC 1 · TS 1 · 2220001 → TG 222"), ("LoRa APRS", "IK0TEST>APLRT1:!4126.00N/01212.00E> TEST")].enumerated() {
                     model.ft.add([FtRow(when: String(format: "21:58:%02d", i * 9), at: Date(), mode: r.0, snr: -12 + i, freq: 1500, text: r.1)])
                 }
                 BandLayer.sample = 610; desk.sel = .page(.messages)
-            }; then { save(window()?.contentView?.superview, "mixed"); BandLayer.sample = nil }
-            then { desk.sel = .page(.texts); model.band.pick(.init(lo: 1300, hi: 1500), mode: nil); if model.active { model.band.go() } }; then {}; then { save(window()?.contentView?.superview, "band"); model.band.close() }
+            }; whole("mixed"); then { BandLayer.sample = nil }
+            then(2.4) { desk.sel = .page(.texts); model.band.pick(.init(lo: 1300, hi: 1500), mode: nil); if model.active { model.band.go() } }; whole("band"); then { model.band.close() }
             for (n, k) in [("general", Desk.Tab.general), ("station", .station), ("rig", .rig), ("listen", .listen), ("clips", .clips), ("spots", .spots)] {
-                then { desk.tab = k }; t += 1.5; then { aside("set-" + n, NSSize(width: 540, height: 560), SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi)) }
+                then(2.7) { desk.tab = k }; aside("set-" + n, NSSize(width: 540, height: 560)) { SettingsView(model: model, prefs: Prefs.shared, desk: desk, kiwi: model.kiwi) }
             }
-            for k in KiwiTune.Kind.allCases { then { model.kiwi.kind = k }; t += 2.5; then { aside("panel-" + k.rawValue, NSSize(width: 580, height: 560), KiwiPanel(kiwi: model.kiwi, model: model)) }; t += 1 }
-            then { let k = KnownModel(); aside("known", NSSize(width: 620, height: 640), KnownWindow(known: k, model: model, kiwi: model.kiwi)) }
-            then {}; then { NSApp.terminate(nil) }
+            for k in KiwiTune.Kind.allCases { then(3.7) { model.kiwi.kind = k }; aside("panel-" + k.rawValue, NSSize(width: 580, height: 560)) { KiwiPanel(kiwi: model.kiwi, model: model) } }
+            aside("known", NSSize(width: 620, height: 640)) { KnownWindow(known: KnownModel(), model: model, kiwi: model.kiwi) }
+            then { NSApp.terminate(nil) }
+            print("tour: \(planned.count) photos"); fflush(stdout)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--when") ?? "") ?? 3)) { go(0) }
             return
         }
         // `--showcase PAGE,PAGE… --when SECONDS`: README pictures, with invented data and the whole window at double resolution
