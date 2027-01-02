@@ -13,6 +13,7 @@ func areasBench() {
     }
     if args.contains("--twins") { twinsBench(); return }
     if args.contains("--between") { betweenBench(); return }
+    if args.contains("--edge") { if edgeBench() > 0 { exit(1) }; return }
     if args.contains("--steady") { if steadyBench() > 0 { exit(1) }; return }
     let all = scenes(), l = NSLock(); var by: [String: Sum] = [:]
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
@@ -60,6 +61,38 @@ private func betweenBench() {
     for (k, v) in by.sorted(by: { $0.key < $1.key }) { print("\(k): of \(v.0) looks the unknown one shown in \(v.1), something else in \(v.2), over a known one \(v.3)") }
     let t = by.values.reduce((0, 0, 0, 0)) { ($0.0 + $1.0, $0.1 + $1.1, $0.2 + $1.2, $0.3 + $1.3) }; print("between two known: of \(t.0) looks shown in \(t.1), something else in \(t.2), over a known one \(t.3)")
     if Double(t.1) < 0.7 * Double(t.0) || Double(t.2) > 0.05 * Double(t.0) || t.3 > 0 { exit(1) }      // the first 10 seconds cannot show anything
+}
+/// `--edge [--fade] [--seeds N]`: a known PSK31, RTTY or CW at 25 dB, its outer edge 20 Hz inside the radio's filter (300-2700 Hz or 1000-1600 Hz, lower and upper edge), where the filter hides its other side; an unknown one 12 dB weaker on the inner side, 35, 60 or 120 Hz wide, 30, 60, 100 or 150 Hz away, must be shown. The same known signals alone must get no area beside them.
+/// Exit code 1 if at 60 Hz or more the unknown one is shown in less than 60% of the looks from the fourth on (the first ones cannot show it), for any mode, or if an area appears where nothing unknown is.
+private func edgeBench() -> Int {
+    let kinds: [(String, Double, (Double, inout RNG) -> [Float])] = [("PSK31", 16, { f, r in psk(f, 31.25, 34, mode: 0, &r) }), ("RTTY", 92, { f, r in rtty(f, 45.45, 170, 34, inv: false, &r) }), ("CW", 15, { f, r in cw(f, 22, 34, &r) })]
+    let filters: [(Double, Double)] = [(300, 2700), (1000, 1600)], gaps: [Double?] = [nil, 30, 60, 100, 150], widths = [35.0, 60, 120], n = opt("--seeds").flatMap(Int.init) ?? 1, fade = args.contains("--fade"), base = UInt64(opt("--base").flatMap(Int.init) ?? 0)
+    var jobs: [(k: Int, f: Int, up: Bool, gap: Double?, w: Double, seed: Int)] = []
+    for k in kinds.indices { for f in filters.indices { for up in [false, true] { for gap in gaps { for w in (gap == nil ? [0] : widths) { for s in 0..<n { jobs.append((k, f, up, gap, w, s)) } } } } } }
+    struct Tally { var looks = 0, late = 0, shown = 0, stray = 0 }
+    let l = NSLock(); var by: [String: Tally] = [:]
+    DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+        let j = jobs[i], k = kinds[j.k], (lo, hi) = filters[j.f]; var r = RNG(s: 7001 + UInt64(i) + 100_000 * base)
+        let c = j.up ? hi - 20 - k.1 : lo + 20 + k.1, near = j.up ? c - k.1 : c + k.1
+        let truth: (Double, Double)? = j.gap.map { g in j.up ? (near - g - j.w, near - g) : (near + g, near + g + j.w) }
+        func fit(_ y: [Float]) -> [Float] { let z = Array((y + [Float](repeating: 0, count: max(0, 280_000 - y.count))).prefix(280_000)), a = level(z); return z.map { $0 / a } }
+        var y = fit(k.2(c, &r))
+        if let t = truth { let p = patch(t.0, t.1, 35, &r), v = level(p); for q in y.indices { y[q] += 0.25 * p[q] / v } }
+        let g = watch(channel(y, pre: 0, total: 35, Chan(snr: 25, fade: fade, filter: (lo, hi)), &r), fs, truth)
+        let key = j.gap.map { "\(k.0), unknown \(Int($0)) Hz away" } ?? "\(k.0) alone"
+        l.lock(); var t = by[key] ?? Tally(); t.looks += g.looks; t.late += max(0, g.looks - 3); t.shown += g.shown; t.stray += g.stray; by[key] = t; l.unlock()
+        if args.contains("-v") { print("  \(k.0) \(j.up ? "upper" : "lower") edge of \(Int(lo))-\(Int(hi))\(j.gap.map { ", \(Int($0)) Hz away, \(Int(j.w)) Hz wide" } ?? ", alone"): shown \(g.shown), stray \(g.stray) of \(g.looks)") }
+    }
+    var bad = 0, far = Tally()
+    for (key, t) in by.sorted(by: { $0.key < $1.key }) {
+        print("\(key): of \(t.looks) looks the unknown one shown in \(t.shown), something else in \(t.stray)")
+        if key.hasSuffix("alone") { bad += t.stray; continue }
+        if !key.contains(" 30 Hz") { far.looks += t.looks; far.late += t.late; far.shown += t.shown; far.stray += t.stray }
+    }
+    for k in kinds { let s = by.filter { $0.key.hasPrefix(k.0 + ",") && !$0.key.contains(" 30 Hz") }.values; let late = s.reduce(0) { $0 + $1.late }, shown = s.reduce(0) { $0 + $1.shown }
+        if Double(shown) < 0.6 * Double(late) { print("\(k.0): shown in \(shown) of \(late) looks from the fourth on, 60 to 150 Hz away: too few"); bad += 1 } }
+    print("at the edge of the filter\(fade ? ", fading" : ""), 60 to 150 Hz away: of \(far.looks) looks the unknown one shown in \(far.shown), something else in \(far.stray)")
+    return bad + far.stray
 }
 /// `at`: only the signals that take this frequency, not the ghosts beside.
 private func blinks(_ x: [Float], _ rate: Double, at: Double? = nil) -> (back: Int, active: Int, said: [String]) {
