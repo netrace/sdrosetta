@@ -29,3 +29,4 @@ They are public and in English: no callsigns, no folders, no names. A hole in th
 - **004** Every change stated on a ticket is looked up in the final diff and has a check that fails without it; an edit made by a script stops if it does not find the text to replace.
 - **005** A check asks also what depended on the part that was removed, takes every mode the bench can make and not chosen ones, and fails on every figure that can be bad: a printed number stops nobody.
 - **006** A doubt a judge leaves as "not measured" is measured before asking again when the condition covers every cell: the check makes every kind of signal its generator can, not only those of the last "no".
+- **007** "In this case nothing is shown", written on a ticket, is a trial of that case made before writing it: every sideband, offset and detector a receiver can use.
