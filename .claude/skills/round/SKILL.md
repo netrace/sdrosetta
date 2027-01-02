@@ -13,7 +13,8 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 
 ## Always
 - Tickets: `tickets.md` in this folder says how they are opened, moved and closed. Every role reads it before touching one.
-- Begin: `cd` to the main folder of the code (`/Users/netrace/RadioLLM/CWDecoder`), `board.py lock WHAT`. If it is refused, another round is at work: end here. **Whatever happens, end with `board.py unlock`.**
+- Begin: `cd` to the main folder of the code (`/Users/netrace/RadioLLM/CWDecoder`), `board.py lock WHAT` (`build`, `users` or `ideas`, as the first word). If it is refused, another round of that sort is at work: end here. **Whatever happens, end with `board.py unlock WHAT`**, the same word.
+- **Two rounds may be at work together** (IU2VTP, 02/01/2027): one of development, and beside it one of `users` or `ideas`. The second changes no code and builds nothing while `.build/team.lock` is there; it never leaves a changed file in the main folder, because a merge or a version may be under way there. A ticket, a folder or a program that is not of your round is the other's: leave it alone.
 - Nobody is watching: do not ask questions. What only IU2VTP can decide goes to the column `owner`, and the round goes on without it.
 - What a round may do: write on the team's own tickets, work in worktrees, merge into `main` with the verdicts that `board.py` asks for, push `main` with `scripts/publish.sh`, let a version out with `scripts/ship.sh` when the board says so.
 - **IU2VTP can stop everything**: an open issue of theirs whose title begins with STOP. `next` and `ship.sh` obey it by themselves: end there.
@@ -28,7 +29,7 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 
 ## `users`
 1. No name given: the one whose last ticket or comment is oldest (`mine NAME`), otherwise mario, armando, germano in turn. If `new` and `ready` together hold more than 12 tickets, open nothing: only check what is `done`.
-2. If `SDRosetta.app` is older than the last commit touching `Sources`, `ONLY=arm64 ./build.sh`.
+2. If `SDRosetta.app` is older than the last commit touching `Sources`, `ONLY=arm64 ./build.sh`, but only if `.build/team.lock` is not there: with a round of development at work the app is used as it is, and the user's tickets say of which commit it is.
 3. Start the user. Then read the tickets it opened: remove nothing, but if one states something the pictures do not show, say so in a comment signed `team`.
 
 ## `build`
@@ -43,7 +44,7 @@ The board is **public**: the issues of `netrace/sdrosetta` with the label `team`
 1. More than six tickets in the column `idea`: first the `pm` decides on those, and nobody opens others.
 2. `inventor`, then `scout`: each with the last roadmap and what users complained about. Then the user the idea is for (`mario`, `armando` or `germano`) reads it and `say`s in three lines whether they would use it and what would make them stop: not out of politeness.
 3. `pm` judges every idea: useful to whom, fit with "it works it out by itself", cost with the `tpm`. `move N ready` with the conditions of acceptance and **how we shall know that it is used**, `parked` with the reason, or `owner` if it changes direction, adds a service or a dependency, costs money, or needs more than three rounds.
-4. `pm` rewrites `docs/ROADMAP.md`: Now (at most 3), Next (at most 5), Later, Tried and dropped (with why). Each line: what the user gains, ticket number. No dates promised. The `sdm` commits it on `main` and publishes with `scripts/publish.sh`.
+4. `pm` rewrites `docs/ROADMAP.md`: Now (at most 3), Next (at most 5), Later, Tried and dropped (with why). Each line: what the user gains, ticket number. No dates promised. It is written in a worktree of its own (`git worktree add -b roadmap .claude/worktrees/roadmap main`), never in the main folder. The `sdm` commits it there, then in the main folder `git merge --no-edit roadmap`, `scripts/publish.sh`, and removes worktree and branch. If the merge is refused because something there is not committed, the other round is writing: wait a minute and try again, never `stash`.
 
 ## `report`
 Score of `inventor` and `scout`: ideas brought, built, **still used** (confirmed by a user at least one visit later), stopped by their own trial.
