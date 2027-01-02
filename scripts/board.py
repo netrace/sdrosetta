@@ -265,16 +265,19 @@ def unreleased():
     r = json.loads(gh("api", f"repos/{R}/releases/latest")); v = r["tag_name"][1:]
     days = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))).total_seconds() / 86400
     return sorted(merged(v)), days, v
+def urgent(l): return any("P1" in tags(ticket(str(n))) for n in l)
+def early(days, p1):
+    """At most one version a day, so that people are not called to update all the time; one with a P1 in it does not wait (IU2VTP, 02/01/2027). Every other check stays."""
+    return days < 20 / 24 and not p1
+def time_for(n, days, p1): return n > 0 and not early(days, p1) and (n >= 3 or days >= 7 or p1)
 def due():
     l, days, v = unreleased()
-    if not l or days < 20 / 24 or coes(True): return None
-    if len(l) >= 3 or days >= 7 or any("P1" in tags(ticket(str(n))) for n in l): return f"RELEASE: {', '.join(f'#{n}' for n in l)} merged since {v}\nnow: as in .claude/skills/round/release.md"
-SOON = {"4.1"}      # the version after these need not wait 20 hours: said each time by IU2VTP, for that one only. 4.2 after 4.1: "urgent", 01/01/2027
+    if l and time_for(len(l), days, urgent(l)) and not coes(True): return f"RELEASE: {', '.join(f'#{n}' for n in l)} merged since {v}\nnow: as in .claude/skills/round/release.md"
 def may_release(f):
     s = clean(open(f, encoding="utf-8").read()); l, days, v = unreleased(); no = []
     if x := stopped(): no.append(f"stopped by IU2VTP: {x}")
     if not l: no.append(f"nothing merged since {v}")
-    if days < 20 / 24 and v not in SOON: no.append(f"{v} is only {days * 24:.0f} hours old")
+    if early(days, urgent(l)): no.append(f"{v} is only {days * 24:.0f} hours old, and no P1 is in the new one")
     no += coes(True)
     if miss := [n for n in l if not re.search(rf"#{n}\b", s)]: no.append("not in the notes: " + ", ".join(f"#{n}" for n in miss))
     for h in "## What is new", "## Not tried", "## Installing", ".dmg`", "-Windows.exe`", "/compare/v":
@@ -402,6 +405,7 @@ def test():
     assert put(l, [bug, bug]) == [3, 1, 2] and put(l, [bug, new]) == put(l, [bug]) == [1, 2, 3], "after two repairs, something new"
     for first in t(1, "P1", "bug"), t(1, "P2", "bug", "begun"), t(1, "P2", "bug", "from people"), t(1, "P2", "bug", "from IU2VTP"): assert put([first] + l[1:], [bug, bug])[0] == 1, "but not before these"
     assert put([]) == [] and passes(t(1, "P2")) and not passes(t(1, "P2", "begun")), "a second stop does not go ahead again"
+    assert [time_for(*x) for x in ((3, .5, False), (1, .1, True), (3, .9, False), (2, .9, False), (1, 7, False), (0, 9, False), (0, 9, True))] == [False, True, True, False, True, False, False], "one version a day, but a P1 does not wait"
     print("ok")
 
 def main(a):
