@@ -53,8 +53,9 @@ enum Nomi {
         func line(_ f: Double) -> (ratio: Float, at: Double)? {
             let k = p.bin(f); guard f > lo, f < hi, k > 2, k + 2 < p.p.count, p.pass[k] else { return nil }
             var m = k; for j in k - 1...k + 1 where p.p[j] > p.p[m] { m = j }
-            let a = p.p[m - 1], b = p.p[m], c = p.p[m + 1], d = a - 2 * b + c
-            return (b / max(p.floor[m], 1e-20), (Double(m) + (d < 0 ? Double(0.5 * (a - c) / d) : 0)) * p.hz)
+            // a line is a peak: at the edge of the three bins the spectrum may still be rising, and the parabola would then throw the peak far away
+            let a = p.p[m - 1], b = p.p[m], c = p.p[m + 1], d = a - 2 * b + c; guard b >= a, b >= c else { return nil }
+            return (b / max(p.floor[m], 1e-20), (Double(m) + (d < 0 ? Double(max(-0.5, min(0.5, 0.5 * (a - c) / d))) : 0)) * p.hz)
         }
         func strong(_ at: Double, _ pattern: [Double]) -> [(ratio: Float, at: Double)]? {
             let l = pattern.compactMap { line(at + $0) }; return l.count == pattern.count && l.allSatisfy({ $0.ratio > 6 }) ? l : nil
@@ -62,8 +63,9 @@ enum Nomi {
         var best: (score: Float, dc: Double)?
         for dc in stride(from: lo - 750, through: hi - 3000, by: p.hz) {
             guard let l = strong(dc, pilots) else { continue }
-            let s = l.map(\.ratio).reduce(0, +)
-            if s > best?.score ?? 0 { best = (s, zip(pilots, l).map { $1.at - $0 }.reduce(0, +) / 3) }
+            // the three pilots must say the same centre
+            let each = zip(pilots, l).map { $1.at - $0 }, s = l.map(\.ratio).reduce(0, +); guard each.max()! - each.min()! < 2 * p.hz else { continue }
+            if s > best?.score ?? 0 { best = (s, each.reduce(0, +) / 3) }
         }
         guard let found = best else { return nil }
         for x in stride(from: lo, through: hi - 2250, by: p.hz) where strong(x, mirrored) != nil { return nil }
