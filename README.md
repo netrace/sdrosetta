@@ -144,11 +144,11 @@ Leave **Power the interface from DTR and RTS** off unless the cable needs it: on
 ### Mac
 You need macOS 12 or later, on a Mac with Apple silicon or Intel: the same app runs on both.
 
-1. Download [SDRosetta.dmg](https://github.com/netrace/sdrosetta/releases/latest/download/SDRosetta.dmg), always the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
+1. Download [SDRosetta for the Mac](https://sdrosetta.org/download/mac/), always the [latest release](https://github.com/netrace/sdrosetta/releases/latest), open it and drag SDRosetta to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open it once, then go to System Settings → Privacy & Security and click "Open Anyway".
 
 ### Windows
-You need Windows 10 (1809 or later) or Windows 11, 64 bit, Intel or AMD. Download [SDRosetta-Windows.exe](https://github.com/netrace/sdrosetta/releases/latest/download/SDRosetta-Windows.exe), from the same [latest release](https://github.com/netrace/sdrosetta/releases/latest), and open it. Same engine and same version as on the Mac, in a native window laid out in the same way. What has been tried on real equipment, and the differences, are in [docs/WINDOWS.md](docs/WINDOWS.md).
+You need Windows 10 (1809 or later) or Windows 11, 64 bit, Intel or AMD. Download [SDRosetta for Windows](https://sdrosetta.org/download/windows/), from the same [latest release](https://github.com/netrace/sdrosetta/releases/latest), and open it. Same engine and same version as on the Mac, in a native window laid out in the same way. What has been tried on real equipment, and the differences, are in [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ## Reports and who works on it
 Found a bug, or missing something? [Open an issue](https://github.com/netrace/sdrosetta/issues). Those marked `team` come from a team of AI agents that tries and improves the app: simulated users who really use it, developers, a reviewer and a tester. The project is an experiment: since the end of 2026 the team also publishes the versions by itself, when every check has passed, and no person looks at each one first. IU2VTP sets the direction and can stop everything.
