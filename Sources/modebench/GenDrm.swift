@@ -8,22 +8,24 @@ import Foundation
 let drmModes: [String: (tu: Double, tg: Double, k: ClosedRange<Int>)] = [
     "A": (24, 32 / 12.0, -114...114), "B": (256 / 12.0, 64 / 12.0, -103...103), "C": (176 / 12.0, 64 / 12.0, -69...69), "D": (112 / 12.0, 88 / 12.0, -44...44)]
 /// `dc` is where the centre of the channel falls in the audio (0 with the dial on it); carriers below 30 Hz and above 3900 Hz are outside what the receiver gives.
-func drmWave(_ mode: String, dc: Double, _ sec: Double, _ r: inout RNG) -> [Float] {
+/// `am`: received in AM, as the list of known frequencies tunes it: the envelope of the whole 10 kHz channel.
+func drmWave(_ mode: String, dc: Double, _ sec: Double, am: Bool = false, _ r: inout RNG) -> [Float] {
     let m = drmModes[mode]!, df = 1000 / m.tu, ts = (m.tu + m.tg) / 1000, n = Int(sec / ts)
     let pilots = [750.0, 2250, 3000]
-    let ks = m.k.filter { k in k != 0 && !(mode == "A" && abs(k) == 1) && !pilots.contains { abs($0 - Double(k) * df) < 1 } && dc + Double(k) * df > 30 && dc + Double(k) * df < 3900 }
+    let ks = m.k.filter { k in k != 0 && !(mode == "A" && abs(k) == 1) && !pilots.contains { abs($0 - Double(k) * df) < 1 } && (am || dc + Double(k) * df > 30 && dc + Double(k) * df < 3900) }
     var x = [Float](repeating: 0, count: Int(sec * fs))
     let pp = pilots.map { _ in 2 * Double.pi * r.u() }, g = 0.2 / Double(ks.count + 6).squareRoot()
     for s in 0..<n {
         let ph = ks.map { _ in Double(r.i(4)) * .pi / 2 + .pi / 4 }, t0 = Double(s) * ts
         for i in Int((t0 * fs).rounded(.up))..<min(x.count, Int(((t0 + ts) * fs).rounded(.up))) {
-            let t = Double(i) / fs - t0 - m.tg / 1000; var v = 0.0
-            for (j, k) in ks.enumerated() { v += cos(2 * .pi * (dc + Double(k) * df) * t + ph[j]) }
+            let t = Double(i) / fs - t0 - m.tg / 1000; var v = 0.0, w = 0.0
+            for (j, k) in ks.enumerated() { let a = 2 * .pi * (dc + Double(k) * df) * t + ph[j]; v += cos(a); if am { w += sin(a) } }
             // the pilots are continuous tones: their phase follows the whole transmission
-            for (j, p) in pilots.enumerated() where dc + p < 3900 { v += 2.0.squareRoot() * cos(2 * .pi * (dc + p) * Double(i) / fs + pp[j]) }
-            x[i] = Float(v * g)
+            for (j, p) in pilots.enumerated() where am || dc + p < 3900 { let a = 2 * .pi * (dc + p) * Double(i) / fs + pp[j]; v += 2.0.squareRoot() * cos(a); if am { w += 2.0.squareRoot() * sin(a) } }
+            x[i] = Float((am ? (v * v + w * w).squareRoot() : v) * g)
         }
     }
+    if am { let mean = x.reduce(0, +) / Float(max(1, x.count)); for i in x.indices { x[i] -= mean } }
     return x
 }
 func drmCases() -> [Case] {
@@ -31,6 +33,7 @@ func drmCases() -> [Case] {
     for m in ["A", "B", "C", "D"] { o.append(Case(name: "DRM \(m)", want: ["DRM"], len: 20) { r in drmWave(m, dc: 60 * (r.u() - 0.5), 19, &r) }) }
     // dial 400 Hz above the centre: part of the lower half comes in, the 750 Hz pilot falls at 350
     o.append(Case(name: "DRM B fuori centro", want: ["DRM"], len: 20) { r in drmWave("B", dc: -400 + 40 * (r.u() - 0.5), 19, &r) })
+    o.append(Case(name: "DRM B in AM", want: ["DRM"], len: 20) { r in drmWave("B", dc: 20 * (r.u() - 0.5), 19, am: true, &r) })
     return o
 }
 
