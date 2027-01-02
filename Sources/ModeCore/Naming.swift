@@ -45,23 +45,29 @@ enum Nomi {
     }
 
     /// The reference frequency of a DRM channel in the audio, from its three frequency pilots at 750, 2250 and 3000 Hz above it (ES 201 980, clause 8.4.2.1),
-    /// searched on the untouched spectrum: at least two of them must stand out as lines, and the others in the passband must not be missing.
+    /// searched on the untouched spectrum. All three must stand out as lines: two alone can be read the other way round, because in LSB the pilots
+    /// arrive mirrored (x, x + 750, x + 2250) and any two of them fit two of the pattern. If the mirrored pattern fits as well, nothing is given:
+    /// a false centre is worse than none.
     static func reference(_ p: Psd) -> Double? {
-        let pilots = [750.0, 2250, 3000], lo = 250.0, hi = 3350.0
+        let pilots = [750.0, 2250, 3000], mirrored = [0.0, 750, 2250], lo = 250.0, hi = 3350.0
         func line(_ f: Double) -> (ratio: Float, at: Double)? {
             let k = p.bin(f); guard f > lo, f < hi, k > 2, k + 2 < p.p.count, p.pass[k] else { return nil }
             var m = k; for j in k - 1...k + 1 where p.p[j] > p.p[m] { m = j }
             let a = p.p[m - 1], b = p.p[m], c = p.p[m + 1], d = a - 2 * b + c
             return (b / max(p.floor[m], 1e-20), (Double(m) + (d < 0 ? Double(0.5 * (a - c) / d) : 0)) * p.hz)
         }
-        var best: (score: Float, dc: Double)?
-        for dc in stride(from: lo - 3000, through: hi - 750, by: p.hz) {
-            let l = pilots.map { line(dc + $0) }, seen = l.compactMap { $0 }, strong = seen.filter { $0.ratio > 6 }
-            guard strong.count >= 2, strong.count == seen.count else { continue }
-            let s = strong.map(\.ratio).reduce(0, +)
-            if s > best?.score ?? 0 { best = (s, zip(pilots, l).compactMap { f, v in v.map { $0.at - f } }.reduce(0, +) / Double(strong.count)) }
+        func strong(_ at: Double, _ pattern: [Double]) -> [(ratio: Float, at: Double)]? {
+            let l = pattern.compactMap { line(at + $0) }; return l.count == pattern.count && l.allSatisfy({ $0.ratio > 6 }) ? l : nil
         }
-        return best?.dc
+        var best: (score: Float, dc: Double)?
+        for dc in stride(from: lo - 750, through: hi - 3000, by: p.hz) {
+            guard let l = strong(dc, pilots) else { continue }
+            let s = l.map(\.ratio).reduce(0, +)
+            if s > best?.score ?? 0 { best = (s, zip(pilots, l).map { $1.at - $0 }.reduce(0, +) / 3) }
+        }
+        guard let found = best else { return nil }
+        for x in stride(from: lo, through: hi - 2250, by: p.hz) where strong(x, mirrored) != nil { return nil }
+        return found.dc
     }
 
     // MARK: DPSK carriers at fixed spacing
