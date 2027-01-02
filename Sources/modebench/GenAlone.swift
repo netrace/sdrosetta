@@ -1,19 +1,19 @@
 import Foundation
 @testable import ModeCore
 
-/// `--areas --alone [--part K/N] [--only MODE] [--db 25,15,8] [--seeds N] [--base N] [-v]`: every mode that the bench can generate for an audio receiver, one at a time and with nothing else on the air, steady and fading.
+/// `--areas --alone [--edge] [--part K/N] [--only MODE] [--db 25,15,8] [--seeds N] [--base N] [-v]`: every mode that the bench can generate for an audio receiver, one at a time and with nothing else on the air, steady and fading.
 /// An area without a name while the signal has one is an edge, or a piece, of that signal: a fault. Exit code 1 if they are more than 1.5% of the looks, or more than a third of those of one mode.
 /// Counted apart are four time stations that really send other tones far from the one that names them (`apart`).
 private let apart = ["CHU", "WWV", "RBU", "BPC"]
-func aloneBench(_ table: [Case]) {
-    let only = opt("--only"), dbs = (opt("--db") ?? "25,15,8").split(separator: ",").compactMap { Double($0) }, n = opt("--seeds").flatMap(Int.init) ?? 1, base = opt("--base").flatMap(Int.init) ?? 0, talk = args.contains("-v")
+func aloneBench(_ table: [Case]) {      // `--edge`: the radio's filter ends just beyond the signal, on one side (see `hem`)
+    let edge = args.contains("--edge"), only = opt("--only"), dbs = (opt("--db") ?? "25,15,8").split(separator: ",").compactMap { Double($0) }, n = opt("--seeds").flatMap(Int.init) ?? 1, base = opt("--base").flatMap(Int.init) ?? 0, talk = args.contains("-v")
     var all = table + otherCases(); if let o = only { all = all.filter { $0.name.contains(o) } }
     if let p = opt("--part")?.split(separator: "/").compactMap({ Int($0) }), p.count == 2, p[1] > 0 { all = all.enumerated().filter { $0.offset % p[1] == p[0] - 1 }.map(\.element) }
     guard !all.isEmpty else { print("no such mode"); exit(2) }
     let l = NSLock(), per = dbs.count * 2 * n; var by = [Alone](repeating: Alone(), count: all.count), said: [String] = []
     DispatchQueue.concurrentPerform(iterations: all.count * per) { i in
         let c = all[i / per], k = i % per, db = dbs[k / (2 * n)], fade = k / n % 2 == 1; var r = RNG(s: hash(c.name) &+ UInt64(k * 1000 + 17 * base))
-        let low = c.len < 0, x = channel(c.make(&r), pre: 0.3 + 2 * r.u(), total: abs(c.len) + 2.5, Chan(snr: db, fade: fade, filter: low ? nil : (300, 2700)), &r), g = alone(x)
+        let low = c.len < 0, y = c.make(&r), x = channel(y, pre: 0.3 + 2 * r.u(), total: abs(c.len) + 2.5, Chan(snr: db, fade: fade, filter: low ? nil : edge ? hem(y, upper: (k + k / (2 * n)) % 2 == 1) : (300, 2700)), &r), g = alone(x)
         l.lock(); by[i / per].join(g); if g.bad > 0 { said.append("  \(c.name), \(Int(db)) dB\(fade ? ", fading" : ""): \(g.bad) of \(g.named) looks; \(g.said.prefix(talk ? 50 : 2).joined(separator: "; "))") }; l.unlock()
     }
     said.sorted().forEach { print($0) }; var t = Alone(), tones = Alone(); for i in all.indices { if apart.contains(all[i].name) { tones.join(by[i]) } else { t.join(by[i]) } }
@@ -22,6 +22,13 @@ func aloneBench(_ table: [Case]) {
     let heavy = all.indices.filter { !apart.contains(all[$0].name) && by[$0].bad * 3 > by[$0].named }.map { all[$0].name }
     print("alone: \(all.count) modes, \(all.count * per) scenes, \(t.named) looks with a name: \(t.bad) with an unknown area beside it" + (heavy.isEmpty ? "" : ", too often in \(heavy.joined(separator: ", "))") + "; stations with more tones: \(tones.bad) of \(tones.named)")
     if Double(t.bad) > 0.015 * Double(t.named) || !heavy.isEmpty { exit(1) }
+}
+/// `--edge`: a filter 2400 Hz wide whose lower or upper edge is 20 Hz beyond the signal (where it is 20 dB below its strongest part), so that the filter hides what lies beyond it, as when a signal is tuned near the edge of the radio's passband.
+private func hem(_ y: [Float], upper: Bool) -> (Double, Double) {
+    let p = Psd(y, Spec(Psd.n)), k0 = p.bin(150), k1 = p.bin(3400), s = (k0..<k1).map { (p.p[$0 - 1] + p.p[$0] + p.p[$0 + 1]) / 3 }, top = s.max() ?? 0
+    guard top > 0, let a = s.firstIndex(where: { $0 > top / 100 }), let b = s.lastIndex(where: { $0 > top / 100 }) else { return (300, 2700) }
+    let lo = Double(k0 + a) * p.hz, hi = Double(k0 + b) * p.hz
+    return upper ? (hi + 20 - 2400, hi + 20) : (lo - 20, lo - 20 + 2400)
 }
 private struct Alone { var looks = 0, named = 0, bad = 0, said: [String] = []; mutating func join(_ g: Alone) { looks += g.looks; named += g.named; bad += g.bad } }
 private func alone(_ x: [Float]) -> Alone {
