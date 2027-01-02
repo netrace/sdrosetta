@@ -306,6 +306,7 @@ cases.append(Case(name: "RSID+Olivia 8/500", want: ["Olivia 8/500"], len: 8) { r
 cases.append(Case(name: "RSID (MT63-1000L)", want: ["MT63-1000L"], len: 8) { r in tones(Rsid.encode(12), Rsid.sym, Rsid.spacing, F(&r, 300) - 7 * Rsid.spacing) })
 
 cases += utilityCases()
+cases += drmCases()
 if args.contains("--areas") { aloneBench(cases); exit(0) }      // each mode alone: no unknown area beside it
 
 // traps: no mode name must appear

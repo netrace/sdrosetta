@@ -20,6 +20,11 @@ enum Nomi {
         Echo(mode: "CIS-45", after: 16, guardMs: 14, turn: 30, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 33,3 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-60", after: 22.5, guardMs: 5.625, turn: 28.125, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 60 portanti, 35,6 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-93", after: 32, guardMs: 13, turn: 45, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 93 portanti, 22,2 baud, di solito cifrato: contenuto non leggibile"),
+        // ETSI ES 201 980, OFDM parameters: useful part Tu and guard interval Tg of the four robustness modes of DRM (elementary period 1/12000 s)
+        Echo(mode: "DRM", after: 24, guardMs: 32 / 12, turn: 320 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo A: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 256 / 12, guardMs: 64 / 12, turn: 320 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo B: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 176 / 12, guardMs: 64 / 12, turn: 240 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo C: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 112 / 12, guardMs: 88 / 12, turn: 200 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo D: nome della stazione non ancora letto, audio non decodificato"),
     ]
     /// Inside = coherence of the repeated stretch; outside = that of the rest of the round. Samples at 4000 per second.
     static func echo(_ u: [C], after: Double, guardMs: Double, turn: Double) -> (inside: Float, outside: Float, sigma: Float) {
