@@ -500,6 +500,8 @@ public final class ModeDetector {
             let mid = Double(a + b) / 2 * p.hz
             guard let near = bands.min(by: { abs(($0.lo + $0.hi) / 2 - mid) < abs(($1.lo + $1.hi) / 2 - mid) }) else { return nil }
             let right = mid > (near.lo + near.hi) / 2, k = right ? Array(a..<b) : Array((a..<b).reversed())
+            // a piece that ends against another signal with a name holds its edges: what rises there is that signal, not an unknown one
+            guard !(right ? (b..<min(taken.count, b + 12)) : (max(0, a - 12)..<a)).contains(where: { taken[$0] }) else { return nil }
             guard let top = k.indices.max(by: { s(k[$0]) < s(k[$1]) }), top > 1, let low = (1..<top).min(by: { s(k[$0]) < s(k[$1]) }) else { return nil }
             // only where the radio's filter hides the other side of the strongest part: elsewhere `mirrored` has something to compare with
             let m = p.bin(near.lo) + p.bin(near.hi) - k[top]; guard m <= 0 || m >= p.p.count || !p.pass[m] || Double(m) * p.hz < 300 else { return nil }
