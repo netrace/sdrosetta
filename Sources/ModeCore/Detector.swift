@@ -494,7 +494,7 @@ public final class ModeDetector {
                 return best(lo, hi) > 0.15 * own && best(a + b - far.1, a + b - far.0) > 0.15 * mean(far.0, far.1)
             }
         }
-        /// Where the radio's filter hides the other side of a named signal, its edges may reach an unknown one without a gap: they fall going away from it, while the other signal rises 6 dB over all of them. The piece is then cut where, beyond the lowest point between the two, it rises over the edges, and the far part is looked at again.
+        /// Where the radio's filter hides the other side of a named signal, its edges may reach an unknown one without a gap: they fall going away from it, by 3 dB at least, while the other signal rises 6 dB over all of them. The piece is then cut where, beyond the lowest point between the two, it rises over the edges, and the far part is looked at again.
         func peel(_ a: Int, _ b: Int) -> (Int, Int)? {
             func s(_ k: Int) -> Float { (p.p[k - 1] + p.p[k] + p.p[k + 1]) / 3 }
             let mid = Double(a + b) / 2 * p.hz
@@ -503,7 +503,7 @@ public final class ModeDetector {
             guard let top = k.indices.max(by: { s(k[$0]) < s(k[$1]) }), top > 1, let low = (1..<top).min(by: { s(k[$0]) < s(k[$1]) }) else { return nil }
             // only where the radio's filter hides the other side of the strongest part: elsewhere `mirrored` has something to compare with
             let m = p.bin(near.lo) + p.bin(near.hi) - k[top]; guard m <= 0 || m >= p.p.count || !p.pass[m] || Double(m) * p.hz < 300 else { return nil }
-            let edge = k[0..<low].map(s).max()!; guard edge * 4 < s(k[top]), let from = (low..<top).first(where: { s(k[$0]) > edge }) else { return nil }
+            let edge = k[0..<low].map(s).max()!; guard edge * 4 < s(k[top]), s(k[low]) * 2 < edge, let from = (low..<top).first(where: { s(k[$0]) > edge }) else { return nil }
             return right ? (k[from], b) : (a, k[from] + 1)
         }
         func describe(_ a: Int, _ b: Int) {
