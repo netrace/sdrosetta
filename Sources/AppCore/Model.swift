@@ -608,7 +608,7 @@ package final class Model: ObservableObject {
     package func export() {
         guard let u = host.save(.text, name: tr(.signals) + ".txt", note: nil) else { return }
         let t = visible.map { s in
-            String(format: "%@\t%@%.0f Hz\t%@\t%@", core(s.hit.mode), tuned?.radio(s.hit.center).map { String(format: "%.2f kHz\t", $0) } ?? "", s.hit.center, s.hit.certainty.label, (core(s.hit.detail) + " " + s.log).replacingOccurrences(of: "\n", with: " "))
+            String(format: "%@\t%@%.0f Hz\t%@\t%@", core(s.hit.mode), Contents.centre(s.hit).flatMap { tuned?.radio($0) }.map { String(format: "%.2f kHz\t", $0) } ?? "", s.hit.center, s.hit.certainty.label, (core(s.hit.detail) + " " + s.log).replacingOccurrences(of: "\n", with: " "))
         }.joined(separator: "\n") + (spoken.isEmpty ? "" : "\n\n" + tr(.exportVoice) + "\n" + spokenText)
             + (ft.rows.isEmpty ? "" : "\n\n" + tr(.messages) + "\n" + ft.text)
             + (air.log.isEmpty ? "" : "\n\nHFDL LOG\n" + air.log.map(\.text).joined(separator: "\n\n"))

@@ -68,7 +68,7 @@ func serversNow() -> Any {
 func signalNow(_ s: Signal) -> [String: Any] {
     let h = s.hit, on = m.isActive(s)
     var d: [String: Any] = ["id": s.id, "mode": core(h.mode), "name": opt(m.names[s.id]), "center": h.center, "lo": h.lo, "hi": h.hi, "sure": h.certainty.rawValue, "label": h.certainty.label, "detail": core(h.detail)]
-    d["text"] = String(s.log.suffix(4000)); d["snr"] = fine(h.snr.rounded()); d["count"] = s.count; d["others"] = s.others; d["on"] = on; d["ago"] = on ? "" : m.ago(s); d["kHz"] = opt(m.tuned?.radio(h.center))
+    d["text"] = String(s.log.suffix(4000)); d["snr"] = fine(h.snr.rounded()); d["width"] = opt(Contents.width(h)); d["count"] = s.count; d["others"] = s.others; d["on"] = on; d["ago"] = on ? "" : m.ago(s); d["kHz"] = opt(Contents.centre(h).flatMap { m.tuned?.radio($0) }); d["channel"] = opt(Contents.centre(h))
     d["carrier"] = h.mode.hasPrefix("Portante"); d["home"] = opt(Contents.home(h.mode)); d["usually"] = opt(m.usually(h)); d["likely"] = modes(s.likely); d["qso"] = facts(s.qso); d["hell"] = hell(s.hell)
     d["speaks"] = h.mode.hasPrefix("FreeDV") && h.detail == "voce decodificata" || ["DMR", "C4FM", "D-STAR", "NXDN", "P25", "M17", "dPMR"].contains(h.mode)
     // modes followed by a reader of their own keep their text among the texts

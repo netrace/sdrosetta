@@ -501,6 +501,7 @@ package let ingleseMotore = CoreWords([
     ("chiamata telefonica al numero (.+)", "telephone call to number $1"), ("messaggio: (.*)", "message: $1"), ("comando (\\d+) non noto", "unknown command $1"), ("EMERGENZA, (.+)", "EMERGENCY, $1"),
     ("posizione (.+) alle (.+), emisfero non indicato", "position $1 at $2, hemisphere not given"), ("posizione (\\d+)°(\\d+),(\\d+)′(.) (\\d+)°(\\d+),(\\d+)′(.)", "position $1°$2.$3′$4 $5°$6.$7′$8"),
     ("OFDM a (\\d+) portanti, (.+) baud, di solito cifrato: contenuto non leggibile", "$1-carrier OFDM, $2 baud, usually encrypted: content not readable"),
+    ("radio digitale \\(DRM\\), modo ([A-D]): nome della stazione non ancora letto, audio non decodificato", "digital radio (DRM), mode $1: station name not read yet, sound not decoded"),
     ("The Buzzer: ronzio ogni (.+) s, stazione militare russa", "The Buzzer: a buzz every $1 s, Russian military station"),
     ("(\\d+) baud, si sente un solo tono: sposta la sintonia di qualche centinaio di Hz", "$1 baud, only one tone is heard: move the tuning by a few hundred Hz"),
     ("(\\d+) bit corretti", "$1 bits corrected"),

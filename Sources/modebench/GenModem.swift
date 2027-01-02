@@ -106,6 +106,7 @@ func modemSens(_ names: [String], _ dbs: [Double], _ n: Int, _ make: @escaping (
 /// Modem bench: `--mil FILE…` reads 48 kHz WAV or PCM with the MIL-110 reader alone.
 func modemBench() {
     if args.contains("--names") { nomiBench(); exit(0) }
+    if args.contains("--drm") { drmBench(); exit(0) }
     let n = opt("--tries").flatMap(Int.init) ?? 6
     if opt("--sens") == "MIL-188-110A" {
         let ps = Mil110.plans.filter { $0.size > 0 && (opt("--rate") == nil || "\($0.rate)" == opt("--rate")) }

@@ -104,13 +104,14 @@ Other modes are only identified:
 
 - **Usually encrypted**, so unreadable even with a decoder: CIS-12/45/60/93, the Japanese "Slot machine", naval MSK on VLF, synchronous FSK at 75 baud. The program does not try to decrypt anything.
 - **Readable in theory, decoder not written yet**: PACTOR-2, the data of ARDOP, FreeDV 2020.
-- **Closed or out of reach**: VARA (its format is not public), DAB, DRM and Iridium are not recognised at all.
+- **Named only, content not read yet**: DRM digital broadcasting, with its robustness mode (A to D); station name and sound are not decoded.
+- **Closed or out of reach**: VARA (its format is not public), DAB and Iridium are not recognised at all.
 - **Nothing to read**: radars, the UVB-76 buzzer, RWM pulses. AM stations can be listened to.
 
 ### What has met a real signal
 Not every reader has met a real transmission yet: reports and recordings are welcome.
 
-- **Tried on real signals or recordings**: most of the HF modes, RS41, M20, DFM-09/17, VDL2, DSC on channel 70, Meteor-M N2, FLEX, MSK144, PACTOR-3 (levels 1 to 6), STANAG 4539 at 8000 bit/s. UAT was tried on frames really received, put back on a generated signal.
+- **Tried on real signals or recordings**: most of the HF modes, the naming of DRM (China National Radio, in USB and in AM), RS41, M20, DFM-09/17, VDL2, DSC on channel 70, Meteor-M N2, FLEX, MSK144, PACTOR-3 (levels 1 to 6), STANAG 4539 at 8000 bit/s. UAT was tried on frames really received, put back on a generated signal.
 - **Only on generated signals so far**: RDS, dPMR, TETRA, MPT1327, EDACS, Packet 9600, ARDOP, Inmarsat-C, NXDN, P25, M17, Meshtastic, LoRa APRS, M10, iMet (all models), the text of STANAG 4529 (on a real recording only the idle signal was read) and the other speeds of STANAG 4539. RTL-SDR sticks have been tried only with a simulated one.
 
 ## Connect your radio with CAT

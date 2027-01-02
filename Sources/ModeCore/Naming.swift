@@ -20,6 +20,11 @@ enum Nomi {
         Echo(mode: "CIS-45", after: 16, guardMs: 14, turn: 30, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 45 portanti, 33,3 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-60", after: 22.5, guardMs: 5.625, turn: 28.125, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 60 portanti, 35,6 baud, di solito cifrato: contenuto non leggibile"),
         Echo(mode: "CIS-93", after: 32, guardMs: 13, turn: 45, lo: 2000, hi: 3100, pilot: 0, sure: false, detail: "OFDM a 93 portanti, 22,2 baud, di solito cifrato: contenuto non leggibile"),
+        // ETSI ES 201 980, OFDM parameters: useful part Tu and guard interval Tg of the four robustness modes of DRM (elementary period 1/12000 s)
+        Echo(mode: "DRM", after: 24, guardMs: 32 / 12, turn: 320 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo A: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 256 / 12, guardMs: 64 / 12, turn: 320 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo B: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 176 / 12, guardMs: 64 / 12, turn: 240 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo C: nome della stazione non ancora letto, audio non decodificato"),
+        Echo(mode: "DRM", after: 112 / 12, guardMs: 88 / 12, turn: 200 / 12, lo: 1800, hi: 3200, pilot: 0, sure: true, detail: "radio digitale (DRM), modo D: nome della stazione non ancora letto, audio non decodificato"),
     ]
     /// Inside = coherence of the repeated stretch; outside = that of the rest of the round. Samples at 4000 per second.
     static func echo(_ u: [C], after: Double, guardMs: Double, turn: Double) -> (inside: Float, outside: Float, sigma: Float) {
@@ -37,6 +42,34 @@ enum Nomi {
             let v = z.mag / max(m, 1); if v > best.0 { best = (v, y.mag / max(o, 1)) }
         }
         return (best.0, best.1, 1 / (Float(n) * Float(g) / Float(B)).squareRoot())
+    }
+
+    /// The reference frequency of a DRM channel in the audio, from its three frequency pilots at 750, 2250 and 3000 Hz above it (ES 201 980, clause 8.4.2.1),
+    /// searched on the untouched spectrum. All three must stand out as lines: two alone can be read the other way round, because in LSB the pilots
+    /// arrive mirrored (x, x + 750, x + 2250) and any two of them fit two of the pattern. If the mirrored pattern fits as well, nothing is given:
+    /// a false centre is worse than none.
+    static func reference(_ p: Psd) -> Double? {
+        let pilots = [750.0, 2250, 3000], mirrored = [0.0, 750, 2250], lo = 250.0, hi = 3350.0
+        func line(_ f: Double) -> (ratio: Float, at: Double)? {
+            let k = p.bin(f); guard f > lo, f < hi, k > 2, k + 2 < p.p.count, p.pass[k] else { return nil }
+            var m = k; for j in k - 1...k + 1 where p.p[j] > p.p[m] { m = j }
+            // a line is a peak: at the edge of the three bins the spectrum may still be rising, and the parabola would then throw the peak far away
+            let a = p.p[m - 1], b = p.p[m], c = p.p[m + 1], d = a - 2 * b + c; guard b >= a, b >= c else { return nil }
+            return (b / max(p.floor[m], 1e-20), (Double(m) + (d < 0 ? Double(max(-0.5, min(0.5, 0.5 * (a - c) / d))) : 0)) * p.hz)
+        }
+        func strong(_ at: Double, _ pattern: [Double]) -> [(ratio: Float, at: Double)]? {
+            let l = pattern.compactMap { line(at + $0) }; return l.count == pattern.count && l.allSatisfy({ $0.ratio > 6 }) ? l : nil
+        }
+        var best: (score: Float, dc: Double)?
+        for dc in stride(from: lo - 750, through: hi - 3000, by: p.hz) {
+            guard let l = strong(dc, pilots) else { continue }
+            // the three pilots must say the same centre
+            let each = zip(pilots, l).map { $1.at - $0 }, s = l.map(\.ratio).reduce(0, +); guard each.max()! - each.min()! < 2 * p.hz else { continue }
+            if s > best?.score ?? 0 { best = (s, each.reduce(0, +) / 3) }
+        }
+        guard let found = best else { return nil }
+        for x in stride(from: lo, through: hi - 2250, by: p.hz) where strong(x, mirrored) != nil { return nil }
+        return found.dc
     }
 
     // MARK: DPSK carriers at fixed spacing
