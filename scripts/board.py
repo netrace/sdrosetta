@@ -5,6 +5,7 @@
   board.py say N WHO FILE                                     writes a comment, signed by the role
   board.py move N COLUMN | set N AREA P?                      moves or sorts it (done: only if its work is in main)
   board.py replace N M | refuse N WHO FILE                    closes it: M is the same or goes on with it, or it will not be done and FILE says why
+  board.py order                                              the queue of the ready tickets, first to last, and why each is where it is
   board.py next                                               the next piece of work and how to do it: the board gives out the work, nobody else
   board.py ask N review|test                                  checks that the branch is ready and prints the words for the one who judges it
   board.py start N                                            branch ticket/N in its own worktree (at most two at once)
@@ -28,6 +29,7 @@ COLUMNS = ["idea", "new", "ready", "doing", "review", "testing", "done", "parked
 NAMES = {"idea": "Ideas", "new": "New", "ready": "Ready", "doing": "In progress", "review": "Review", "testing": "Testing", "done": "Done", "parked": "Parked", "owner": "Waiting for IU2VTP"}
 AREAS = ["dsp", "vhf", "core", "mac", "windows", "bench", "docs"]
 HELLO = {w: f"Opened by **{w}**, a simulated user: an invented person, played by an AI that really used the app." for w in ("Mario", "Armando", "Germano")}
+HELLO["people"] = "Opened by the AI team that works on SDRosetta, for a report written by a real person (linked below)."
 HELLO["IU2VTP"] = "Asked for by IU2VTP, and written down by the AI that speaks with them."
 LOCK, MEASURE = os.path.join(CODE, ".build", "team.lock"), os.path.join(CODE, "scripts", "measure.py")
 
@@ -39,7 +41,7 @@ gh = lambda *a, **k: run("gh", *a, **k)
 git = lambda *a, **k: run("git", *a, **k)
 def number(s): return str(int(s))
 def pick(x, among, what): return x if x in among else sys.exit(f"{what}: one of {', '.join(among)}")
-def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,stateReason,updatedAt,closedAt,assignees"))
+def tickets(state="open", n=300): return json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "team", "--state", state, "-L", str(n), "--json", "number,title,labels,state,stateReason,createdAt,updatedAt,closedAt,assignees"))
 def tags(t): return [l["name"] for l in t["labels"]]
 def column(t): return "done" if t["state"] == "CLOSED" else next((c for c in COLUMNS if c in tags(t)), "new")
 def ticket(n):
@@ -179,12 +181,15 @@ def move(n, to):
     elif to in ("idea", "parked", "owner") and t["milestone"]: version(n, out=True)
 def replace(n, m):
     """The same as another ticket, or another goes on with it: closed as its duplicate, with the link that GitHub shows."""
-    t = ticket(n); ticket(m)
+    t, to = ticket(n), ticket(m)
     if n == m: sys.exit("a ticket does not replace itself")
     d = graph('query{repository(owner:"%s",name:"%s"){a:issue(number:%s){id} b:issue(number:%s){id}}}' % (*R.split("/"), n, m))["repository"]
     r = graph("mutation($i:ID!,$s:ID!,$d:ID!){setIssueStatus(input:{issueId:$i,statusId:$s,duplicateIssueId:$d}){issue{state}}}", i=d["a"]["id"], s=planning()[0]["Duplicate"], d=d["b"]["id"])
     if not (r and r["setIssueStatus"] and r["setIssueStatus"]["issue"]["state"] == "CLOSED"): sys.exit(f"GitHub did not close #{n} as a duplicate of #{m}: nothing was written")
     say(n, "team", f"Replaced by #{m}."); bare(n, t); t["milestone"] and version(n, out=True)
+    if to["state"] == "OPEN" and git("branch", "--list", branch(n)) and git("log", "--oneline", "main.." + branch(n)):
+        if passes(t): gh("issue", "edit", m, "-R", R, "--add-label", "begun")
+        else: print(f"#{n} went on with another ticket already: #{m} waits its turn like the others, and the `pm` says on it whether it is still worth doing")
 def refuse(n, who, f):
     """It will not be done, and the ticket says why."""
     t = ticket(n); say(n, who, open(f, encoding="utf-8").read()); gh("issue", "close", n, "-R", R, "--reason", "not planned"); bare(n, t); t["milestone"] and version(n, out=True)
@@ -277,17 +282,35 @@ def may_release(f):
     if re.search(r"\{\{|#N\b|What it is\.|What went wrong, as it was seen|In one sentence, what", s): no.append("the notes still hold words of the model (.claude/skills/round/CHANGELOG.md)")
     sys.exit("NOT PUBLISHED: " + "; ".join(no)) if no else print(f"the board agrees: {len(l)} tickets since {v}")
 
+# What is done first (asked for by IU2VTP, 02/01/2027: "a serious logic of priority"). Until then, within one P, the lowest number came first, and work nearly finished went to the end of the queue.
+OLD = 7      # days after which a P3 counts as a P2, so that nothing waits for ever
+def passes(t): return "begun" not in tags(t)      # work that was stopped goes ahead once; if it is stopped again it waits its turn, or it would go round in circles
+def days(t, now): return (now - datetime.datetime.fromisoformat(t["createdAt"].replace("Z", "+00:00"))).total_seconds() / 86400
+def weight(t, now):
+    """The smaller goes first: how serious, nearly finished, who asked, a fault before something new, the oldest."""
+    l = tags(t); p = next((int(x[1]) for x in l if x in ("P1", "P2", "P3")), 3)
+    return (2 if p == 3 and days(t, now) >= OLD else p, "begun" not in l, 0 if "from IU2VTP" in l else 1 if "from people" in l else 2, "enhancement" in l, t["number"])
+def queue(ready, done, now):
+    """The ready tickets, first to last. `done`: the last ones finished. After two repairs comes something new, unless what is first is a P1, nearly finished or asked for by a person."""
+    l = sorted(ready, key=lambda t: weight(t, now))
+    new = next((t for t in l if "enhancement" in tags(t)), None)
+    if new and weight(l[0], now)[:3] in ((2, True, 2), (3, True, 2)) and len(done) >= 2 and all("bug" in tags(x) for x in done[:2]): l.remove(new); l.insert(0, new)
+    return l
+def why(t, now):
+    w, l = weight(t, now), tags(t)
+    return ", ".join(x for x in (next((p for p in ("P1", "P2", "P3") if p in l), "no priority"), f"waiting {days(t, now):.0f} days, so it counts as P2" if "P3" in l and w[0] == 2 else "", "nearly finished" if not w[1] else "", ("asked for by IU2VTP", "reported by a person", "")[w[2]], "something new" if w[3] else "a fault") if x)
+def finished(): return sorted([x for x in tickets("closed", 40) if x["stateReason"] in ("COMPLETED", "", None)], key=lambda x: x["closedAt"], reverse=True)[:2]
+NOW = lambda: datetime.datetime.now(datetime.timezone.utc)
+
 def next_job():
     if x := stopped(): return f"STOPPED by IU2VTP: {x}\nend here"
-    t = tickets(); rank = lambda x: (next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), x["number"])
-    at = lambda *c: sorted([x for x in t if column(x) in c], key=rank)
+    t, now = tickets(), NOW(); at = lambda *c: sorted([x for x in t if column(x) in c], key=lambda x: weight(x, now))
     if l := at("testing", "review", "doing"): return f"GO ON with {line(l[0])}\nnow: {step(str(l[0]['number']))}"
     if x := due(): return x
     if at("new"): return "SORT the new tickets, as in .claude/agents/pm.md:\n" + "\n".join(line(x) for x in at("new"))
     if l := at("ready"):
-        done = sorted(tickets("closed", 20), key=lambda x: x["closedAt"], reverse=True)[:2]; ideas = [x for x in l if "enhancement" in tags(x)]
-        if ideas and "P1" not in tags(l[0]) and len(done) == 2 and all("bug" in tags(x) for x in done): l = ideas      # after two repairs, something new
-        return f"TAKE {line(l[0])}\nnow: `start {l[0]['number']}`, as in .claude/agents/{developer(l[0])}.md"
+        l = queue(l, finished(), now)
+        return f"TAKE {line(l[0])}\nwhy: {why(l[0], now)}\nnow: `start {l[0]['number']}`, as in .claude/agents/{developer(l[0])}.md"
     return "NOTHING to do: end here"
 
 def ask(n, k):
@@ -329,7 +352,7 @@ def drop(n):
 def draw():
     now, old = tickets(), tickets("closed", 40); align(now); assign(now); mirror(now + old); t = now + [x for x in old if x["stateReason"] in ("COMPLETED", "", None)]; out = ["SDRosetta is also tried and improved by a team of AI agents. **Mario, Armando and Germano are simulated users**: invented people, played by an AI that really uses the app. Developers, reviewer and tester are AI agents too; versions are published by the team too, when every check has passed.", "", "Real reports are welcome and come first: open an issue as usual. This page is redrawn by `scripts/board.py`.", ""]
     for c in COLUMNS:
-        l = [x for x in t if column(x) == c]; l.sort(key=lambda x: x["closedAt"] if c == "done" else next((p for p in tags(x) if p in ("P1", "P2", "P3")), "P9"), reverse=c == "done")
+        l = [x for x in t if column(x) == c]; l = sorted(l, key=lambda x: x["closedAt"], reverse=True) if c == "done" else queue(l, [x for x in sorted(t, key=lambda x: x["closedAt"] or "", reverse=True) if column(x) == "done"][:2] if c == "ready" else [], NOW())      # "ready" in the order in which it will be taken
         if not l and c in ("idea", "parked", "owner"): continue
         out += [f"## {NAMES[c]} ({len(l)})", ""] + ([f"- {'**P1** ' if 'P1' in tags(x) else ''}#{x['number']} {x['title']} · {', '.join(y for y in tags(x) if y not in COLUMNS + ["team", "P1"])}" for x in l[:15]] or ["–"]) + [""]
     body = clean("\n".join(out)); there = json.loads(gh("issue", "list", "-R", R, "--author", ME, "--label", "board", "--json", "number,body"))
@@ -366,6 +389,19 @@ def test():
     T = lambda *l: {"labels": [{"name": x} for x in l]}
     assert chosen(None, None, T("dsp")) == "dsp" and chosen(None, None, T("bench")) == "core", "the developer that `next` names"
     assert chosen("mac", None, T("dsp")) is None and chosen("mac", "mac", T("dsp")) is None and chosen("mac", "dsp", T("mac")) == "dsp", "a name already there stays"
+    # what is done first
+    now = datetime.datetime(2027, 1, 10, tzinfo=datetime.timezone.utc)
+    def t(n, *l, old=0): return {"number": n, "labels": [{"name": x} for x in l], "createdAt": (now - datetime.timedelta(days=old)).isoformat()}
+    put = lambda l, done=(): [x["number"] for x in queue(l, list(done), now)]
+    bug, new = t(0, "bug"), t(0, "enhancement")
+    assert put([t(1, "P3", "bug"), t(2, "P2", "bug"), t(3, "P1", "enhancement")]) == [3, 2, 1], "how serious it is comes first"
+    assert put([t(28, "P2", "bug"), t(44, "P2", "bug", "begun"), t(9, "P3", "bug", "begun")]) == [44, 28, 9], "nearly finished goes ahead, but only within its P"
+    assert put([t(1, "P2", "bug"), t(2, "P2", "bug", "from people"), t(3, "P2", "enhancement", "from IU2VTP"), t(4, "P2", "enhancement")]) == [3, 2, 1, 4], "who asked, then a fault before something new"
+    assert put([t(5, "P2", "bug"), t(3, "P3", "bug", old=8), t(4, "P3", "bug", old=6)]) == [3, 5, 4], "nothing waits for ever"
+    l = [t(1, "P2", "bug"), t(2, "P2", "bug"), t(3, "P3", "enhancement")]
+    assert put(l, [bug, bug]) == [3, 1, 2] and put(l, [bug, new]) == put(l, [bug]) == [1, 2, 3], "after two repairs, something new"
+    for first in t(1, "P1", "bug"), t(1, "P2", "bug", "begun"), t(1, "P2", "bug", "from people"), t(1, "P2", "bug", "from IU2VTP"): assert put([first] + l[1:], [bug, bug])[0] == 1, "but not before these"
+    assert put([]) == [] and passes(t(1, "P2")) and not passes(t(1, "P2", "begun")), "a second stop does not go ahead again"
     print("ok")
 
 def main(a):
@@ -397,6 +433,7 @@ def main(a):
         n, k, yes, f = number(a[0]), pick(a[1], ["review", "test"], "verdict"), pick(a[2], ["yes", "no"], "answer"), a[3]
         say(n, f"verdict {k}", f"{yes} {git('rev-parse', branch(n))}\n\n{open(f, encoding='utf-8').read()}"); move(n, "doing" if yes == "no" else "testing")
         if yes == "no" and noes(ticket(n)) >= 2: print("second 'no' on this ticket: a COE is due (.claude/coe/README.md)")
+    elif c == "order": changed = False; now = NOW(); [print(f"{i}. {line(t)}\n   {why(t, now)}") for i, t in enumerate(queue([x for x in tickets() if column(x) == "ready"], finished(), now), 1)]
     elif c == "next": changed = False; print(next_job())
     elif c == "ask": print(ask(number(a[0]), pick(a[1], ["review", "test"], "verdict")))
     elif c == "merge": changed = False; merge(number(a[0]))
