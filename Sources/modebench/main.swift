@@ -45,7 +45,7 @@ func run(_ x: [Float], _ rate: Double, live: Bool = false) -> [Signal] {
 }
 func show(_ s: Signal) -> String {
     let h = s.hit
-    return (args.contains("--plausible") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode) @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
+    return (args.contains("--plausible") ? "{" + s.likely.map { $0.mode + ($0.heard ? "*" : "") }.joined(separator: ", ") + "} " : "") + "[\(["descr", "prob", "CERTO"][h.certainty.rawValue])] \(h.mode)" + (h.reference.map { String(format: " centro %.0f", $0) } ?? "") + " @\(Int(h.center)) Hz " + String(format: "q=%.2f snr=%.0f x%d ", h.score, h.snr, s.count) + h.detail + (h.text.isEmpty ? "" : " «" + h.text.replacingOccurrences(of: "\n", with: "¶").suffix(70) + "»")
 }
 if args.contains("--transcribe") {   // voice → text, as in the app: --transcribe file… [--languages it_IT,en_GB]
     let langs = (opt("--languages") ?? "it_IT,en_GB").split(separator: ",").map(String.init)

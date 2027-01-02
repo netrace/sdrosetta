@@ -131,6 +131,8 @@ public struct Hit: Sendable {
     public var detail = ""
     public var text = ""
     public var snr = Double.nan
+    /// Where the centre of the channel falls in the audio, when the signal says it (the reference frequency of DRM, from its pilots) and it is not the middle of what is heard.
+    public var reference: Double? = nil
     public var center: Double { (lo + hi) / 2 }
     func overlaps(_ o: Hit) -> Bool {
         let w = min(hi, o.hi) - max(lo, o.lo)

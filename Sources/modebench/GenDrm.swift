@@ -44,19 +44,24 @@ func drmBench() {
     let n = opt("--tries").flatMap(Int.init) ?? 10, dbs = (opt("--db") ?? "6,3,0,-3,-6,-9").split(separator: ",").compactMap { Double($0) }
     let modes = ["A", "B", "C", "D"], chans = ["rumore ", "eco    ", "fading ", "filtro "]
     let l = NSLock(); var res: [String: [Int]] = [:]
+    /// The hits, with the reference frequency found as `Detector` does, on the untouched audio.
     func window(_ s: [Float], _ db: Double, _ ch: Int, _ r: inout RNG) -> [Hit] {
         let y = ch == 1 ? s.indices.map { s[$0] + ($0 >= 12 ? 0.5 * s[$0 - 12] : 0) } : s
         let x = channel(y, pre: 0.5 + r.u(), total: Double(s.count) / fs + 8, Chan(snr: db, fade: ch == 2, filter: ch == 3 ? (300, 2700) : nil), &r)
-        let w = Array(x[24000..<104000]); return Nomi.find(w, Psd(w, Spec(Psd.n)))
+        let w = Array(x[24000..<104000]), p = Psd(w, Spec(Psd.n)); return Nomi.find(w, p).map { var h = $0; if h.mode == "DRM" { h.reference = Nomi.reference(p) }; return h }
     }
     DispatchQueue.concurrentPerform(iterations: modes.count * chans.count * dbs.count * n) { q in
         let d = q / n % dbs.count, ch = q / n / dbs.count % chans.count, m = q / n / dbs.count / chans.count; var r = RNG(s: UInt64(q * 37 + 11))
-        let h = window(drmWave(modes[m], dc: 60 * (r.u() - 0.5), 20, &r), dbs[d], ch, &r)
+        // a quarter of the signals 400 Hz off centre: the 750 Hz pilot falls at 350
+        let dc = (q % 4 == 3 ? -400 : 0) + 60 * (r.u() - 0.5), h = window(drmWave(modes[m], dc: dc, 20, &r), dbs[d], ch, &r)
         let right = h.contains { $0.mode == "DRM" && $0.detail.contains("modo \(modes[m])") }, other = h.contains { $0.mode == "DRM" } && !right
-        l.lock(); res["\(m) \(ch) \(d)", default: [0, 0, 0]][0] += right ? 1 : 0; res["\(m) \(ch) \(d)"]![1] += other ? 1 : 0; res["\(m) \(ch) \(d)"]![2] += h.contains { $0.mode != "DRM" } ? 1 : 0; l.unlock()
+        let refs = h.compactMap { $0.mode == "DRM" ? $0.reference : nil }, good = refs.contains { abs($0 - dc) < 5 }, bad = refs.contains { abs($0 - dc) >= 5 }
+        l.lock(); res["\(m) \(ch) \(d)", default: [0, 0, 0, 0, 0]][0] += right ? 1 : 0; res["\(m) \(ch) \(d)"]![1] += other ? 1 : 0; res["\(m) \(ch) \(d)"]![2] += h.contains { $0.mode != "DRM" } ? 1 : 0
+        res["\(m) \(ch) \(d)"]![3] += good ? 1 : 0; res["\(m) \(ch) \(d)"]![4] += bad ? 1 : 0; if bad { print("CENTRO SBAGLIATO DRM", modes[m], chans[ch], dbs[d], "dB: vero", Int(dc), "trovato", refs.map { Int($0) }) }; l.unlock()
     }
-    print("finestre di 10 s chiamate DRM col modo giusto, su \(n) (modo sbagliato / altro nome)")
-    for m in modes.indices { for ch in chans.indices { print("DRM \(modes[m])", chans[ch], dbs.indices.map { let v = res["\(m) \(ch) \($0)"]!; return String(format: "%3.0f dB %2d (%d/%d)", dbs[$0], v[0], v[1], v[2]) }.joined(separator: "  ")) } }
+    print("finestre di 10 s chiamate DRM col modo giusto, su \(n) (modo sbagliato / altro nome) [centro del canale entro 5 Hz / centro sbagliato]")
+    for m in modes.indices { for ch in chans.indices { print("DRM \(modes[m])", chans[ch], dbs.indices.map { let v = res["\(m) \(ch) \($0)"]!; return String(format: "%3.0f dB %2d (%d/%d) [%d/%d]", dbs[$0], v[0], v[1], v[2], v[3], v[4]) }.joined(separator: "  ")) } }
+    let wrongCentres = res.values.map { $0[4] }.reduce(0, +); print("centri sbagliati: \(wrongCentres)")
     // the other modems, at every strength and on every channel: DRM must never come out
     var falsi = 0, prove = 0
     DispatchQueue.concurrentPerform(iterations: onlyNamed.count * chans.count * dbs.count * n) { q in

@@ -44,6 +44,26 @@ enum Nomi {
         return (best.0, best.1, 1 / (Float(n) * Float(g) / Float(B)).squareRoot())
     }
 
+    /// The reference frequency of a DRM channel in the audio, from its three frequency pilots at 750, 2250 and 3000 Hz above it (ES 201 980, clause 8.4.2.1),
+    /// searched on the untouched spectrum: at least two of them must stand out as lines, and the others in the passband must not be missing.
+    static func reference(_ p: Psd) -> Double? {
+        let pilots = [750.0, 2250, 3000], lo = 250.0, hi = 3350.0
+        func line(_ f: Double) -> (ratio: Float, at: Double)? {
+            let k = p.bin(f); guard f > lo, f < hi, k > 2, k + 2 < p.p.count, p.pass[k] else { return nil }
+            var m = k; for j in k - 1...k + 1 where p.p[j] > p.p[m] { m = j }
+            let a = p.p[m - 1], b = p.p[m], c = p.p[m + 1], d = a - 2 * b + c
+            return (b / max(p.floor[m], 1e-20), (Double(m) + (d < 0 ? Double(0.5 * (a - c) / d) : 0)) * p.hz)
+        }
+        var best: (score: Float, dc: Double)?
+        for dc in stride(from: lo - 3000, through: hi - 750, by: p.hz) {
+            let l = pilots.map { line(dc + $0) }, seen = l.compactMap { $0 }, strong = seen.filter { $0.ratio > 6 }
+            guard strong.count >= 2, strong.count == seen.count else { continue }
+            let s = strong.map(\.ratio).reduce(0, +)
+            if s > best?.score ?? 0 { best = (s, zip(pilots, l).compactMap { f, v in v.map { $0.at - f } }.reduce(0, +) / Double(strong.count)) }
+        }
+        return best?.dc
+    }
+
     // MARK: DPSK carriers at fixed spacing
     struct Comb { let mode: String, baud: Double, window: Int, gap: Double, count: ClosedRange<Int>, sure: Bool, detail: String }
     static let combs: [Comb] = [
